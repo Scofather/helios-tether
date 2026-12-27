@@ -1,0 +1,420 @@
+import { normalize, angleDiff, clamp } from './math.js';
+
+let nextEnemyId = 1;
+
+export const ENEMY_TYPES = {
+  swarmer: {
+    type: 'swarmer',
+    name: 'Swarmer Drone',
+    hp: 26,
+    speed: 178,
+    radius: 13,
+    contactDamage: 12,
+    score: 30,
+    flux: 10,
+    color: '#f43f5e',
+  },
+  lancer: {
+    type: 'lancer',
+    name: 'Aegis Lancer',
+    hp: 68,
+    speed: 115,
+    radius: 18,
+    contactDamage: 18,
+    shieldHalfArc: (70 * Math.PI) / 180,
+    shieldReduction: 0.75,
+    score: 75,
+    flux: 22,
+    color: '#38bdf8',
+  },
+  sniper: {
+    type: 'sniper',
+    name: 'Sniper Prism',
+    hp: 48,
+    speed: 126,
+    radius: 15,
+    contactDamage: 10,
+    telegraphDuration: 1.1,
+    attackCooldown: 2.8,
+    railSpeed: 790,
+    railDamage: 22,
+    score: 85,
+    flux: 24,
+    color: '#fb7185',
+  },
+  leech: {
+    type: 'leech',
+    name: 'Leech Weaver',
+    hp: 52,
+    speed: 158,
+    radius: 15,
+    contactDamage: 11,
+    latchRadius: 36,
+    drainPerSec: 6,
+    score: 70,
+    flux: 20,
+    color: '#a3e635',
+  },
+  splitter: {
+    type: 'splitter',
+    name: 'Volatile Splitter',
+    hp: 82,
+    speed: 96,
+    radius: 21,
+    contactDamage: 19,
+    score: 95,
+    flux: 26,
+    color: '#f59e0b',
+  },
+  shard: {
+    type: 'shard',
+    name: 'Splitter Micro-Shard',
+    hp: 18,
+    speed: 225,
+    radius: 9,
+    contactDamage: 9,
+    score: 15,
+    flux: 5,
+    color: '#fbbf24',
+  },
+  boss_warden: {
+    type: 'boss_warden',
+    name: 'Eclipse Warden',
+    isBoss: true,
+    hp: 850,
+    speed: 86,
+    radius: 42,
+    contactDamage: 26,
+    score: 650,
+    flux: 130,
+    color: '#e879f9',
+  },
+  boss_leviathan: {
+    type: 'boss_leviathan',
+    name: 'Chrono Leviathan',
+    isBoss: true,
+    hp: 1550,
+    speed: 74,
+    radius: 50,
+    contactDamage: 30,
+    score: 1200,
+    flux: 200,
+    color: '#f97316',
+  },
+};
+
+export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
+  const def = ENEMY_TYPES[type] || ENEMY_TYPES.swarmer;
+  let hpMult = waveScale;
+  let speedMult = 1;
+  if (eliteMod === 'armored') hpMult *= 1.45;
+  if (eliteMod === 'haste') speedMult *= 1.3;
+  if (eliteMod === 'volatile') hpMult *= 1.2;
+
+  const maxHp = Math.round(def.hp * hpMult);
+  return {
+    id: nextEnemyId++,
+    type: def.type,
+    name: eliteMod ? `${eliteMod[0].toUpperCase() + eliteMod.slice(1)} ${def.name}` : def.name,
+    isBoss: Boolean(def.isBoss),
+    elite: eliteMod,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    facing: 0,
+    hp: maxHp,
+    maxHp,
+    speed: def.speed * speedMult,
+    radius: def.radius,
+    contactDamage: def.contactDamage,
+    score: Math.round(def.score * (eliteMod ? 1.4 : 1)),
+    flux: Math.round(def.flux * (eliteMod ? 1.35 : 1)),
+    color: def.color,
+    // AI & combat timers
+    attackTimer: def.isBoss ? 1.3 : (def.attackCooldown || 2.0) * 0.65,
+    telegraphing: false,
+    telegraphTimer: 0,
+    aimAngle: 0,
+    latched: false,
+    phase: 1,
+    shieldRot: 0,
+    lungeTimer: 0,
+    tetherHitCooldown: 0,
+    slamHitCooldown: 0,
+    freezeTimer: 0,
+    stunTimer: 0,
+    burnTimer: 0,
+    burnDps: 0,
+    hitFlash: 0,
+  };
+}
+
+/**
+ * Applies damage to an enemy, respecting Lancer/Warden directional shields
+ * and Splitter clean-sever vs messy cannon fragmentation.
+ * @param {object} enemy
+ * @param {number} rawDamage
+ * @param {'cannon'|'tether'|'slam'|'vent'|'aura'|'arc'} sourceType
+ * @param {number} hitDirectionFromEnemy Angle from enemy center toward the attacker/incoming bolt
+ */
+export function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFromEnemy = 0) {
+  if (enemy.hp <= 0) {
+    return { dealt: 0, shielded: false, killed: false, cleanSever: false, spawned: [] };
+  }
+
+  let dealt = rawDamage;
+  let shielded = false;
+
+  if (sourceType === 'cannon') {
+    if (enemy.type === 'lancer') {
+      const halfArc = ENEMY_TYPES.lancer.shieldHalfArc;
+      if (Math.abs(angleDiff(hitDirectionFromEnemy, enemy.facing)) <= halfArc) {
+        shielded = true;
+        dealt = Math.max(1, Math.round(rawDamage * (1 - ENEMY_TYPES.lancer.shieldReduction)));
+      }
+    } else if (enemy.type === 'boss_warden') {
+      // Warden has two rotating 55-deg orbital shield arcs at shieldRot and shieldRot + PI
+      const arc = (55 * Math.PI) / 180;
+      const d1 = Math.abs(angleDiff(hitDirectionFromEnemy, enemy.shieldRot));
+      const d2 = Math.abs(angleDiff(hitDirectionFromEnemy, enemy.shieldRot + Math.PI));
+      if (d1 <= arc || d2 <= arc) {
+        shielded = true;
+        dealt = Math.max(1, Math.round(rawDamage * 0.35));
+      }
+    }
+  }
+
+  enemy.hp = Math.max(0, enemy.hp - dealt);
+  enemy.hitFlash = 0.11;
+
+  const killed = enemy.hp <= 0;
+  const cleanSeverSources = new Set(['tether', 'slam', 'vent']);
+  const cleanSever = killed && enemy.type === 'splitter' && cleanSeverSources.has(sourceType);
+  const spawned = [];
+
+  if (killed && enemy.type === 'splitter' && !cleanSever) {
+    for (let i = 0; i < 3; i++) {
+      const angle = (Math.PI * 2 * i) / 3 + 0.35;
+      const shard = createEnemy('shard', enemy.x + Math.cos(angle) * 14, enemy.y + Math.sin(angle) * 14);
+      shard.vx = Math.cos(angle) * 180;
+      shard.vy = Math.sin(angle) * 180;
+      spawned.push(shard);
+    }
+  }
+
+  return { dealt, shielded, killed, cleanSever, spawned };
+}
+
+export function stepEnemyAI(enemy, context, dt) {
+  const projectiles = [];
+  let leechDrain = 0;
+  if (enemy.hp <= 0 || dt <= 0) {
+    return { projectiles, leechDrain };
+  }
+
+  const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
+
+  enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+  enemy.tetherHitCooldown = Math.max(0, enemy.tetherHitCooldown - dt);
+  enemy.slamHitCooldown = Math.max(0, enemy.slamHitCooldown - dt);
+
+  if (enemy.burnTimer > 0) {
+    enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
+    enemy.hp = Math.max(1, enemy.hp - enemy.burnDps * dt);
+  }
+
+  if (enemy.freezeTimer > 0) {
+    enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
+    return { projectiles, leechDrain: 0 };
+  }
+
+  if (enemy.stunTimer > 0) {
+    enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+    enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
+    enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
+    enemy.vx *= 0.88;
+    enemy.vy *= 0.88;
+    return { projectiles, leechDrain: 0 };
+  }
+
+  const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
+  const targetAngle = Math.atan2(ship.y - enemy.y, ship.x - enemy.x);
+
+  if (enemy.type === 'swarmer' || enemy.type === 'shard' || enemy.type === 'splitter') {
+    enemy.facing = targetAngle;
+    enemy.vx = enemy.vx * 0.82 + toShip.x * enemy.speed * 0.18;
+    enemy.vy = enemy.vy * 0.82 + toShip.y * enemy.speed * 0.18;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+  } else if (enemy.type === 'lancer') {
+    // Turn facing gradually so flanking the shield feels earned and responsive
+    const diff = angleDiff(targetAngle, enemy.facing);
+    const maxTurn = 2.1 * dt;
+    enemy.facing += clamp(diff, -maxTurn, maxTurn);
+    enemy.vx = Math.cos(enemy.facing) * enemy.speed;
+    enemy.vy = Math.sin(enemy.facing) * enemy.speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+  } else if (enemy.type === 'sniper') {
+    const def = ENEMY_TYPES.sniper;
+    if (enemy.telegraphing) {
+      enemy.vx *= 0.8;
+      enemy.vy *= 0.8;
+      enemy.telegraphTimer -= dt;
+      // Track player slightly during first half of telegraph, lock angle for last 0.45s so dash dodges cleanly
+      if (enemy.telegraphTimer > 0.45) {
+        enemy.aimAngle = targetAngle;
+      }
+      enemy.facing = enemy.aimAngle;
+      if (enemy.telegraphTimer <= 0) {
+        enemy.telegraphing = false;
+        enemy.attackTimer = def.attackCooldown;
+        projectiles.push({
+          x: enemy.x + Math.cos(enemy.aimAngle) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(enemy.aimAngle) * (enemy.radius + 6),
+          vx: Math.cos(enemy.aimAngle) * def.railSpeed,
+          vy: Math.sin(enemy.aimAngle) * def.railSpeed,
+          radius: 5,
+          damage: def.railDamage,
+          color: '#fb7185',
+          kind: 'rail',
+          sourceName: 'Sniper Prism Rail',
+          ttl: 2.2,
+        });
+      }
+    } else {
+      enemy.facing = targetAngle;
+      // Maintain preferred standoff distance (360-450px)
+      let moveX = -toShip.y * 0.55;
+      let moveY = toShip.x * 0.55;
+      if (toShip.len < 340) {
+        moveX -= toShip.x * 0.85;
+        moveY -= toShip.y * 0.85;
+      } else if (toShip.len > 450) {
+        moveX += toShip.x * 0.85;
+        moveY += toShip.y * 0.85;
+      }
+      const m = normalize(moveX, moveY);
+      enemy.vx = m.x * enemy.speed;
+      enemy.vy = m.y * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.attackTimer -= dt;
+      if (enemy.attackTimer <= 0) {
+        enemy.telegraphing = true;
+        enemy.telegraphTimer = def.telegraphDuration;
+        enemy.aimAngle = targetAngle;
+      }
+    }
+  } else if (enemy.type === 'leech') {
+    const def = ENEMY_TYPES.leech;
+    if (core.mode === 'recalling') {
+      if (enemy.latched) {
+        enemy.latched = false;
+        enemy.stunTimer = 0.7;
+        const push = normalize(enemy.x - core.x, enemy.y - core.y);
+        enemy.vx = (push.len > 0 ? push.x : 1) * 220;
+        enemy.vy = (push.len > 0 ? push.y : 0) * 220;
+      }
+    } else {
+      const toCore = normalize(core.x - enemy.x, core.y - enemy.y);
+      enemy.facing = Math.atan2(core.y - enemy.y, core.x - enemy.x);
+      if (toCore.len <= def.latchRadius) {
+        enemy.latched = true;
+        // Orbit tightly around core while draining
+        const orbitAngle = Math.atan2(enemy.y - core.y, enemy.x - core.x) + 3.2 * dt;
+        enemy.x = core.x + Math.cos(orbitAngle) * 24;
+        enemy.y = core.y + Math.sin(orbitAngle) * 24;
+        leechDrain = def.drainPerSec * dt;
+      } else {
+        enemy.latched = false;
+        enemy.vx = toCore.x * enemy.speed;
+        enemy.vy = toCore.y * enemy.speed;
+        enemy.x += enemy.vx * dt;
+        enemy.y += enemy.vy * dt;
+      }
+    }
+  } else if (enemy.type === 'boss_warden') {
+    if (enemy.hp < enemy.maxHp * 0.5) enemy.phase = 2;
+    enemy.shieldRot += (enemy.phase === 2 ? 1.85 : 1.2) * dt;
+    enemy.facing = targetAngle;
+
+    if (enemy.lungeTimer > 0) {
+      enemy.lungeTimer -= dt;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else {
+      // Strafe smoothly toward ideal mid-range
+      const desired = toShip.len > 260 ? 1 : -0.4;
+      enemy.vx = (toShip.x * desired - toShip.y * 0.65) * enemy.speed;
+      enemy.vy = (toShip.y * desired + toShip.x * 0.65) * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    }
+
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer <= 0) {
+      enemy.attackTimer = enemy.phase === 2 ? 1.45 : 1.95;
+      const count = enemy.phase === 2 ? 10 : 8;
+      for (let i = 0; i < count; i++) {
+        const a = targetAngle + (Math.PI * 2 * i) / count;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 6),
+          vx: Math.cos(a) * 320,
+          vy: Math.sin(a) * 320,
+          radius: 7,
+          damage: 16,
+          color: '#e879f9',
+          kind: 'orb',
+          sourceName: 'Eclipse Warden Plasma Volley',
+          ttl: 3.5,
+        });
+      }
+      // Every alternate volley in phase 2 includes a short lunge burst
+      if (enemy.phase === 2) {
+        enemy.lungeTimer = 0.38;
+        enemy.vx = toShip.x * 310;
+        enemy.vy = toShip.y * 310;
+      }
+    }
+  } else if (enemy.type === 'boss_leviathan') {
+    if (enemy.hp < enemy.maxHp * 0.45) enemy.phase = 2;
+    enemy.shieldRot -= (enemy.phase === 2 ? 1.4 : 0.9) * dt;
+    enemy.facing = targetAngle;
+
+    enemy.vx = (toShip.x * 0.7 + Math.cos(enemy.shieldRot) * 0.6) * enemy.speed;
+    enemy.vy = (toShip.y * 0.7 + Math.sin(enemy.shieldRot) * 0.6) * enemy.speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer <= 0) {
+      enemy.attackTimer = enemy.phase === 2 ? 1.15 : 1.65;
+      // Aimed 5-fan spear volley + spiral side bolts
+      const spread = 0.18;
+      for (let k = -2; k <= 2; k++) {
+        const a = targetAngle + k * spread;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 8),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 8),
+          vx: Math.cos(a) * (enemy.phase === 2 ? 430 : 370),
+          vy: Math.sin(a) * (enemy.phase === 2 ? 430 : 370),
+          radius: 7,
+          damage: 18,
+          color: '#fb923c',
+          kind: 'spear',
+          sourceName: 'Chrono Leviathan Nova Spear',
+          ttl: 3.4,
+        });
+      }
+    }
+  }
+
+  enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
+  enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
+
+  return { projectiles, leechDrain };
+}
