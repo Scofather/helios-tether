@@ -36,7 +36,7 @@ export const UPGRADES = {
     maxRanks: 2,
     isKeystone: false,
     icon: '🌀',
-    desc: 'Anchored Core pulls nearby enemies and Flux Shards inward (165px radius).',
+    desc: 'Anchored Core pulls nearby enemies and Flux Shards inward (175px radius).',
   },
   binary_star: {
     id: 'binary_star',

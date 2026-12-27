@@ -303,8 +303,13 @@ body {
     <div id="stage">
       <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
 
+      <!-- LOADING SCREEN (dismissed once main.js boots) -->
+      <div id="loading-screen" data-mable-loading class="overlay" style="z-index:20;">
+        <div class="badge" style="font-size:16px;">INITIALIZING HELIOS REACTOR...</div>
+      </div>
+
       <!-- TITLE / HANGAR OVERLAY -->
-      <div id="overlay-title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+      <div id="overlay-title" data-screen="title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
         <div class="panel">
           <div class="title-header">
             <div>
@@ -516,22 +521,24 @@ function stepTetherCore(core, ship, opts, dt) {
   const stretch = dir.len - restLength;
   let ax = 0;
   let ay = 0;
-  if (dir.len > 1e-4) {
-    // Stronger tension when stretched beyond restLength; gentle repulsion if too close (< 45% restLength)
-    if (stretch > 0) {
-      ax += dir.x * stretch * stiffness;
-      ay += dir.y * stretch * stiffness;
-    } else if (dir.len < restLength * 0.45) {
-      const push = (restLength * 0.45 - dir.len) * (stiffness * 0.55);
-      ax -= dir.x * push;
-      ay -= dir.y * push;
-    }
-    // Gentle orbital drift perpendicular to tether so the core feels alive
-    const perpX = -dir.y;
-    const perpY = dir.x;
-    ax += perpX * 85;
-    ay += perpY * 85;
+  const fallbackAngle = Number.isFinite(ship.angle) ? ship.angle : 0;
+  const ux = dir.len > 1e-4 ? dir.x : Math.cos(fallbackAngle);
+  const uy = dir.len > 1e-4 ? dir.y : Math.sin(fallbackAngle);
+
+  // Stronger tension when stretched beyond restLength; gentle repulsion if too close (< 45% restLength)
+  if (stretch > 0) {
+    ax += ux * stretch * stiffness;
+    ay += uy * stretch * stiffness;
+  } else if (dir.len < restLength * 0.45) {
+    const push = (restLength * 0.45 - dir.len) * (stiffness * 0.55);
+    ax -= ux * push;
+    ay -= uy * push;
   }
+  // Gentle orbital drift perpendicular to tether so the core feels alive
+  const perpX = -uy;
+  const perpY = ux;
+  ax += perpX * 85;
+  ay += perpY * 85;
 
   core.vx = (core.vx + ax * dt) * Math.pow(damping, dt * 60);
   core.vy = (core.vy + ay * dt) * Math.pow(damping, dt * 60);
@@ -800,7 +807,7 @@ const ENEMY_TYPES = {
     radius: 15,
     contactDamage: 11,
     latchRadius: 36,
-    drainPerSec: 6,
+    drainPerSec: 10,
     score: 70,
     flux: 20,
     color: '#a3e635',
@@ -887,9 +894,11 @@ function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     aimAngle: 0,
     latched: false,
     phase: 1,
+    volleyCount: 0,
     shieldRot: 0,
     lungeTimer: 0,
     tetherHitCooldown: 0,
+    auraHitCooldown: 0,
     slamHitCooldown: 0,
     freezeTimer: 0,
     stunTimer: 0,
@@ -956,16 +965,28 @@ function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFromEnemy 
 }
 function stepEnemyAI(enemy, context, dt) {
   const projectiles = [];
+  const spawned = [];
   let leechDrain = 0;
   if (enemy.hp <= 0 || dt <= 0) {
-    return { projectiles, leechDrain };
+    return { projectiles, leechDrain, spawned };
   }
 
   const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
 
   enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
   enemy.tetherHitCooldown = Math.max(0, enemy.tetherHitCooldown - dt);
+  enemy.auraHitCooldown = Math.max(0, enemy.auraHitCooldown - dt);
   enemy.slamHitCooldown = Math.max(0, enemy.slamHitCooldown - dt);
+
+  if (enemy.type === 'leech' && (core.mode === 'recalling' || enemy.freezeTimer > 0 || enemy.stunTimer > 0)) {
+    if (enemy.latched) {
+      enemy.latched = false;
+      enemy.stunTimer = Math.max(enemy.stunTimer, 0.7);
+      const push = normalize(enemy.x - core.x, enemy.y - core.y);
+      enemy.vx = (push.len > 0 ? push.x : 1) * 220;
+      enemy.vy = (push.len > 0 ? push.y : 0) * 220;
+    }
+  }
 
   if (enemy.burnTimer > 0) {
     enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
@@ -974,7 +995,7 @@ function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.freezeTimer > 0) {
     enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
-    return { projectiles, leechDrain: 0 };
+    return { projectiles, leechDrain: 0, spawned };
   }
 
   if (enemy.stunTimer > 0) {
@@ -983,7 +1004,7 @@ function stepEnemyAI(enemy, context, dt) {
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
     enemy.vx *= 0.88;
     enemy.vy *= 0.88;
-    return { projectiles, leechDrain: 0 };
+    return { projectiles, leechDrain: 0, spawned };
   }
 
   const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
@@ -1141,7 +1162,8 @@ function stepEnemyAI(enemy, context, dt) {
     enemy.attackTimer -= dt;
     if (enemy.attackTimer <= 0) {
       enemy.attackTimer = enemy.phase === 2 ? 1.15 : 1.65;
-      // Aimed 5-fan spear volley + spiral side bolts
+      enemy.volleyCount = (enemy.volleyCount || 0) + 1;
+      // Aimed 5-fan spear volley
       const spread = 0.18;
       for (let k = -2; k <= 2; k++) {
         const a = targetAngle + k * spread;
@@ -1158,13 +1180,37 @@ function stepEnemyAI(enemy, context, dt) {
           ttl: 3.4,
         });
       }
+      // Spiral flank orbs rotating with shieldRot
+      for (let s = 0; s < 4; s++) {
+        const sa = enemy.shieldRot + (Math.PI * 0.5) * s;
+        projectiles.push({
+          x: enemy.x + Math.cos(sa) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(sa) * (enemy.radius + 6),
+          vx: Math.cos(sa) * 265,
+          vy: Math.sin(sa) * 265,
+          radius: 6,
+          damage: 15,
+          color: '#facc15',
+          kind: 'orb',
+          sourceName: 'Chrono Leviathan Spiral Pulse',
+          ttl: 3.6,
+        });
+      }
+      // Every 2nd cycle deploy twin swarmer drone pods
+      if (enemy.volleyCount % 2 === 0) {
+        for (const side of [-1, 1]) {
+          const px = clamp(enemy.x + side * 56, 30, arenaWidth - 30);
+          const py = clamp(enemy.y + 24, 30, arenaHeight - 30);
+          spawned.push(createEnemy('swarmer', px, py));
+        }
+      }
     }
   }
 
   enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
   enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
 
-  return { projectiles, leechDrain };
+  return { projectiles, leechDrain, spawned };
 }
 
 // --- src/upgrades.js ---
@@ -1204,7 +1250,7 @@ const UPGRADES = {
     maxRanks: 2,
     isKeystone: false,
     icon: '🌀',
-    desc: 'Anchored Core pulls nearby enemies and Flux Shards inward (165px radius).',
+    desc: 'Anchored Core pulls nearby enemies and Flux Shards inward (175px radius).',
   },
   binary_star: {
     id: 'binary_star',
@@ -1605,33 +1651,31 @@ function createDefaultSave() {
     },
   };
 }
-
-function getDefaultStorage() {
-  try {
-    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
-      return globalThis.localStorage;
-    }
-  } catch (_) {
-    // Blocked in strict iframe sandbox
-  }
-  return null;
-}
-function loadSave(storageLike = getDefaultStorage()) {
+function loadSave(storageLike = undefined) {
   const defaults = createDefaultSave();
-  if (!storageLike) return defaults;
 
   try {
-    const raw = storageLike.getItem(SAVE_KEY);
+    let raw = null;
+    if (storageLike !== undefined) {
+      if (!storageLike) return defaults;
+      raw = storageLike.getItem(SAVE_KEY);
+    } else if (typeof window !== 'undefined' && window.localStorage) {
+      raw = window.localStorage.getItem(SAVE_KEY);
+    } else {
+      return defaults;
+    }
+
     if (!raw || typeof raw !== 'string' || raw.length > 1024) {
       return defaults;
     }
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
 
+    const validChassis = new Set(['vanguard', 'scythe', 'bastion']);
     const unlocked = new Set(['vanguard', 'scythe']);
     if (Array.isArray(parsed.u)) {
       for (const id of parsed.u) {
-        if (typeof id === 'string') unlocked.add(id);
+        if (typeof id === 'string' && validChassis.has(id)) unlocked.add(id);
       }
     }
 
@@ -1661,8 +1705,8 @@ function loadSave(storageLike = getDefaultStorage()) {
     return defaults;
   }
 }
-function writeSave(saveData, storageLike = getDefaultStorage()) {
-  if (!storageLike || !saveData) return false;
+function writeSave(saveData, storageLike = undefined) {
+  if (!saveData) return false;
   try {
     // Compact representation guarantees < 250 bytes (well under Mable's 1 KiB per-key limit)
     const compact = {
@@ -1686,9 +1730,18 @@ function writeSave(saveData, storageLike = getDefaultStorage()) {
       },
     };
     const serialized = JSON.stringify(compact);
-    if (serialized.length > 1000) return false;
-    storageLike.setItem(SAVE_KEY, serialized);
-    return true;
+    if (serialized.length > 512) return false;
+
+    if (storageLike !== undefined) {
+      if (!storageLike) return false;
+      storageLike.setItem(SAVE_KEY, serialized);
+      return true;
+    }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SAVE_KEY, serialized);
+      return true;
+    }
+    return false;
   } catch (_) {
     return false;
   }
@@ -1752,6 +1805,7 @@ function createGame(options = {}) {
   let save = loadSave(storage);
   let roundEndSent = false;
   let draftRng = Math.random;
+  let lastTuningKey = '';
 
   const state = {
     mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
@@ -1985,11 +2039,13 @@ function createGame(options = {}) {
     emit('run_start', { chassisId: chosenId, seed: state.seed });
   }
 
-  function findNearestEnemy(x, y, maxDist = Infinity, excludeId = -1) {
+  function findNearestEnemy(x, y, maxDist = Infinity, exclude = -1) {
     let best = null;
     let bestDist = maxDist;
+    const isSet = exclude && typeof exclude.has === 'function';
     for (const e of state.enemies) {
-      if (e.hp <= 0 || e.id === excludeId) continue;
+      if (e.hp <= 0) continue;
+      if (isSet ? exclude.has(e.id) : e.id === exclude) continue;
       const d = vecLen(e.x - x, e.y - y);
       if (d < bestDist) {
         bestDist = d;
@@ -2037,9 +2093,18 @@ function createGame(options = {}) {
         state.enemies.push(...res.spawned);
       }
 
-      // Volatile elite explodes outward into a ring affecting nearby enemies
+      // Volatile elite explodes outward into a 95px chain-blast damaging nearby enemies
       if (enemy.elite === 'volatile') {
         addRing(enemy.x, enemy.y, 95, '#fb923c', 0.28);
+        for (const other of state.enemies) {
+          if (other.id === enemy.id || other.hp <= 0) continue;
+          const blastDir = normalize(other.x - enemy.x, other.y - enemy.y);
+          if (blastDir.len <= 95 + other.radius) {
+            other.vx += (blastDir.len > 0 ? blastDir.x : 1) * 210;
+            other.vy += (blastDir.len > 0 ? blastDir.y : 0) * 210;
+            handleEnemyDamaged(other, 28, 'vent', Math.atan2(enemy.y - other.y, enemy.x - other.x));
+          }
+        }
       }
 
       if (res.cleanSever) {
@@ -2223,6 +2288,7 @@ function createGame(options = {}) {
       if (e.hp <= 0) continue;
       const d = normalize(e.x - state.ship.x, e.y - state.ship.y);
       if (d.len <= blastRadius + e.radius) {
+        e.latched = false;
         if (state.stats.hasCryoVent) {
           e.freezeTimer = Math.max(e.freezeTimer, 1.8);
         } else {
@@ -2338,6 +2404,16 @@ function createGame(options = {}) {
     state.time += dt;
     state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
 
+    // Sync live Mable debug tuning sliders if modified mid-wave
+    const liveTuning = getTuning();
+    if (liveTuning) {
+      const tKey = `${liveTuning.shipSpeedMult}|${liveTuning.cannonDamageMult}|${liveTuning.tetherDpsMult}|${liveTuning.coolRateMult}`;
+      if (tKey !== lastTuningKey) {
+        lastTuningKey = tKey;
+        recomputeStats();
+      }
+    }
+
     const ship = state.ship;
     const core = state.core;
     const mults = getReactorMultipliers(state.reactor);
@@ -2413,6 +2489,12 @@ function createGame(options = {}) {
         emit('core_anchor', {});
       } else if (core.mode === 'anchored') {
         core.mode = 'recalling';
+        for (const e of state.enemies) {
+          if (e.type === 'leech' && e.latched) {
+            e.latched = false;
+            e.stunTimer = Math.max(e.stunTimer, 0.7);
+          }
+        }
         emit('core_recall', {});
       }
     }
@@ -2425,6 +2507,7 @@ function createGame(options = {}) {
     // 6. Step Tether & Core physics
     const prevCoreX = core.x;
     const prevCoreY = core.y;
+    const wasAnchored = core.mode === 'anchored';
     const wasRecalling = core.mode === 'recalling';
     stepTetherCore(
       core,
@@ -2441,6 +2524,15 @@ function createGame(options = {}) {
       },
       dt
     );
+    if (wasAnchored && core.mode !== 'anchored') {
+      for (const e of state.enemies) {
+        if (e.type === 'leech' && e.latched) {
+          e.latched = false;
+          e.stunTimer = Math.max(e.stunTimer, 0.7);
+        }
+      }
+      emit('core_recall', {});
+    }
     const isSlamActive = wasRecalling || core.mode === 'recalling';
 
     // 7. Firing Pulse Cannon + Reactor step
@@ -2543,14 +2635,14 @@ function createGame(options = {}) {
           handleEnemyDamaged(e, b.damage, 'cannon', hitAngle);
 
           if (b.ricochet > 0) {
-            const bounceTarget = findNearestEnemy(e.x, e.y, 210, e.id);
-            if (bounceTarget && !b.hitIds.has(bounceTarget.id)) {
+            const bounceTarget = findNearestEnemy(e.x, e.y, 210, b.hitIds);
+            if (bounceTarget) {
               b.ricochet -= 1;
               const dir = normalize(bounceTarget.x - b.x, bounceTarget.y - b.y);
               const spd = vecLen(b.vx, b.vy);
               b.vx = dir.x * spd;
               b.vy = dir.y * spd;
-              continue;
+              break;
             }
           }
 
@@ -2586,11 +2678,11 @@ function createGame(options = {}) {
         }
       }
 
-      // Anchored Bastion Solar Burn Aura
+      // Anchored Bastion Solar Burn Aura (uses independent auraHitCooldown so Tether DPS is never blocked)
       if (core.mode === 'anchored' && state.stats.anchorAuraRadius > 0) {
         if (vecLen(e.x - core.x, e.y - core.y) <= state.stats.anchorAuraRadius + e.radius) {
-          if (e.tetherHitCooldown <= 0) {
-            e.tetherHitCooldown = 0.2;
+          if (e.auraHitCooldown <= 0) {
+            e.auraHitCooldown = 0.2;
             handleEnemyDamaged(e, Math.round(state.stats.anchorAuraDps * 0.2), 'aura', 0);
             if (e.hp <= 0) continue;
           }
@@ -2602,6 +2694,7 @@ function createGame(options = {}) {
         const slamSeg = distToSegment(e.x, e.y, prevCoreX, prevCoreY, core.x, core.y);
         if (slamSeg.dist <= core.radius + e.radius + 8) {
           e.slamHitCooldown = 0.45;
+          e.latched = false;
           const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult);
           e.stunTimer = Math.max(e.stunTimer, 0.45);
           addFloatingText(e.x, e.y - 16, `SLAM ${slamDmg}!`, '#facc15', 1.15);
@@ -2613,8 +2706,10 @@ function createGame(options = {}) {
       // Tether Beam & Core contact sever
       if (e.tetherHitCooldown <= 0) {
         const seg = distToSegment(e.x, e.y, ship.x, ship.y, core.x, core.y);
-        const hitsTether = seg.dist <= tetherRadius + e.radius;
-        const hitsCore = vecLen(e.x - core.x, e.y - core.y) <= core.radius + e.radius;
+        const coreDist = vecLen(e.x - core.x, e.y - core.y);
+        const insulatedLeech = e.type === 'leech' && (e.latched || coreDist <= 36);
+        const hitsTether = !insulatedLeech && seg.dist <= tetherRadius + e.radius;
+        const hitsCore = !insulatedLeech && coreDist <= core.radius + e.radius;
         const hitsBinary =
           state.stats.hasBinaryStar && vecLen(e.x - binaryX, e.y - binaryY) <= 13 + e.radius;
 
@@ -2634,11 +2729,19 @@ function createGame(options = {}) {
       if (aiOut.projectiles.length > 0) {
         state.enemyProjectiles.push(...aiOut.projectiles);
       }
+      if (aiOut.spawned && aiOut.spawned.length > 0) {
+        state.enemies.push(...aiOut.spawned);
+      }
       if (aiOut.leechDrain > 0) {
         if (ship.shield > 0) {
           ship.shield = Math.max(0, ship.shield - aiOut.leechDrain);
         } else {
-          addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
+          const leechLocked = addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
+          if (leechLocked) {
+            addFloatingText(ship.x, ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
+            addTrauma(0.45);
+            emit('overheat_lockout', {});
+          }
         }
       }
 
@@ -2950,13 +3053,23 @@ function createAudioEngine(initialMuted = false) {
       case 'pickup_flux':
         playTone({ freq: 660, endFreq: 880, type: 'sine', duration: 0.06, gain: 0.08, pitchJitter: 0.05 });
         break;
-      case 'level_up':
+      case 'level_up': {
         duckMusic(-7, 0.4);
+        const audio = ensureContext();
         playTone({ freq: 440, endFreq: 554.37, type: 'triangle', duration: 0.14, gain: 0.2, pitchJitter: 0 });
-        setTimeout(() => {
-          playTone({ freq: 659.25, endFreq: 880, type: 'triangle', duration: 0.22, gain: 0.22, pitchJitter: 0 });
-        }, 90);
+        if (audio) {
+          playTone({
+            freq: 659.25,
+            endFreq: 880,
+            type: 'triangle',
+            duration: 0.22,
+            gain: 0.22,
+            pitchJitter: 0,
+            when: audio.currentTime + 0.09,
+          });
+        }
         break;
+      }
       case 'upgrade_selected':
       case 'workshop_purchase':
         playTone({ freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.15, gain: 0.18, pitchJitter: 0 });
@@ -3029,11 +3142,18 @@ function createAudioEngine(initialMuted = false) {
       if (!schedulerId) {
         schedulerId = setInterval(scheduleMusic, 60);
       }
+    } else if (schedulerId) {
+      clearInterval(schedulerId);
+      schedulerId = null;
     }
   }
 
   function setMuted(nextMuted) {
     muted = Boolean(nextMuted);
+    if (muted && schedulerId) {
+      clearInterval(schedulerId);
+      schedulerId = null;
+    }
     applyVolumes();
     return muted;
   }
@@ -3625,7 +3745,7 @@ function createRenderer(canvas) {
 
     // Highlight Overclock sweet-spot band on gauge background
     const ocStart = barX + (state.reactor.overclockMin / 100) * barW;
-    const ocWidth = ((state.reactor.overclockMax - state.reactor.overclockMin) / 100) * barW;
+    const ocWidth = ((state.reactor.overclockMax + 1 - state.reactor.overclockMin) / 100) * barW;
     ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
     ctx.fillRect(ocStart, 40, ocWidth, 22);
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
@@ -3755,7 +3875,7 @@ function createRenderer(canvas) {
         accent: '#f59e0b',
       },
       {
-        label: ventReady ? '🔥 NOVA VENT [R]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
+        label: ventReady ? '🔥 NOVA VENT [R / V]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
         ready: ventReady,
         accent: '#fb923c',
       },
@@ -3845,14 +3965,14 @@ function createRenderer(canvas) {
 }
 
 // --- src/main.js ---
-// Register live Mable local-debug tuning parameters
+// Register live Mable local-debug tuning parameters (keyed object schema per mable-debug.js)
 window.__MABLE_TUNING__ = {
-  schema: [
-    { key: 'shipSpeedMult', label: 'Ship Speed Multiplier', min: 0.5, max: 2.0, step: 0.05, default: 1.0 },
-    { key: 'cannonDamageMult', label: 'Cannon Damage Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
-    { key: 'tetherDpsMult', label: 'Tether DPS Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
-    { key: 'coolRateMult', label: 'Reactor Cooling Multiplier', min: 0.5, max: 2.5, step: 0.1, default: 1.0 },
-  ],
+  schema: {
+    shipSpeedMult: { label: 'Ship Speed Multiplier', min: 0.5, max: 2.0, step: 0.05 },
+    cannonDamageMult: { label: 'Cannon Damage Multiplier', min: 0.5, max: 3.0, step: 0.1 },
+    tetherDpsMult: { label: 'Tether DPS Multiplier', min: 0.5, max: 3.0, step: 0.1 },
+    coolRateMult: { label: 'Reactor Cooling Multiplier', min: 0.5, max: 2.5, step: 0.1 },
+  },
 };
 window.MABLE_PARAMS = window.MABLE_PARAMS || {
   shipSpeedMult: 1.0,
@@ -3912,21 +4032,25 @@ const pointer = {
   y: ARENA_HEIGHT * 0.35,
   down: false,
   active: false,
+  lastActiveAt: 0,
 };
 
-function updatePointerCoords(clientX, clientY) {
+function updatePointerCoords(clientX, clientY, markActive = true) {
   const rect = canvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
   pointer.x = ((clientX - rect.left) / rect.width) * ARENA_WIDTH;
   pointer.y = ((clientY - rect.top) / rect.height) * ARENA_HEIGHT;
-  pointer.active = true;
+  if (markActive) {
+    pointer.active = true;
+    pointer.lastActiveAt = performance.now();
+  }
 }
 
 window.addEventListener('pointerdown', (e) => {
   window.focus();
   audio.unlock();
-  if (e.target === canvas) {
-    updatePointerCoords(e.clientX, e.clientY);
+  if (e.target === canvas && game.state.mode === 'playing') {
+    updatePointerCoords(e.clientX, e.clientY, true);
     if (e.button === 0) {
       pointer.down = true;
     } else if (e.button === 2) {
@@ -3973,17 +4097,33 @@ window.addEventListener('keydown', (e) => {
 
   // Modal & state keyboard navigation
   const mode = game.state.mode;
-  if (workshopOpen) {
-    if (e.code === 'Escape' || e.code === 'Enter') {
+  const activeEl = document.activeElement;
+  const isFocusedOverlayButton =
+    activeEl &&
+    activeEl.tagName === 'BUTTON' &&
+    !activeEl.disabled &&
+    activeEl.closest('.overlay:not([hidden])');
+
+  if (workshopOpen && mode === 'title') {
+    if (e.code === 'Escape') {
+      e.preventDefault();
       workshopOpen = false;
       syncOverlays(true);
+    } else if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
     }
     return;
   }
 
   if (mode === 'title') {
     if (e.code === 'Enter' || e.code === 'Space') {
-      launchNewRun();
+      e.preventDefault();
+      if (isFocusedOverlayButton) {
+        activeEl.click();
+      } else {
+        launchNewRun();
+      }
     } else if (e.code === 'Digit1') {
       selectChassisCard('vanguard');
     } else if (e.code === 'Digit2') {
@@ -3996,7 +4136,10 @@ window.addEventListener('keydown', (e) => {
 
   if (mode === 'levelup') {
     const choices = game.state.upgradeChoices;
-    if (e.code === 'Digit1' && choices[0]) {
+    if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
+    } else if (e.code === 'Digit1' && choices[0]) {
       game.selectUpgrade(choices[0].id);
       syncOverlays(true);
     } else if (e.code === 'Digit2' && choices[1]) {
@@ -4011,8 +4154,19 @@ window.addEventListener('keydown', (e) => {
 
   if (mode === 'gameover') {
     if (e.code === 'Enter' || e.code === 'Space') {
-      launchNewRun();
+      e.preventDefault();
+      if (isFocusedOverlayButton) {
+        activeEl.click();
+      } else {
+        launchNewRun();
+      }
     }
+    return;
+  }
+
+  if (mode === 'paused' && (e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+    e.preventDefault();
+    activeEl.click();
     return;
   }
 
@@ -4055,6 +4209,8 @@ function selectChassisCard(id) {
 
 function launchNewRun() {
   workshopOpen = false;
+  pointer.active = false;
+  pointer.down = false;
   const opts = useDailySeed ? { seed: getDailySeedString() } : {};
   game.startRun(selectedChassis, opts);
   syncOverlays(true);
@@ -4214,8 +4370,11 @@ function syncOverlays(force = false) {
   if (!force && key === lastOverlayKey) return;
   lastOverlayKey = key;
 
+  if (mode !== 'title') {
+    workshopOpen = false;
+  }
   elTitle.hidden = !(mode === 'title' && !workshopOpen);
-  elWorkshop.hidden = !workshopOpen;
+  elWorkshop.hidden = !(mode === 'title' && workshopOpen);
   elLevelup.hidden = mode !== 'levelup';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
@@ -4244,6 +4403,7 @@ document.getElementById('btn-seed-mode').addEventListener('click', () => {
   renderTitlePanel();
 });
 document.getElementById('btn-open-workshop').addEventListener('click', () => {
+  if (game.state.mode !== 'title') return;
   workshopOpen = true;
   syncOverlays(true);
 });
@@ -4292,6 +4452,11 @@ document.getElementById('btn-go-hangar').addEventListener('click', () => {
 // Expose read-only inspection hook for automated playtesting
 window.__HELIOS_GAME__ = game;
 
+const loadingEl = document.getElementById('loading-screen');
+if (loadingEl) {
+  loadingEl.hidden = true;
+}
+
 syncOverlays(true);
 
 // --- MAIN 60 FPS FRAME LOOP ---
@@ -4305,6 +4470,11 @@ function frame(now) {
   const right = keys.has('ArrowRight') || keys.has('KeyD');
   const up = keys.has('ArrowUp') || keys.has('KeyW');
   const down = keys.has('ArrowDown') || keys.has('KeyS');
+
+  // Decay stale pointer aim after 1.4s of idle mouse when using keyboard fire so hybrid/keyboard play auto-aims
+  if (pointer.active && !pointer.down && keys.has('Space') && now - pointer.lastActiveAt > 1400) {
+    pointer.active = false;
+  }
 
   const input = {
     moveX: (right ? 1 : 0) - (left ? 1 : 0),

@@ -29,4 +29,10 @@ test('index.html and built dist/index.html satisfy Mable desktop platform and si
   assert.doesNotMatch(distHtml, /^\s*export\s+(function|const|let|class)/m);
   assert.match(distHtml, /mable-playable/);
   assert.match(distHtml, /round_end/);
+
+  // 5. Mable progress_saving static check & start/loading screen markers
+  assert.match(distHtml, /window\.localStorage\.getItem\(/);
+  assert.match(distHtml, /window\.localStorage\.setItem\(/);
+  assert.match(distHtml, /data-mable-loading/);
+  assert.match(distHtml, /data-screen="title"/);
 });

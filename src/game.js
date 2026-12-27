@@ -50,6 +50,7 @@ export function createGame(options = {}) {
   let save = loadSave(storage);
   let roundEndSent = false;
   let draftRng = Math.random;
+  let lastTuningKey = '';
 
   const state = {
     mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
@@ -283,11 +284,13 @@ export function createGame(options = {}) {
     emit('run_start', { chassisId: chosenId, seed: state.seed });
   }
 
-  function findNearestEnemy(x, y, maxDist = Infinity, excludeId = -1) {
+  function findNearestEnemy(x, y, maxDist = Infinity, exclude = -1) {
     let best = null;
     let bestDist = maxDist;
+    const isSet = exclude && typeof exclude.has === 'function';
     for (const e of state.enemies) {
-      if (e.hp <= 0 || e.id === excludeId) continue;
+      if (e.hp <= 0) continue;
+      if (isSet ? exclude.has(e.id) : e.id === exclude) continue;
       const d = vecLen(e.x - x, e.y - y);
       if (d < bestDist) {
         bestDist = d;
@@ -335,9 +338,18 @@ export function createGame(options = {}) {
         state.enemies.push(...res.spawned);
       }
 
-      // Volatile elite explodes outward into a ring affecting nearby enemies
+      // Volatile elite explodes outward into a 95px chain-blast damaging nearby enemies
       if (enemy.elite === 'volatile') {
         addRing(enemy.x, enemy.y, 95, '#fb923c', 0.28);
+        for (const other of state.enemies) {
+          if (other.id === enemy.id || other.hp <= 0) continue;
+          const blastDir = normalize(other.x - enemy.x, other.y - enemy.y);
+          if (blastDir.len <= 95 + other.radius) {
+            other.vx += (blastDir.len > 0 ? blastDir.x : 1) * 210;
+            other.vy += (blastDir.len > 0 ? blastDir.y : 0) * 210;
+            handleEnemyDamaged(other, 28, 'vent', Math.atan2(enemy.y - other.y, enemy.x - other.x));
+          }
+        }
       }
 
       if (res.cleanSever) {
@@ -521,6 +533,7 @@ export function createGame(options = {}) {
       if (e.hp <= 0) continue;
       const d = normalize(e.x - state.ship.x, e.y - state.ship.y);
       if (d.len <= blastRadius + e.radius) {
+        e.latched = false;
         if (state.stats.hasCryoVent) {
           e.freezeTimer = Math.max(e.freezeTimer, 1.8);
         } else {
@@ -636,6 +649,16 @@ export function createGame(options = {}) {
     state.time += dt;
     state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
 
+    // Sync live Mable debug tuning sliders if modified mid-wave
+    const liveTuning = getTuning();
+    if (liveTuning) {
+      const tKey = `${liveTuning.shipSpeedMult}|${liveTuning.cannonDamageMult}|${liveTuning.tetherDpsMult}|${liveTuning.coolRateMult}`;
+      if (tKey !== lastTuningKey) {
+        lastTuningKey = tKey;
+        recomputeStats();
+      }
+    }
+
     const ship = state.ship;
     const core = state.core;
     const mults = getReactorMultipliers(state.reactor);
@@ -711,6 +734,12 @@ export function createGame(options = {}) {
         emit('core_anchor', {});
       } else if (core.mode === 'anchored') {
         core.mode = 'recalling';
+        for (const e of state.enemies) {
+          if (e.type === 'leech' && e.latched) {
+            e.latched = false;
+            e.stunTimer = Math.max(e.stunTimer, 0.7);
+          }
+        }
         emit('core_recall', {});
       }
     }
@@ -723,6 +752,7 @@ export function createGame(options = {}) {
     // 6. Step Tether & Core physics
     const prevCoreX = core.x;
     const prevCoreY = core.y;
+    const wasAnchored = core.mode === 'anchored';
     const wasRecalling = core.mode === 'recalling';
     stepTetherCore(
       core,
@@ -739,6 +769,15 @@ export function createGame(options = {}) {
       },
       dt
     );
+    if (wasAnchored && core.mode !== 'anchored') {
+      for (const e of state.enemies) {
+        if (e.type === 'leech' && e.latched) {
+          e.latched = false;
+          e.stunTimer = Math.max(e.stunTimer, 0.7);
+        }
+      }
+      emit('core_recall', {});
+    }
     const isSlamActive = wasRecalling || core.mode === 'recalling';
 
     // 7. Firing Pulse Cannon + Reactor step
@@ -841,14 +880,14 @@ export function createGame(options = {}) {
           handleEnemyDamaged(e, b.damage, 'cannon', hitAngle);
 
           if (b.ricochet > 0) {
-            const bounceTarget = findNearestEnemy(e.x, e.y, 210, e.id);
-            if (bounceTarget && !b.hitIds.has(bounceTarget.id)) {
+            const bounceTarget = findNearestEnemy(e.x, e.y, 210, b.hitIds);
+            if (bounceTarget) {
               b.ricochet -= 1;
               const dir = normalize(bounceTarget.x - b.x, bounceTarget.y - b.y);
               const spd = vecLen(b.vx, b.vy);
               b.vx = dir.x * spd;
               b.vy = dir.y * spd;
-              continue;
+              break;
             }
           }
 
@@ -884,11 +923,11 @@ export function createGame(options = {}) {
         }
       }
 
-      // Anchored Bastion Solar Burn Aura
+      // Anchored Bastion Solar Burn Aura (uses independent auraHitCooldown so Tether DPS is never blocked)
       if (core.mode === 'anchored' && state.stats.anchorAuraRadius > 0) {
         if (vecLen(e.x - core.x, e.y - core.y) <= state.stats.anchorAuraRadius + e.radius) {
-          if (e.tetherHitCooldown <= 0) {
-            e.tetherHitCooldown = 0.2;
+          if (e.auraHitCooldown <= 0) {
+            e.auraHitCooldown = 0.2;
             handleEnemyDamaged(e, Math.round(state.stats.anchorAuraDps * 0.2), 'aura', 0);
             if (e.hp <= 0) continue;
           }
@@ -900,6 +939,7 @@ export function createGame(options = {}) {
         const slamSeg = distToSegment(e.x, e.y, prevCoreX, prevCoreY, core.x, core.y);
         if (slamSeg.dist <= core.radius + e.radius + 8) {
           e.slamHitCooldown = 0.45;
+          e.latched = false;
           const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult);
           e.stunTimer = Math.max(e.stunTimer, 0.45);
           addFloatingText(e.x, e.y - 16, `SLAM ${slamDmg}!`, '#facc15', 1.15);
@@ -911,8 +951,10 @@ export function createGame(options = {}) {
       // Tether Beam & Core contact sever
       if (e.tetherHitCooldown <= 0) {
         const seg = distToSegment(e.x, e.y, ship.x, ship.y, core.x, core.y);
-        const hitsTether = seg.dist <= tetherRadius + e.radius;
-        const hitsCore = vecLen(e.x - core.x, e.y - core.y) <= core.radius + e.radius;
+        const coreDist = vecLen(e.x - core.x, e.y - core.y);
+        const insulatedLeech = e.type === 'leech' && (e.latched || coreDist <= 36);
+        const hitsTether = !insulatedLeech && seg.dist <= tetherRadius + e.radius;
+        const hitsCore = !insulatedLeech && coreDist <= core.radius + e.radius;
         const hitsBinary =
           state.stats.hasBinaryStar && vecLen(e.x - binaryX, e.y - binaryY) <= 13 + e.radius;
 
@@ -932,11 +974,19 @@ export function createGame(options = {}) {
       if (aiOut.projectiles.length > 0) {
         state.enemyProjectiles.push(...aiOut.projectiles);
       }
+      if (aiOut.spawned && aiOut.spawned.length > 0) {
+        state.enemies.push(...aiOut.spawned);
+      }
       if (aiOut.leechDrain > 0) {
         if (ship.shield > 0) {
           ship.shield = Math.max(0, ship.shield - aiOut.leechDrain);
         } else {
-          addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
+          const leechLocked = addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
+          if (leechLocked) {
+            addFloatingText(ship.x, ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
+            addTrauma(0.45);
+            emit('overheat_lockout', {});
+          }
         }
       }
 

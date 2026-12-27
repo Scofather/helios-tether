@@ -52,9 +52,10 @@ export function buildSingleFileGame(rootDir = process.cwd()) {
     () => `<style>\n${css}\n</style>`
   );
   // Inline bundled JS (use replacer function so `$` in JS strings is never interpreted)
+  const safeJs = bundledJs.replace(/<\/script/gi, '<\\/script');
   html = html.replace(
     /<script\s+type="module"\s+src="src\/main\.js"><\/script>/i,
-    () => `<script>\n${bundledJs}\n</script>`
+    () => `<script>\n${safeJs}\n</script>`
   );
 
   fs.mkdirSync(distDir, { recursive: true });

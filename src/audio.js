@@ -204,13 +204,23 @@ export function createAudioEngine(initialMuted = false) {
       case 'pickup_flux':
         playTone({ freq: 660, endFreq: 880, type: 'sine', duration: 0.06, gain: 0.08, pitchJitter: 0.05 });
         break;
-      case 'level_up':
+      case 'level_up': {
         duckMusic(-7, 0.4);
+        const audio = ensureContext();
         playTone({ freq: 440, endFreq: 554.37, type: 'triangle', duration: 0.14, gain: 0.2, pitchJitter: 0 });
-        setTimeout(() => {
-          playTone({ freq: 659.25, endFreq: 880, type: 'triangle', duration: 0.22, gain: 0.22, pitchJitter: 0 });
-        }, 90);
+        if (audio) {
+          playTone({
+            freq: 659.25,
+            endFreq: 880,
+            type: 'triangle',
+            duration: 0.22,
+            gain: 0.22,
+            pitchJitter: 0,
+            when: audio.currentTime + 0.09,
+          });
+        }
         break;
+      }
       case 'upgrade_selected':
       case 'workshop_purchase':
         playTone({ freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.15, gain: 0.18, pitchJitter: 0 });
@@ -283,11 +293,18 @@ export function createAudioEngine(initialMuted = false) {
       if (!schedulerId) {
         schedulerId = setInterval(scheduleMusic, 60);
       }
+    } else if (schedulerId) {
+      clearInterval(schedulerId);
+      schedulerId = null;
     }
   }
 
   function setMuted(nextMuted) {
     muted = Boolean(nextMuted);
+    if (muted && schedulerId) {
+      clearInterval(schedulerId);
+      schedulerId = null;
+    }
     applyVolumes();
     return muted;
   }

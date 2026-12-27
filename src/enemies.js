@@ -50,7 +50,7 @@ export const ENEMY_TYPES = {
     radius: 15,
     contactDamage: 11,
     latchRadius: 36,
-    drainPerSec: 6,
+    drainPerSec: 10,
     score: 70,
     flux: 20,
     color: '#a3e635',
@@ -138,9 +138,11 @@ export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     aimAngle: 0,
     latched: false,
     phase: 1,
+    volleyCount: 0,
     shieldRot: 0,
     lungeTimer: 0,
     tetherHitCooldown: 0,
+    auraHitCooldown: 0,
     slamHitCooldown: 0,
     freezeTimer: 0,
     stunTimer: 0,
@@ -208,16 +210,28 @@ export function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFro
 
 export function stepEnemyAI(enemy, context, dt) {
   const projectiles = [];
+  const spawned = [];
   let leechDrain = 0;
   if (enemy.hp <= 0 || dt <= 0) {
-    return { projectiles, leechDrain };
+    return { projectiles, leechDrain, spawned };
   }
 
   const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
 
   enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
   enemy.tetherHitCooldown = Math.max(0, enemy.tetherHitCooldown - dt);
+  enemy.auraHitCooldown = Math.max(0, enemy.auraHitCooldown - dt);
   enemy.slamHitCooldown = Math.max(0, enemy.slamHitCooldown - dt);
+
+  if (enemy.type === 'leech' && (core.mode === 'recalling' || enemy.freezeTimer > 0 || enemy.stunTimer > 0)) {
+    if (enemy.latched) {
+      enemy.latched = false;
+      enemy.stunTimer = Math.max(enemy.stunTimer, 0.7);
+      const push = normalize(enemy.x - core.x, enemy.y - core.y);
+      enemy.vx = (push.len > 0 ? push.x : 1) * 220;
+      enemy.vy = (push.len > 0 ? push.y : 0) * 220;
+    }
+  }
 
   if (enemy.burnTimer > 0) {
     enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
@@ -226,7 +240,7 @@ export function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.freezeTimer > 0) {
     enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
-    return { projectiles, leechDrain: 0 };
+    return { projectiles, leechDrain: 0, spawned };
   }
 
   if (enemy.stunTimer > 0) {
@@ -235,7 +249,7 @@ export function stepEnemyAI(enemy, context, dt) {
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
     enemy.vx *= 0.88;
     enemy.vy *= 0.88;
-    return { projectiles, leechDrain: 0 };
+    return { projectiles, leechDrain: 0, spawned };
   }
 
   const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
@@ -393,7 +407,8 @@ export function stepEnemyAI(enemy, context, dt) {
     enemy.attackTimer -= dt;
     if (enemy.attackTimer <= 0) {
       enemy.attackTimer = enemy.phase === 2 ? 1.15 : 1.65;
-      // Aimed 5-fan spear volley + spiral side bolts
+      enemy.volleyCount = (enemy.volleyCount || 0) + 1;
+      // Aimed 5-fan spear volley
       const spread = 0.18;
       for (let k = -2; k <= 2; k++) {
         const a = targetAngle + k * spread;
@@ -410,11 +425,35 @@ export function stepEnemyAI(enemy, context, dt) {
           ttl: 3.4,
         });
       }
+      // Spiral flank orbs rotating with shieldRot
+      for (let s = 0; s < 4; s++) {
+        const sa = enemy.shieldRot + (Math.PI * 0.5) * s;
+        projectiles.push({
+          x: enemy.x + Math.cos(sa) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(sa) * (enemy.radius + 6),
+          vx: Math.cos(sa) * 265,
+          vy: Math.sin(sa) * 265,
+          radius: 6,
+          damage: 15,
+          color: '#facc15',
+          kind: 'orb',
+          sourceName: 'Chrono Leviathan Spiral Pulse',
+          ttl: 3.6,
+        });
+      }
+      // Every 2nd cycle deploy twin swarmer drone pods
+      if (enemy.volleyCount % 2 === 0) {
+        for (const side of [-1, 1]) {
+          const px = clamp(enemy.x + side * 56, 30, arenaWidth - 30);
+          const py = clamp(enemy.y + 24, 30, arenaHeight - 30);
+          spawned.push(createEnemy('swarmer', px, py));
+        }
+      }
     }
   }
 
   enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
   enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
 
-  return { projectiles, leechDrain };
+  return { projectiles, leechDrain, spawned };
 }

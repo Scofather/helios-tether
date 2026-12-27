@@ -6,14 +6,14 @@ import { WORKSHOP_ITEMS, getWorkshopCost } from './storage.js';
 import { getDailySeedString } from './director.js';
 import { getHeatZone } from './reactor.js';
 
-// Register live Mable local-debug tuning parameters
+// Register live Mable local-debug tuning parameters (keyed object schema per mable-debug.js)
 window.__MABLE_TUNING__ = {
-  schema: [
-    { key: 'shipSpeedMult', label: 'Ship Speed Multiplier', min: 0.5, max: 2.0, step: 0.05, default: 1.0 },
-    { key: 'cannonDamageMult', label: 'Cannon Damage Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
-    { key: 'tetherDpsMult', label: 'Tether DPS Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
-    { key: 'coolRateMult', label: 'Reactor Cooling Multiplier', min: 0.5, max: 2.5, step: 0.1, default: 1.0 },
-  ],
+  schema: {
+    shipSpeedMult: { label: 'Ship Speed Multiplier', min: 0.5, max: 2.0, step: 0.05 },
+    cannonDamageMult: { label: 'Cannon Damage Multiplier', min: 0.5, max: 3.0, step: 0.1 },
+    tetherDpsMult: { label: 'Tether DPS Multiplier', min: 0.5, max: 3.0, step: 0.1 },
+    coolRateMult: { label: 'Reactor Cooling Multiplier', min: 0.5, max: 2.5, step: 0.1 },
+  },
 };
 window.MABLE_PARAMS = window.MABLE_PARAMS || {
   shipSpeedMult: 1.0,
@@ -73,21 +73,25 @@ const pointer = {
   y: ARENA_HEIGHT * 0.35,
   down: false,
   active: false,
+  lastActiveAt: 0,
 };
 
-function updatePointerCoords(clientX, clientY) {
+function updatePointerCoords(clientX, clientY, markActive = true) {
   const rect = canvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
   pointer.x = ((clientX - rect.left) / rect.width) * ARENA_WIDTH;
   pointer.y = ((clientY - rect.top) / rect.height) * ARENA_HEIGHT;
-  pointer.active = true;
+  if (markActive) {
+    pointer.active = true;
+    pointer.lastActiveAt = performance.now();
+  }
 }
 
 window.addEventListener('pointerdown', (e) => {
   window.focus();
   audio.unlock();
-  if (e.target === canvas) {
-    updatePointerCoords(e.clientX, e.clientY);
+  if (e.target === canvas && game.state.mode === 'playing') {
+    updatePointerCoords(e.clientX, e.clientY, true);
     if (e.button === 0) {
       pointer.down = true;
     } else if (e.button === 2) {
@@ -134,17 +138,33 @@ window.addEventListener('keydown', (e) => {
 
   // Modal & state keyboard navigation
   const mode = game.state.mode;
-  if (workshopOpen) {
-    if (e.code === 'Escape' || e.code === 'Enter') {
+  const activeEl = document.activeElement;
+  const isFocusedOverlayButton =
+    activeEl &&
+    activeEl.tagName === 'BUTTON' &&
+    !activeEl.disabled &&
+    activeEl.closest('.overlay:not([hidden])');
+
+  if (workshopOpen && mode === 'title') {
+    if (e.code === 'Escape') {
+      e.preventDefault();
       workshopOpen = false;
       syncOverlays(true);
+    } else if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
     }
     return;
   }
 
   if (mode === 'title') {
     if (e.code === 'Enter' || e.code === 'Space') {
-      launchNewRun();
+      e.preventDefault();
+      if (isFocusedOverlayButton) {
+        activeEl.click();
+      } else {
+        launchNewRun();
+      }
     } else if (e.code === 'Digit1') {
       selectChassisCard('vanguard');
     } else if (e.code === 'Digit2') {
@@ -157,7 +177,10 @@ window.addEventListener('keydown', (e) => {
 
   if (mode === 'levelup') {
     const choices = game.state.upgradeChoices;
-    if (e.code === 'Digit1' && choices[0]) {
+    if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
+    } else if (e.code === 'Digit1' && choices[0]) {
       game.selectUpgrade(choices[0].id);
       syncOverlays(true);
     } else if (e.code === 'Digit2' && choices[1]) {
@@ -172,8 +195,19 @@ window.addEventListener('keydown', (e) => {
 
   if (mode === 'gameover') {
     if (e.code === 'Enter' || e.code === 'Space') {
-      launchNewRun();
+      e.preventDefault();
+      if (isFocusedOverlayButton) {
+        activeEl.click();
+      } else {
+        launchNewRun();
+      }
     }
+    return;
+  }
+
+  if (mode === 'paused' && (e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+    e.preventDefault();
+    activeEl.click();
     return;
   }
 
@@ -216,6 +250,8 @@ function selectChassisCard(id) {
 
 function launchNewRun() {
   workshopOpen = false;
+  pointer.active = false;
+  pointer.down = false;
   const opts = useDailySeed ? { seed: getDailySeedString() } : {};
   game.startRun(selectedChassis, opts);
   syncOverlays(true);
@@ -375,8 +411,11 @@ function syncOverlays(force = false) {
   if (!force && key === lastOverlayKey) return;
   lastOverlayKey = key;
 
+  if (mode !== 'title') {
+    workshopOpen = false;
+  }
   elTitle.hidden = !(mode === 'title' && !workshopOpen);
-  elWorkshop.hidden = !workshopOpen;
+  elWorkshop.hidden = !(mode === 'title' && workshopOpen);
   elLevelup.hidden = mode !== 'levelup';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
@@ -405,6 +444,7 @@ document.getElementById('btn-seed-mode').addEventListener('click', () => {
   renderTitlePanel();
 });
 document.getElementById('btn-open-workshop').addEventListener('click', () => {
+  if (game.state.mode !== 'title') return;
   workshopOpen = true;
   syncOverlays(true);
 });
@@ -453,6 +493,11 @@ document.getElementById('btn-go-hangar').addEventListener('click', () => {
 // Expose read-only inspection hook for automated playtesting
 window.__HELIOS_GAME__ = game;
 
+const loadingEl = document.getElementById('loading-screen');
+if (loadingEl) {
+  loadingEl.hidden = true;
+}
+
 syncOverlays(true);
 
 // --- MAIN 60 FPS FRAME LOOP ---
@@ -466,6 +511,11 @@ function frame(now) {
   const right = keys.has('ArrowRight') || keys.has('KeyD');
   const up = keys.has('ArrowUp') || keys.has('KeyW');
   const down = keys.has('ArrowDown') || keys.has('KeyS');
+
+  // Decay stale pointer aim after 1.4s of idle mouse when using keyboard fire so hybrid/keyboard play auto-aims
+  if (pointer.active && !pointer.down && keys.has('Space') && now - pointer.lastActiveAt > 1400) {
+    pointer.active = false;
+  }
 
   const input = {
     moveX: (right ? 1 : 0) - (left ? 1 : 0),

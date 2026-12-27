@@ -13,8 +13,13 @@
     <div id="stage">
       <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
 
+      <!-- LOADING SCREEN (dismissed once main.js boots) -->
+      <div id="loading-screen" data-mable-loading class="overlay" style="z-index:20;">
+        <div class="badge" style="font-size:16px;">INITIALIZING HELIOS REACTOR...</div>
+      </div>
+
       <!-- TITLE / HANGAR OVERLAY -->
-      <div id="overlay-title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+      <div id="overlay-title" data-screen="title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
         <div class="panel">
           <div class="title-header">
             <div>

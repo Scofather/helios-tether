@@ -577,7 +577,7 @@ export function createRenderer(canvas) {
 
     // Highlight Overclock sweet-spot band on gauge background
     const ocStart = barX + (state.reactor.overclockMin / 100) * barW;
-    const ocWidth = ((state.reactor.overclockMax - state.reactor.overclockMin) / 100) * barW;
+    const ocWidth = ((state.reactor.overclockMax + 1 - state.reactor.overclockMin) / 100) * barW;
     ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
     ctx.fillRect(ocStart, 40, ocWidth, 22);
     ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
@@ -707,7 +707,7 @@ export function createRenderer(canvas) {
         accent: '#f59e0b',
       },
       {
-        label: ventReady ? '🔥 NOVA VENT [R]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
+        label: ventReady ? '🔥 NOVA VENT [R / V]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
         ready: ventReady,
         accent: '#fb923c',
       },

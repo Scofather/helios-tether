@@ -103,22 +103,24 @@ export function stepTetherCore(core, ship, opts, dt) {
   const stretch = dir.len - restLength;
   let ax = 0;
   let ay = 0;
-  if (dir.len > 1e-4) {
-    // Stronger tension when stretched beyond restLength; gentle repulsion if too close (< 45% restLength)
-    if (stretch > 0) {
-      ax += dir.x * stretch * stiffness;
-      ay += dir.y * stretch * stiffness;
-    } else if (dir.len < restLength * 0.45) {
-      const push = (restLength * 0.45 - dir.len) * (stiffness * 0.55);
-      ax -= dir.x * push;
-      ay -= dir.y * push;
-    }
-    // Gentle orbital drift perpendicular to tether so the core feels alive
-    const perpX = -dir.y;
-    const perpY = dir.x;
-    ax += perpX * 85;
-    ay += perpY * 85;
+  const fallbackAngle = Number.isFinite(ship.angle) ? ship.angle : 0;
+  const ux = dir.len > 1e-4 ? dir.x : Math.cos(fallbackAngle);
+  const uy = dir.len > 1e-4 ? dir.y : Math.sin(fallbackAngle);
+
+  // Stronger tension when stretched beyond restLength; gentle repulsion if too close (< 45% restLength)
+  if (stretch > 0) {
+    ax += ux * stretch * stiffness;
+    ay += uy * stretch * stiffness;
+  } else if (dir.len < restLength * 0.45) {
+    const push = (restLength * 0.45 - dir.len) * (stiffness * 0.55);
+    ax -= ux * push;
+    ay -= uy * push;
   }
+  // Gentle orbital drift perpendicular to tether so the core feels alive
+  const perpX = -uy;
+  const perpY = ux;
+  ax += perpX * 85;
+  ay += perpY * 85;
 
   core.vx = (core.vx + ax * dt) * Math.pow(damping, dt * 60);
   core.vy = (core.vy + ay * dt) * Math.pow(damping, dt * 60);

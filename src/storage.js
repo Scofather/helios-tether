@@ -64,33 +64,31 @@ export function createDefaultSave() {
   };
 }
 
-function getDefaultStorage() {
-  try {
-    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
-      return globalThis.localStorage;
-    }
-  } catch (_) {
-    // Blocked in strict iframe sandbox
-  }
-  return null;
-}
-
-export function loadSave(storageLike = getDefaultStorage()) {
+export function loadSave(storageLike = undefined) {
   const defaults = createDefaultSave();
-  if (!storageLike) return defaults;
 
   try {
-    const raw = storageLike.getItem(SAVE_KEY);
+    let raw = null;
+    if (storageLike !== undefined) {
+      if (!storageLike) return defaults;
+      raw = storageLike.getItem(SAVE_KEY);
+    } else if (typeof window !== 'undefined' && window.localStorage) {
+      raw = window.localStorage.getItem(SAVE_KEY);
+    } else {
+      return defaults;
+    }
+
     if (!raw || typeof raw !== 'string' || raw.length > 1024) {
       return defaults;
     }
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
 
+    const validChassis = new Set(['vanguard', 'scythe', 'bastion']);
     const unlocked = new Set(['vanguard', 'scythe']);
     if (Array.isArray(parsed.u)) {
       for (const id of parsed.u) {
-        if (typeof id === 'string') unlocked.add(id);
+        if (typeof id === 'string' && validChassis.has(id)) unlocked.add(id);
       }
     }
 
@@ -121,8 +119,8 @@ export function loadSave(storageLike = getDefaultStorage()) {
   }
 }
 
-export function writeSave(saveData, storageLike = getDefaultStorage()) {
-  if (!storageLike || !saveData) return false;
+export function writeSave(saveData, storageLike = undefined) {
+  if (!saveData) return false;
   try {
     // Compact representation guarantees < 250 bytes (well under Mable's 1 KiB per-key limit)
     const compact = {
@@ -146,9 +144,18 @@ export function writeSave(saveData, storageLike = getDefaultStorage()) {
       },
     };
     const serialized = JSON.stringify(compact);
-    if (serialized.length > 1000) return false;
-    storageLike.setItem(SAVE_KEY, serialized);
-    return true;
+    if (serialized.length > 512) return false;
+
+    if (storageLike !== undefined) {
+      if (!storageLike) return false;
+      storageLike.setItem(SAVE_KEY, serialized);
+      return true;
+    }
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(SAVE_KEY, serialized);
+      return true;
+    }
+    return false;
   } catch (_) {
     return false;
   }
