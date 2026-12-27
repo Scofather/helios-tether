@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helios Tether — Tactical Solar Arena Roguelite</title>
+  <script data-mable-local-debug src="mable-debug.js"></script>
+  <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage-wrap">
+    <div id="stage">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
+
+      <!-- TITLE / HANGAR OVERLAY -->
+      <div id="overlay-title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h1 id="title-heading" class="game-title">HELIOS TETHER</h1>
+              <p class="subtitle">Dual-body plasma tether combat &amp; thermal overclock roguelite.</p>
+            </div>
+            <div class="stat-badges">
+              <div class="badge">BEST <strong id="hud-best-score">0</strong></div>
+              <div class="badge">MAX WAVE <strong id="hud-best-wave">0</strong></div>
+              <div class="badge">☀ SOLAR CORES <strong id="hud-solar-cores">0</strong></div>
+            </div>
+          </div>
+
+          <div id="chassis-cards" class="chassis-grid" role="radiogroup" aria-label="Select Ship Chassis"></div>
+
+          <div class="controls-strip">
+            <div><strong>MOVE &amp; AIM</strong>WASD / Arrows • Mouse or Auto-Aim</div>
+            <div><strong>PULSE CANNON</strong>Left-Click / Space • [F] Auto-Fire</div>
+            <div><strong>TETHER &amp; SLAM</strong>[Shift / RMB] Whip Dash • [E / Q] Anchor / Recall</div>
+            <div><strong>THERMAL REACTOR</strong>Surf 40–84% Overclock • [R / V] Nova Vent</div>
+          </div>
+
+          <div class="action-row">
+            <div class="btn-group">
+              <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
+              <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
+              <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
+            </div>
+            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE [ENTER]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- WORKSHOP SUB-MODAL -->
+      <div id="overlay-workshop" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="workshop-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="workshop-heading" class="game-title" style="font-size:28px;">SOLAR WORKSHOP</h2>
+              <p class="subtitle">Permanent meta-calibrations persisted across sorties.</p>
+            </div>
+            <div class="badge">☀ AVAILABLE CORES <strong id="ws-cores-count">0</strong></div>
+          </div>
+          <div id="workshop-cards" class="workshop-grid"></div>
+          <div class="action-row">
+            <span class="subtitle">Earn Solar Cores from score &amp; waves cleared every run.</span>
+            <button id="btn-close-workshop" type="button" class="btn btn-primary">DONE [ESC]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEVEL-UP UPGRADE DRAFT OVERLAY -->
+      <div id="overlay-levelup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="levelup-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="levelup-heading" class="game-title" style="font-size:28px;">REACTOR LEVEL UP</h2>
+              <p class="subtitle">Select 1 tactical module — click or press [1], [2], or [3].</p>
+            </div>
+            <div class="badge">LEVEL <strong id="draft-level">2</strong></div>
+          </div>
+          <div id="upgrade-cards" class="upgrade-grid"></div>
+        </div>
+      </div>
+
+      <!-- PAUSE & ACCESSIBILITY OVERLAY -->
+      <div id="overlay-pause" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+        <div class="panel" style="max-width:660px;">
+          <h2 id="pause-heading" class="game-title" style="font-size:28px;">SORTIE PAUSED</h2>
+          <p id="pause-seed-line" class="subtitle"></p>
+          <div id="pause-modules" class="card-desc" style="margin-top:12px;"></div>
+          <div class="toggle-list">
+            <button id="btn-toggle-shake" type="button" class="btn">Screen Shake: ON</button>
+            <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
+            <button id="btn-toggle-mute" type="button" class="btn">Audio: ON</button>
+          </div>
+          <div class="action-row" style="margin-top:18px;">
+            <button id="btn-abort-run" type="button" class="btn">RETURN TO HANGAR</button>
+            <button id="btn-resume-run" type="button" class="btn btn-primary">RESUME [ESC]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAME OVER / RUN SUMMARY OVERLAY -->
+      <div id="overlay-gameover" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
+        <div class="panel" style="max-width:760px;">
+          <div class="title-header">
+            <div>
+              <h2 id="gameover-heading" class="game-title" style="font-size:30px;">SIGNAL LOST</h2>
+              <p id="go-cause" class="subtitle"></p>
+            </div>
+            <div class="badge">SEED <strong id="go-seed">—</strong></div>
+          </div>
+          <div id="go-stats" class="summary-grid"></div>
+          <p id="go-unlock-banner" class="card-meta" style="font-size:14px;margin:8px 0 16px;"></p>
+          <div class="action-row">
+            <div class="btn-group">
+              <button id="btn-go-hangar" type="button" class="btn">HANGAR &amp; WORKSHOP</button>
+            </div>
+            <button id="btn-go-retry" type="button" class="btn btn-primary">🔥 DEPLOY AGAIN [ENTER]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

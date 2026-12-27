@@ -1,0 +1,4345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Helios Tether — Tactical Solar Arena Roguelite</title>
+  <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
+  <style>
+:root {
+  --bg-deep: #040711;
+  --panel-bg: rgba(11, 18, 37, 0.92);
+  --panel-border: rgba(56, 189, 248, 0.35);
+  --accent-cyan: #38bdf8;
+  --accent-gold: #facc15;
+  --accent-amber: #fb923c;
+  --accent-rose: #f43f5e;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #0c1631 0%, var(--bg-deep) 75%);
+  color: var(--text-main);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#stage-wrap {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#stage {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  aspect-ratio: 16 / 9;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(56, 189, 248, 0.22);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #050814;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 8, 20, 0.72);
+  backdrop-filter: blur(5px);
+  padding: 24px;
+  z-index: 10;
+}
+
+.overlay[hidden] {
+  display: none !important;
+}
+
+.panel {
+  width: min(980px, 95%);
+  max-height: 92%;
+  overflow-y: auto;
+  background: var(--panel-bg);
+  border: 1.5px solid var(--panel-border);
+  border-radius: 16px;
+  padding: 24px 28px;
+  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.85);
+}
+
+.title-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.game-title {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 38px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  background: linear-gradient(90deg, #38bdf8, #facc15, #fb923c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.stat-badges {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.badge {
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.badge strong {
+  color: var(--accent-gold);
+}
+
+.chassis-grid,
+.upgrade-grid,
+.workshop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0 18px;
+}
+
+.workshop-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.card-btn {
+  text-align: left;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  padding: 14px 16px;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  font-family: inherit;
+}
+
+.card-btn:hover:not(:disabled),
+.card-btn:focus-visible,
+.card-btn.selected {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.card-btn.keystone {
+  border-color: rgba(250, 204, 21, 0.65);
+}
+
+.card-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+
+.card-desc {
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: #cbd5e1;
+  margin: 0 0 8px;
+}
+
+.card-meta {
+  font-size: 12px;
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.controls-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  background: rgba(2, 6, 23, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+  color: #cbd5e1;
+}
+
+.controls-strip strong {
+  color: var(--accent-cyan);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  background: rgba(30, 41, 59, 0.95);
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  color: var(--text-main);
+  border-radius: 10px;
+  padding: 11px 18px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.btn:hover:not(:disabled),
+.btn:focus-visible {
+  border-color: var(--accent-cyan);
+  background: rgba(51, 65, 85, 0.98);
+  outline: none;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  border-color: #7dd3fc;
+  box-shadow: 0 6px 20px rgba(2, 132, 199, 0.4);
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-primary:focus-visible {
+  background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+  transform: translateY(-1px);
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.summary-box {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.summary-box .label {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.summary-box .val {
+  font-size: 21px;
+  font-weight: 800;
+  margin-top: 3px;
+}
+
+.toggle-list {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+
+</style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <div id="stage">
+      <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
+
+      <!-- TITLE / HANGAR OVERLAY -->
+      <div id="overlay-title" class="overlay" role="dialog" aria-modal="true" aria-labelledby="title-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h1 id="title-heading" class="game-title">HELIOS TETHER</h1>
+              <p class="subtitle">Dual-body plasma tether combat &amp; thermal overclock roguelite.</p>
+            </div>
+            <div class="stat-badges">
+              <div class="badge">BEST <strong id="hud-best-score">0</strong></div>
+              <div class="badge">MAX WAVE <strong id="hud-best-wave">0</strong></div>
+              <div class="badge">☀ SOLAR CORES <strong id="hud-solar-cores">0</strong></div>
+            </div>
+          </div>
+
+          <div id="chassis-cards" class="chassis-grid" role="radiogroup" aria-label="Select Ship Chassis"></div>
+
+          <div class="controls-strip">
+            <div><strong>MOVE &amp; AIM</strong>WASD / Arrows • Mouse or Auto-Aim</div>
+            <div><strong>PULSE CANNON</strong>Left-Click / Space • [F] Auto-Fire</div>
+            <div><strong>TETHER &amp; SLAM</strong>[Shift / RMB] Whip Dash • [E / Q] Anchor / Recall</div>
+            <div><strong>THERMAL REACTOR</strong>Surf 40–84% Overclock • [R / V] Nova Vent</div>
+          </div>
+
+          <div class="action-row">
+            <div class="btn-group">
+              <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
+              <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
+              <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
+            </div>
+            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE [ENTER]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- WORKSHOP SUB-MODAL -->
+      <div id="overlay-workshop" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="workshop-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="workshop-heading" class="game-title" style="font-size:28px;">SOLAR WORKSHOP</h2>
+              <p class="subtitle">Permanent meta-calibrations persisted across sorties.</p>
+            </div>
+            <div class="badge">☀ AVAILABLE CORES <strong id="ws-cores-count">0</strong></div>
+          </div>
+          <div id="workshop-cards" class="workshop-grid"></div>
+          <div class="action-row">
+            <span class="subtitle">Earn Solar Cores from score &amp; waves cleared every run.</span>
+            <button id="btn-close-workshop" type="button" class="btn btn-primary">DONE [ESC]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- LEVEL-UP UPGRADE DRAFT OVERLAY -->
+      <div id="overlay-levelup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="levelup-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="levelup-heading" class="game-title" style="font-size:28px;">REACTOR LEVEL UP</h2>
+              <p class="subtitle">Select 1 tactical module — click or press [1], [2], or [3].</p>
+            </div>
+            <div class="badge">LEVEL <strong id="draft-level">2</strong></div>
+          </div>
+          <div id="upgrade-cards" class="upgrade-grid"></div>
+        </div>
+      </div>
+
+      <!-- PAUSE & ACCESSIBILITY OVERLAY -->
+      <div id="overlay-pause" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+        <div class="panel" style="max-width:660px;">
+          <h2 id="pause-heading" class="game-title" style="font-size:28px;">SORTIE PAUSED</h2>
+          <p id="pause-seed-line" class="subtitle"></p>
+          <div id="pause-modules" class="card-desc" style="margin-top:12px;"></div>
+          <div class="toggle-list">
+            <button id="btn-toggle-shake" type="button" class="btn">Screen Shake: ON</button>
+            <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
+            <button id="btn-toggle-mute" type="button" class="btn">Audio: ON</button>
+          </div>
+          <div class="action-row" style="margin-top:18px;">
+            <button id="btn-abort-run" type="button" class="btn">RETURN TO HANGAR</button>
+            <button id="btn-resume-run" type="button" class="btn btn-primary">RESUME [ESC]</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GAME OVER / RUN SUMMARY OVERLAY -->
+      <div id="overlay-gameover" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="gameover-heading">
+        <div class="panel" style="max-width:760px;">
+          <div class="title-header">
+            <div>
+              <h2 id="gameover-heading" class="game-title" style="font-size:30px;">SIGNAL LOST</h2>
+              <p id="go-cause" class="subtitle"></p>
+            </div>
+            <div class="badge">SEED <strong id="go-seed">—</strong></div>
+          </div>
+          <div id="go-stats" class="summary-grid"></div>
+          <p id="go-unlock-banner" class="card-meta" style="font-size:14px;margin:8px 0 16px;"></p>
+          <div class="action-row">
+            <div class="btn-group">
+              <button id="btn-go-hangar" type="button" class="btn">HANGAR &amp; WORKSHOP</button>
+            </div>
+            <button id="btn-go-retry" type="button" class="btn btn-primary">🔥 DEPLOY AGAIN [ENTER]</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+(function () {
+
+"use strict";
+
+// --- src/math.js ---
+function clamp(val, min, max) {
+  if (val < min) return min;
+  if (val > max) return max;
+  return val;
+}
+function vecLen(dx, dy) {
+  return Math.hypot(dx, dy);
+}
+function normalize(dx, dy) {
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-8) {
+    return { x: 0, y: 0, len: 0 };
+  }
+  return { x: dx / len, y: dy / len, len };
+}
+function distToSegment(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1e-12) {
+    return {
+      dist: Math.hypot(px - ax, py - ay),
+      t: 0,
+      closestX: ax,
+      closestY: ay,
+    };
+  }
+  const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+  const closestX = ax + t * abx;
+  const closestY = ay + t * aby;
+  return {
+    dist: Math.hypot(px - closestX, py - closestY),
+    t,
+    closestX,
+    closestY,
+  };
+}
+function segmentHitsCircle(ax, ay, bx, by, cx, cy, radius) {
+  return distToSegment(cx, cy, ax, ay, bx, by).dist <= radius;
+}
+function angleDiff(a, b) {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+function stepTetherCore(core, ship, opts, dt) {
+  const {
+    restLength = 185,
+    stiffness = 14,
+    damping = 0.9,
+    maxAnchorSpan = 460,
+    recallSpeed = 920,
+    arenaWidth = 1280,
+    arenaHeight = 720,
+    coreRadius = 20,
+  } = opts;
+
+  const dx = ship.x - core.x;
+  const dy = ship.y - core.y;
+  const dir = normalize(dx, dy);
+
+  if (core.mode === 'anchored') {
+    core.vx = 0;
+    core.vy = 0;
+    if (dir.len > maxAnchorSpan) {
+      core.mode = 'recalling';
+    } else {
+      return;
+    }
+  }
+
+  if (core.mode === 'recalling') {
+    const step = recallSpeed * dt;
+    if (dir.len <= Math.max(restLength * 0.45, step + 6)) {
+      // Snap cleanly into orbit without overshoot oscillation
+      core.mode = 'orbit';
+      if (dir.len > 1e-4) {
+        const orbitDist = Math.min(dir.len, restLength * 0.45);
+        core.x = ship.x - dir.x * orbitDist;
+        core.y = ship.y - dir.y * orbitDist;
+      }
+      core.vx = (ship.vx || 0) * 0.5;
+      core.vy = (ship.vy || 0) * 0.5;
+    } else {
+      core.vx = dir.x * recallSpeed;
+      core.vy = dir.y * recallSpeed;
+      core.x += core.vx * dt;
+      core.y += core.vy * dt;
+    }
+    core.x = clamp(core.x, coreRadius, arenaWidth - coreRadius);
+    core.y = clamp(core.y, coreRadius, arenaHeight - coreRadius);
+    return;
+  }
+
+  // Orbit mode: spring tether + subtle tangential swirl for kinetic game feel
+  const stretch = dir.len - restLength;
+  let ax = 0;
+  let ay = 0;
+  if (dir.len > 1e-4) {
+    // Stronger tension when stretched beyond restLength; gentle repulsion if too close (< 45% restLength)
+    if (stretch > 0) {
+      ax += dir.x * stretch * stiffness;
+      ay += dir.y * stretch * stiffness;
+    } else if (dir.len < restLength * 0.45) {
+      const push = (restLength * 0.45 - dir.len) * (stiffness * 0.55);
+      ax -= dir.x * push;
+      ay -= dir.y * push;
+    }
+    // Gentle orbital drift perpendicular to tether so the core feels alive
+    const perpX = -dir.y;
+    const perpY = dir.x;
+    ax += perpX * 85;
+    ay += perpY * 85;
+  }
+
+  core.vx = (core.vx + ax * dt) * Math.pow(damping, dt * 60);
+  core.vy = (core.vy + ay * dt) * Math.pow(damping, dt * 60);
+
+  // Hard cap extreme tether snap stretch (e.g., after dash) so core whips fast
+  core.x += core.vx * dt;
+  core.y += core.vy * dt;
+
+  core.x = clamp(core.x, coreRadius, arenaWidth - coreRadius);
+  core.y = clamp(core.y, coreRadius, arenaHeight - coreRadius);
+}
+
+// --- src/chassis.js ---
+const CHASSIS = {
+  vanguard: {
+    id: 'vanguard',
+    name: 'Vanguard MK-IV',
+    tagline: 'Balanced strike craft with forgiving thermal tolerance.',
+    maxHp: 100,
+    maxShield: 25,
+    startShield: 0,
+    moveSpeed: 315,
+    tetherLength: 185,
+    dashCooldown: 2.3,
+    dashDistance: 175,
+    cannonDamage: 16,
+    fireInterval: 0.185,
+    projectileSpeed: 690,
+    heatPerShot: 4.4,
+    tetherDps: 95,
+    slamDamage: 90,
+    anchorAuraRadius: 0,
+    anchorAuraDps: 0,
+    defaultUnlocked: true,
+    workshopCost: 0,
+    color: '#38bdf8',
+    accent: '#f59e0b',
+  },
+  scythe: {
+    id: 'scythe',
+    name: 'Scythe Frame',
+    tagline: 'High-speed tether assassin built for wide plasma sweeps.',
+    maxHp: 80,
+    maxShield: 20,
+    startShield: 0,
+    moveSpeed: 372,
+    tetherLength: 228,
+    dashCooldown: 1.7,
+    dashDistance: 205,
+    cannonDamage: 13,
+    fireInterval: 0.16,
+    projectileSpeed: 730,
+    heatPerShot: 3.7,
+    tetherDps: 130,
+    slamDamage: 125,
+    anchorAuraRadius: 0,
+    anchorAuraDps: 0,
+    defaultUnlocked: true,
+    workshopCost: 0,
+    color: '#c084fc',
+    accent: '#22d3ee',
+  },
+  bastion: {
+    id: 'bastion',
+    name: 'Bastion Rig',
+    tagline: 'Armored siege rig whose anchored Core radiates a Solar Burn field.',
+    maxHp: 138,
+    maxShield: 45,
+    startShield: 20,
+    moveSpeed: 278,
+    tetherLength: 176,
+    dashCooldown: 2.55,
+    dashDistance: 160,
+    cannonDamage: 20,
+    fireInterval: 0.22,
+    projectileSpeed: 660,
+    heatPerShot: 5.0,
+    tetherDps: 98,
+    slamDamage: 108,
+    anchorAuraRadius: 118,
+    anchorAuraDps: 48,
+    defaultUnlocked: false,
+    unlockWave: 3,
+    workshopCost: 40,
+    color: '#fb923c',
+    accent: '#facc15',
+  },
+};
+function getChassis(id) {
+  return CHASSIS[id] || CHASSIS.vanguard;
+}
+
+// --- src/reactor.js ---
+function createReactor(overrides = {}) {
+  return {
+    heat: 0,
+    overheated: false,
+    lockoutTimer: 0,
+    lockoutDuration: 2.0,
+    coolDelay: 0.45,
+    coolDelayTimer: 0,
+    coolRate: 14,
+    overclockMin: 40,
+    overclockMax: 84,
+    overclockBonus: 0,
+    minVentHeat: 65,
+    ...overrides,
+  };
+}
+function getHeatZone(reactor) {
+  if (reactor.overheated) return 'overheated';
+  if (reactor.heat >= reactor.overclockMax + 1) return 'critical';
+  if (reactor.heat >= reactor.overclockMin) return 'overclock';
+  return 'cold';
+}
+function getReactorMultipliers(reactor) {
+  const zone = getHeatZone(reactor);
+  const bonus = reactor.overclockBonus || 0;
+
+  if (zone === 'overheated') {
+    return {
+      zone,
+      fireRateMult: 0,
+      tetherDamageMult: 0.55,
+      tetherRadius: 4,
+      fluxMult: 1.0,
+      moveSpeedMult: 0.8,
+    };
+  }
+
+  if (zone === 'critical') {
+    return {
+      zone,
+      fireRateMult: 1.5 + bonus * 0.4,
+      tetherDamageMult: 2.05 + bonus,
+      tetherRadius: 14,
+      fluxMult: 1.65,
+      moveSpeedMult: 1.08,
+    };
+  }
+
+  if (zone === 'overclock') {
+    return {
+      zone,
+      fireRateMult: 1.35 + bonus * 0.4,
+      tetherDamageMult: 1.65 + bonus,
+      tetherRadius: 11,
+      fluxMult: 1.5,
+      moveSpeedMult: 1.06,
+    };
+  }
+
+  return {
+    zone: 'cold',
+    fireRateMult: 1.0,
+    tetherDamageMult: 1.0,
+    tetherRadius: 6,
+    fluxMult: 1.0,
+    moveSpeedMult: 1.0,
+  };
+}
+function addReactorHeat(reactor, amount) {
+  if (reactor.overheated) return false;
+  if (amount <= 0) return false;
+  reactor.heat = clamp(reactor.heat + amount, 0, 100);
+  reactor.coolDelayTimer = reactor.coolDelay;
+
+  if (reactor.heat >= 100) {
+    reactor.heat = 100;
+    reactor.overheated = true;
+    reactor.lockoutTimer = reactor.lockoutDuration;
+    return true;
+  }
+  return false;
+}
+function tryControlledVent(reactor) {
+  if (reactor.overheated || reactor.heat < reactor.minVentHeat) {
+    return { ok: false, ventedHeat: 0, blastDamage: 0, shieldGrant: 0 };
+  }
+  const ventedHeat = reactor.heat - 15;
+  reactor.heat = 15;
+  reactor.coolDelayTimer = 0.25;
+  return {
+    ok: true,
+    ventedHeat,
+    blastDamage: Math.round(35 + ventedHeat * 1.15),
+    shieldGrant: Math.round(12 + ventedHeat * 0.16),
+  };
+}
+function stepReactor(reactor, dt) {
+  if (dt <= 0) return;
+
+  if (reactor.overheated) {
+    reactor.lockoutTimer -= dt;
+    const progress = clamp(1 - reactor.lockoutTimer / reactor.lockoutDuration, 0, 1);
+    reactor.heat = 100 - progress * 75; // cools smoothly from 100% -> 25%
+    if (reactor.lockoutTimer <= 0) {
+      reactor.overheated = false;
+      reactor.lockoutTimer = 0;
+      reactor.heat = 25;
+    }
+    return;
+  }
+
+  if (reactor.coolDelayTimer > 0) {
+    const remaining = dt - reactor.coolDelayTimer;
+    reactor.coolDelayTimer = Math.max(0, reactor.coolDelayTimer - dt);
+    if (remaining > 0) {
+      reactor.heat = Math.max(0, reactor.heat - reactor.coolRate * remaining);
+    }
+    return;
+  }
+
+  if (reactor.heat > 0) {
+    reactor.heat = Math.max(0, reactor.heat - reactor.coolRate * dt);
+  }
+}
+
+// --- src/enemies.js ---
+let nextEnemyId = 1;
+const ENEMY_TYPES = {
+  swarmer: {
+    type: 'swarmer',
+    name: 'Swarmer Drone',
+    hp: 26,
+    speed: 178,
+    radius: 13,
+    contactDamage: 12,
+    score: 30,
+    flux: 10,
+    color: '#f43f5e',
+  },
+  lancer: {
+    type: 'lancer',
+    name: 'Aegis Lancer',
+    hp: 68,
+    speed: 115,
+    radius: 18,
+    contactDamage: 18,
+    shieldHalfArc: (70 * Math.PI) / 180,
+    shieldReduction: 0.75,
+    score: 75,
+    flux: 22,
+    color: '#38bdf8',
+  },
+  sniper: {
+    type: 'sniper',
+    name: 'Sniper Prism',
+    hp: 48,
+    speed: 126,
+    radius: 15,
+    contactDamage: 10,
+    telegraphDuration: 1.1,
+    attackCooldown: 2.8,
+    railSpeed: 790,
+    railDamage: 22,
+    score: 85,
+    flux: 24,
+    color: '#fb7185',
+  },
+  leech: {
+    type: 'leech',
+    name: 'Leech Weaver',
+    hp: 52,
+    speed: 158,
+    radius: 15,
+    contactDamage: 11,
+    latchRadius: 36,
+    drainPerSec: 6,
+    score: 70,
+    flux: 20,
+    color: '#a3e635',
+  },
+  splitter: {
+    type: 'splitter',
+    name: 'Volatile Splitter',
+    hp: 82,
+    speed: 96,
+    radius: 21,
+    contactDamage: 19,
+    score: 95,
+    flux: 26,
+    color: '#f59e0b',
+  },
+  shard: {
+    type: 'shard',
+    name: 'Splitter Micro-Shard',
+    hp: 18,
+    speed: 225,
+    radius: 9,
+    contactDamage: 9,
+    score: 15,
+    flux: 5,
+    color: '#fbbf24',
+  },
+  boss_warden: {
+    type: 'boss_warden',
+    name: 'Eclipse Warden',
+    isBoss: true,
+    hp: 850,
+    speed: 86,
+    radius: 42,
+    contactDamage: 26,
+    score: 650,
+    flux: 130,
+    color: '#e879f9',
+  },
+  boss_leviathan: {
+    type: 'boss_leviathan',
+    name: 'Chrono Leviathan',
+    isBoss: true,
+    hp: 1550,
+    speed: 74,
+    radius: 50,
+    contactDamage: 30,
+    score: 1200,
+    flux: 200,
+    color: '#f97316',
+  },
+};
+function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
+  const def = ENEMY_TYPES[type] || ENEMY_TYPES.swarmer;
+  let hpMult = waveScale;
+  let speedMult = 1;
+  if (eliteMod === 'armored') hpMult *= 1.45;
+  if (eliteMod === 'haste') speedMult *= 1.3;
+  if (eliteMod === 'volatile') hpMult *= 1.2;
+
+  const maxHp = Math.round(def.hp * hpMult);
+  return {
+    id: nextEnemyId++,
+    type: def.type,
+    name: eliteMod ? `${eliteMod[0].toUpperCase() + eliteMod.slice(1)} ${def.name}` : def.name,
+    isBoss: Boolean(def.isBoss),
+    elite: eliteMod,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    facing: 0,
+    hp: maxHp,
+    maxHp,
+    speed: def.speed * speedMult,
+    radius: def.radius,
+    contactDamage: def.contactDamage,
+    score: Math.round(def.score * (eliteMod ? 1.4 : 1)),
+    flux: Math.round(def.flux * (eliteMod ? 1.35 : 1)),
+    color: def.color,
+    // AI & combat timers
+    attackTimer: def.isBoss ? 1.3 : (def.attackCooldown || 2.0) * 0.65,
+    telegraphing: false,
+    telegraphTimer: 0,
+    aimAngle: 0,
+    latched: false,
+    phase: 1,
+    shieldRot: 0,
+    lungeTimer: 0,
+    tetherHitCooldown: 0,
+    slamHitCooldown: 0,
+    freezeTimer: 0,
+    stunTimer: 0,
+    burnTimer: 0,
+    burnDps: 0,
+    hitFlash: 0,
+  };
+}
+
+/**
+ * Applies damage to an enemy, respecting Lancer/Warden directional shields
+ * and Splitter clean-sever vs messy cannon fragmentation.
+ * @param {object} enemy
+ * @param {number} rawDamage
+ * @param {'cannon'|'tether'|'slam'|'vent'|'aura'|'arc'} sourceType
+ * @param {number} hitDirectionFromEnemy Angle from enemy center toward the attacker/incoming bolt
+ */
+function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFromEnemy = 0) {
+  if (enemy.hp <= 0) {
+    return { dealt: 0, shielded: false, killed: false, cleanSever: false, spawned: [] };
+  }
+
+  let dealt = rawDamage;
+  let shielded = false;
+
+  if (sourceType === 'cannon') {
+    if (enemy.type === 'lancer') {
+      const halfArc = ENEMY_TYPES.lancer.shieldHalfArc;
+      if (Math.abs(angleDiff(hitDirectionFromEnemy, enemy.facing)) <= halfArc) {
+        shielded = true;
+        dealt = Math.max(1, Math.round(rawDamage * (1 - ENEMY_TYPES.lancer.shieldReduction)));
+      }
+    } else if (enemy.type === 'boss_warden') {
+      // Warden has two rotating 55-deg orbital shield arcs at shieldRot and shieldRot + PI
+      const arc = (55 * Math.PI) / 180;
+      const d1 = Math.abs(angleDiff(hitDirectionFromEnemy, enemy.shieldRot));
+      const d2 = Math.abs(angleDiff(hitDirectionFromEnemy, enemy.shieldRot + Math.PI));
+      if (d1 <= arc || d2 <= arc) {
+        shielded = true;
+        dealt = Math.max(1, Math.round(rawDamage * 0.35));
+      }
+    }
+  }
+
+  enemy.hp = Math.max(0, enemy.hp - dealt);
+  enemy.hitFlash = 0.11;
+
+  const killed = enemy.hp <= 0;
+  const cleanSeverSources = new Set(['tether', 'slam', 'vent']);
+  const cleanSever = killed && enemy.type === 'splitter' && cleanSeverSources.has(sourceType);
+  const spawned = [];
+
+  if (killed && enemy.type === 'splitter' && !cleanSever) {
+    for (let i = 0; i < 3; i++) {
+      const angle = (Math.PI * 2 * i) / 3 + 0.35;
+      const shard = createEnemy('shard', enemy.x + Math.cos(angle) * 14, enemy.y + Math.sin(angle) * 14);
+      shard.vx = Math.cos(angle) * 180;
+      shard.vy = Math.sin(angle) * 180;
+      spawned.push(shard);
+    }
+  }
+
+  return { dealt, shielded, killed, cleanSever, spawned };
+}
+function stepEnemyAI(enemy, context, dt) {
+  const projectiles = [];
+  let leechDrain = 0;
+  if (enemy.hp <= 0 || dt <= 0) {
+    return { projectiles, leechDrain };
+  }
+
+  const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
+
+  enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+  enemy.tetherHitCooldown = Math.max(0, enemy.tetherHitCooldown - dt);
+  enemy.slamHitCooldown = Math.max(0, enemy.slamHitCooldown - dt);
+
+  if (enemy.burnTimer > 0) {
+    enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
+    enemy.hp = Math.max(1, enemy.hp - enemy.burnDps * dt);
+  }
+
+  if (enemy.freezeTimer > 0) {
+    enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
+    return { projectiles, leechDrain: 0 };
+  }
+
+  if (enemy.stunTimer > 0) {
+    enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+    enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
+    enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
+    enemy.vx *= 0.88;
+    enemy.vy *= 0.88;
+    return { projectiles, leechDrain: 0 };
+  }
+
+  const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
+  const targetAngle = Math.atan2(ship.y - enemy.y, ship.x - enemy.x);
+
+  if (enemy.type === 'swarmer' || enemy.type === 'shard' || enemy.type === 'splitter') {
+    enemy.facing = targetAngle;
+    enemy.vx = enemy.vx * 0.82 + toShip.x * enemy.speed * 0.18;
+    enemy.vy = enemy.vy * 0.82 + toShip.y * enemy.speed * 0.18;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+  } else if (enemy.type === 'lancer') {
+    // Turn facing gradually so flanking the shield feels earned and responsive
+    const diff = angleDiff(targetAngle, enemy.facing);
+    const maxTurn = 2.1 * dt;
+    enemy.facing += clamp(diff, -maxTurn, maxTurn);
+    enemy.vx = Math.cos(enemy.facing) * enemy.speed;
+    enemy.vy = Math.sin(enemy.facing) * enemy.speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+  } else if (enemy.type === 'sniper') {
+    const def = ENEMY_TYPES.sniper;
+    if (enemy.telegraphing) {
+      enemy.vx *= 0.8;
+      enemy.vy *= 0.8;
+      enemy.telegraphTimer -= dt;
+      // Track player slightly during first half of telegraph, lock angle for last 0.45s so dash dodges cleanly
+      if (enemy.telegraphTimer > 0.45) {
+        enemy.aimAngle = targetAngle;
+      }
+      enemy.facing = enemy.aimAngle;
+      if (enemy.telegraphTimer <= 0) {
+        enemy.telegraphing = false;
+        enemy.attackTimer = def.attackCooldown;
+        projectiles.push({
+          x: enemy.x + Math.cos(enemy.aimAngle) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(enemy.aimAngle) * (enemy.radius + 6),
+          vx: Math.cos(enemy.aimAngle) * def.railSpeed,
+          vy: Math.sin(enemy.aimAngle) * def.railSpeed,
+          radius: 5,
+          damage: def.railDamage,
+          color: '#fb7185',
+          kind: 'rail',
+          sourceName: 'Sniper Prism Rail',
+          ttl: 2.2,
+        });
+      }
+    } else {
+      enemy.facing = targetAngle;
+      // Maintain preferred standoff distance (360-450px)
+      let moveX = -toShip.y * 0.55;
+      let moveY = toShip.x * 0.55;
+      if (toShip.len < 340) {
+        moveX -= toShip.x * 0.85;
+        moveY -= toShip.y * 0.85;
+      } else if (toShip.len > 450) {
+        moveX += toShip.x * 0.85;
+        moveY += toShip.y * 0.85;
+      }
+      const m = normalize(moveX, moveY);
+      enemy.vx = m.x * enemy.speed;
+      enemy.vy = m.y * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.attackTimer -= dt;
+      if (enemy.attackTimer <= 0) {
+        enemy.telegraphing = true;
+        enemy.telegraphTimer = def.telegraphDuration;
+        enemy.aimAngle = targetAngle;
+      }
+    }
+  } else if (enemy.type === 'leech') {
+    const def = ENEMY_TYPES.leech;
+    if (core.mode === 'recalling') {
+      if (enemy.latched) {
+        enemy.latched = false;
+        enemy.stunTimer = 0.7;
+        const push = normalize(enemy.x - core.x, enemy.y - core.y);
+        enemy.vx = (push.len > 0 ? push.x : 1) * 220;
+        enemy.vy = (push.len > 0 ? push.y : 0) * 220;
+      }
+    } else {
+      const toCore = normalize(core.x - enemy.x, core.y - enemy.y);
+      enemy.facing = Math.atan2(core.y - enemy.y, core.x - enemy.x);
+      if (toCore.len <= def.latchRadius) {
+        enemy.latched = true;
+        // Orbit tightly around core while draining
+        const orbitAngle = Math.atan2(enemy.y - core.y, enemy.x - core.x) + 3.2 * dt;
+        enemy.x = core.x + Math.cos(orbitAngle) * 24;
+        enemy.y = core.y + Math.sin(orbitAngle) * 24;
+        leechDrain = def.drainPerSec * dt;
+      } else {
+        enemy.latched = false;
+        enemy.vx = toCore.x * enemy.speed;
+        enemy.vy = toCore.y * enemy.speed;
+        enemy.x += enemy.vx * dt;
+        enemy.y += enemy.vy * dt;
+      }
+    }
+  } else if (enemy.type === 'boss_warden') {
+    if (enemy.hp < enemy.maxHp * 0.5) enemy.phase = 2;
+    enemy.shieldRot += (enemy.phase === 2 ? 1.85 : 1.2) * dt;
+    enemy.facing = targetAngle;
+
+    if (enemy.lungeTimer > 0) {
+      enemy.lungeTimer -= dt;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else {
+      // Strafe smoothly toward ideal mid-range
+      const desired = toShip.len > 260 ? 1 : -0.4;
+      enemy.vx = (toShip.x * desired - toShip.y * 0.65) * enemy.speed;
+      enemy.vy = (toShip.y * desired + toShip.x * 0.65) * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    }
+
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer <= 0) {
+      enemy.attackTimer = enemy.phase === 2 ? 1.45 : 1.95;
+      const count = enemy.phase === 2 ? 10 : 8;
+      for (let i = 0; i < count; i++) {
+        const a = targetAngle + (Math.PI * 2 * i) / count;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 6),
+          vx: Math.cos(a) * 320,
+          vy: Math.sin(a) * 320,
+          radius: 7,
+          damage: 16,
+          color: '#e879f9',
+          kind: 'orb',
+          sourceName: 'Eclipse Warden Plasma Volley',
+          ttl: 3.5,
+        });
+      }
+      // Every alternate volley in phase 2 includes a short lunge burst
+      if (enemy.phase === 2) {
+        enemy.lungeTimer = 0.38;
+        enemy.vx = toShip.x * 310;
+        enemy.vy = toShip.y * 310;
+      }
+    }
+  } else if (enemy.type === 'boss_leviathan') {
+    if (enemy.hp < enemy.maxHp * 0.45) enemy.phase = 2;
+    enemy.shieldRot -= (enemy.phase === 2 ? 1.4 : 0.9) * dt;
+    enemy.facing = targetAngle;
+
+    enemy.vx = (toShip.x * 0.7 + Math.cos(enemy.shieldRot) * 0.6) * enemy.speed;
+    enemy.vy = (toShip.y * 0.7 + Math.sin(enemy.shieldRot) * 0.6) * enemy.speed;
+    enemy.x += enemy.vx * dt;
+    enemy.y += enemy.vy * dt;
+
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer <= 0) {
+      enemy.attackTimer = enemy.phase === 2 ? 1.15 : 1.65;
+      // Aimed 5-fan spear volley + spiral side bolts
+      const spread = 0.18;
+      for (let k = -2; k <= 2; k++) {
+        const a = targetAngle + k * spread;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 8),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 8),
+          vx: Math.cos(a) * (enemy.phase === 2 ? 430 : 370),
+          vy: Math.sin(a) * (enemy.phase === 2 ? 430 : 370),
+          radius: 7,
+          damage: 18,
+          color: '#fb923c',
+          kind: 'spear',
+          sourceName: 'Chrono Leviathan Nova Spear',
+          ttl: 3.4,
+        });
+      }
+    }
+  }
+
+  enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
+  enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
+
+  return { projectiles, leechDrain };
+}
+
+// --- src/upgrades.js ---
+const UPGRADES = {
+  // --- TETHER MASTERY (5) ---
+  razor_filament: {
+    id: 'razor_filament',
+    name: 'Razor Filament',
+    tree: 'tether',
+    maxRanks: 3,
+    isKeystone: false,
+    icon: '⚡',
+    desc: '+30% Tether DPS and +3px beam width per rank.',
+  },
+  hypersonic_recall: {
+    id: 'hypersonic_recall',
+    name: 'Hypersonic Recall',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '☄',
+    desc: '+45% Core Slam damage and +30% recall speed per rank.',
+  },
+  kinetic_harvester: {
+    id: 'kinetic_harvester',
+    name: 'Kinetic Harvester',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🛡',
+    desc: 'Vaporizing projectiles with Dash-Tether grants +6 Shield and -0.35s Dash CD per rank.',
+  },
+  gravity_well: {
+    id: 'gravity_well',
+    name: 'Gravity Well',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🌀',
+    desc: 'Anchored Core pulls nearby enemies and Flux Shards inward (165px radius).',
+  },
+  binary_star: {
+    id: 'binary_star',
+    name: 'Binary Star',
+    tree: 'tether',
+    maxRanks: 1,
+    isKeystone: true,
+    icon: '✦',
+    desc: '[KEYSTONE] Spawns a secondary mini-core orbiting your Helios Core that sears enemies on contact.',
+  },
+
+  // --- THERMAL REACTOR (4) ---
+  overclock_stabilizer: {
+    id: 'overclock_stabilizer',
+    name: 'Overclock Stabilizer',
+    tree: 'thermal',
+    maxRanks: 1,
+    isKeystone: false,
+    icon: '🔥',
+    desc: 'Widens Overclock sweet spot to 30–90% Heat and adds +25% Overclock tether damage.',
+  },
+  plasma_arc: {
+    id: 'plasma_arc',
+    name: 'Plasma Arc',
+    tree: 'thermal',
+    maxRanks: 1,
+    isKeystone: true,
+    icon: '🌩',
+    desc: '[KEYSTONE] While Overclocked, the Tether discharges chain lightning bolts every 0.45s.',
+  },
+  cryo_vent: {
+    id: 'cryo_vent',
+    name: 'Cryo-Vent',
+    tree: 'thermal',
+    maxRanks: 1,
+    isKeystone: true,
+    icon: '❄',
+    desc: '[KEYSTONE] Controlled Nova Vent freezes struck enemies solid for 1.8s and lowers min Vent to 55%.',
+  },
+  slag_rounds: {
+    id: 'slag_rounds',
+    name: 'Slag Rounds',
+    tree: 'thermal',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🌋',
+    desc: 'Cannon shots fired above 65% Heat pierce +1 target and inflict Thermal Burn.',
+  },
+
+  // --- BALLISTICS (4) ---
+  twin_emitter: {
+    id: 'twin_emitter',
+    name: 'Twin Emitter',
+    tree: 'ballistics',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '⫶',
+    desc: '+1 angled Pulse Cannon bolt per shot (-10% per-bolt heat).',
+  },
+  high_velocity_bolts: {
+    id: 'high_velocity_bolts',
+    name: 'High-Velocity Bolts',
+    tree: 'ballistics',
+    maxRanks: 3,
+    isKeystone: false,
+    icon: '➤',
+    desc: '+22% Pulse Cannon damage and +25% bolt speed per rank.',
+  },
+  ricochet_matrix: {
+    id: 'ricochet_matrix',
+    name: 'Ricochet Matrix',
+    tree: 'ballistics',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '⤴',
+    desc: 'Pulse bolts ricochet up to +1 time toward another enemy within 210px.',
+  },
+  executioner_optics: {
+    id: 'executioner_optics',
+    name: 'Executioner Optics',
+    tree: 'ballistics',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🎯',
+    desc: '+35% damage from all sources against Bosses and enemies below 40% HP per rank.',
+  },
+
+  // --- HULL & MOBILITY (5) ---
+  phase_capacitors: {
+    id: 'phase_capacitors',
+    name: 'Phase Capacitors',
+    tree: 'hull',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '💨',
+    desc: '-22% Phase Dash cooldown and +35px dash burst distance per rank.',
+  },
+  aegis_charger: {
+    id: 'aegis_charger',
+    name: 'Aegis Charger',
+    tree: 'hull',
+    maxRanks: 3,
+    isKeystone: false,
+    icon: '🔷',
+    desc: '+15 Max Shield and restores +12 Shield on every Wave Clear & Nova Vent per rank.',
+  },
+  nanite_repair: {
+    id: 'nanite_repair',
+    name: 'Nanite Repair',
+    tree: 'hull',
+    maxRanks: 3,
+    isKeystone: false,
+    icon: '✚',
+    desc: '+20 Max HP, heals 25 HP immediately, and repairs +8 HP each wave per rank.',
+  },
+  flux_magnet: {
+    id: 'flux_magnet',
+    name: 'Flux Magnet',
+    tree: 'hull',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🧲',
+    desc: '+65% Flux pickup attraction radius and +20% Flux XP value per rank.',
+  },
+  reactive_plating: {
+    id: 'reactive_plating',
+    name: 'Reactive Plating',
+    tree: 'hull',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '✴',
+    desc: 'Taking hull damage triggers a defensive shockwave that pushes and stuns nearby threats (5s CD).',
+  },
+};
+function rollUpgradeChoices(acquiredMap = {}, rng = Math.random, count = 3) {
+  // Deterministic sorted iteration (never rely on unordered sets, per roguelike skill)
+  const eligible = Object.keys(UPGRADES)
+    .sort()
+    .map((id) => UPGRADES[id])
+    .filter((u) => (acquiredMap[u.id] || 0) < u.maxRanks);
+
+  const pool = [...eligible];
+  const picked = [];
+  while (picked.length < count && pool.length > 0) {
+    const idx = Math.min(pool.length - 1, Math.floor(rng() * pool.length));
+    picked.push(pool[idx]);
+    pool.splice(idx, 1);
+  }
+  return picked;
+}
+function computePlayerStats(chassisId, acquiredMap = {}, workshopRanks = {}) {
+  const base = getChassis(chassisId);
+  const rank = (id) => acquiredMap[id] || 0;
+  const ws = (key) => workshopRanks[key] || 0;
+
+  const hasOverclockStab = rank('overclock_stabilizer') > 0;
+  const hasCryoVent = rank('cryo_vent') > 0;
+
+  return {
+    chassisId: base.id,
+    maxHp: base.maxHp + ws('hull') * 12 + rank('nanite_repair') * 20,
+    maxShield: base.maxShield + ws('shield') * 10 + rank('aegis_charger') * 15,
+    startShield: base.startShield + ws('shield') * 6,
+    moveSpeed: base.moveSpeed,
+    tetherLength: base.tetherLength,
+    dashCooldown: Math.max(0.65, base.dashCooldown * Math.pow(0.78, rank('phase_capacitors'))),
+    dashDistance: base.dashDistance + rank('phase_capacitors') * 35,
+    cannonDamage: Math.round(base.cannonDamage * (1 + rank('high_velocity_bolts') * 0.22)),
+    fireInterval: base.fireInterval,
+    projectileSpeed: base.projectileSpeed * (1 + rank('high_velocity_bolts') * 0.25),
+    projectilesPerShot: 1 + rank('twin_emitter'),
+    heatPerShot: Math.max(
+      1.6,
+      base.heatPerShot * (1 - ws('heatsink') * 0.07) * Math.pow(0.9, rank('twin_emitter'))
+    ),
+    coolRate: 14 + ws('heatsink') * 1.8,
+    tetherDps: base.tetherDps * (1 + rank('razor_filament') * 0.3),
+    tetherExtraWidth: rank('razor_filament') * 3,
+    slamDamage: Math.round(base.slamDamage * (1 + rank('hypersonic_recall') * 0.45)),
+    recallSpeed: 920 * (1 + rank('hypersonic_recall') * 0.3),
+    anchorAuraRadius: base.anchorAuraRadius,
+    anchorAuraDps: base.anchorAuraDps,
+    gravityWellRank: rank('gravity_well'),
+    kineticHarvesterRank: rank('kinetic_harvester'),
+    hasBinaryStar: rank('binary_star') > 0,
+    hasPlasmaArc: rank('plasma_arc') > 0,
+    hasCryoVent,
+    overclockMin: hasOverclockStab ? 30 : 40,
+    overclockMax: hasOverclockStab ? 90 : 84,
+    overclockBonus: hasOverclockStab ? 0.25 : 0,
+    minVentHeat: hasCryoVent ? 55 : 65,
+    slagRank: rank('slag_rounds'),
+    ricochetCount: rank('ricochet_matrix'),
+    executionerBonus: rank('executioner_optics') * 0.35,
+    waveShieldBonus: rank('aegis_charger') * 12,
+    waveHealBonus: rank('nanite_repair') * 8,
+    pickupRadius: 88 * (1 + rank('flux_magnet') * 0.65),
+    fluxGainMult: 1 + ws('flux') * 0.1 + rank('flux_magnet') * 0.2,
+    reactivePlatingRank: rank('reactive_plating'),
+  };
+}
+
+// --- src/director.js ---
+// Deterministic FNV-1a 32-bit string hash + Mulberry32 PRNG
+function hashSeedString(seedInput) {
+  const str = String(seedInput ?? 'HELIOS-DEFAULT');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+function createSeededRng(seedInput) {
+  let state = typeof seedInput === 'number' ? seedInput >>> 0 : hashSeedString(seedInput);
+  if (state === 0) state = 0x6d2b79f5;
+  return function nextRandom() {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function getDailySeedString(date = new Date()) {
+  const yyyy = date.getUTCFullYear();
+  const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(date.getUTCDate()).padStart(2, '0');
+  return `DAILY-${yyyy}-${mm}-${dd}`;
+}
+function generateRandomSeedLabel() {
+  const prefixes = ['SOLAR', 'HELIOS', 'CORONA', 'APEX', 'FLARE', 'ZENITH'];
+  const p = prefixes[Math.floor(Math.random() * prefixes.length)];
+  const code = Math.floor(1000 + Math.random() * 9000);
+  return `${p}-${code}`;
+}
+
+const ELITE_MODS = ['haste', 'armored', 'volatile'];
+function buildWavePlan(waveNumber, rng = Math.random) {
+  const wave = Math.max(1, Math.floor(waveNumber));
+  const isBossWave = wave % 3 === 0;
+  let bossType = null;
+  if (isBossWave) {
+    bossType = wave % 6 === 0 ? 'boss_leviathan' : 'boss_warden';
+  }
+
+  const spawns = [];
+  const waveScale = 1 + (wave - 1) * 0.16;
+
+  if (isBossWave) {
+    spawns.push({ type: bossType, delay: 0.4, elite: null, scale: waveScale });
+    const escortCount = 4 + Math.min(8, wave);
+    for (let i = 0; i < escortCount; i++) {
+      const pool = ['swarmer', 'leech', 'lancer'];
+      const type = pool[Math.floor(rng() * pool.length)];
+      const elite = wave >= 7 && rng() < 0.3 ? ELITE_MODS[Math.floor(rng() * ELITE_MODS.length)] : null;
+      spawns.push({
+        type,
+        delay: 1.8 + i * 1.45,
+        elite,
+        scale: waveScale,
+      });
+    }
+  } else {
+    const count = 6 + wave * 3;
+    const pool = ['swarmer', 'swarmer'];
+    if (wave >= 1) pool.push('lancer');
+    if (wave >= 2) pool.push('sniper', 'leech');
+    if (wave >= 4) pool.push('splitter', 'lancer');
+
+    for (let i = 0; i < count; i++) {
+      let type = pool[Math.floor(rng() * pool.length)];
+      // 5% rare out-of-depth challenge spawn on early waves (roguelike design rule)
+      if (wave < 4 && rng() < 0.05) {
+        type = 'splitter';
+      }
+      let elite = null;
+      if (wave >= 7 && rng() < Math.min(0.55, 0.18 + (wave - 7) * 0.06)) {
+        elite = ELITE_MODS[Math.floor(rng() * ELITE_MODS.length)];
+      }
+      spawns.push({
+        type,
+        delay: i * Math.max(0.32, 0.85 - wave * 0.04),
+        elite,
+        scale: waveScale,
+      });
+    }
+  }
+
+  return {
+    wave,
+    isBossWave,
+    bossType,
+    waveScale,
+    spawns,
+  };
+}
+function pickSafePerimeterSpawn(ship, arenaWidth = 1280, arenaHeight = 720, rng = Math.random) {
+  const margin = 34;
+  let best = { x: arenaWidth - margin, y: arenaHeight - margin };
+  let bestDist = -1;
+
+  for (let attempt = 0; attempt < 16; attempt++) {
+    const edge = Math.floor(rng() * 4);
+    let x = margin;
+    let y = margin;
+    if (edge === 0) {
+      x = margin + rng() * (arenaWidth - margin * 2);
+      y = margin;
+    } else if (edge === 1) {
+      x = arenaWidth - margin;
+      y = margin + rng() * (arenaHeight - margin * 2);
+    } else if (edge === 2) {
+      x = margin + rng() * (arenaWidth - margin * 2);
+      y = arenaHeight - margin;
+    } else {
+      x = margin;
+      y = margin + rng() * (arenaHeight - margin * 2);
+    }
+
+    const d = Math.hypot(x - ship.x, y - ship.y);
+    if (d >= 260) {
+      return { x, y };
+    }
+    if (d > bestDist) {
+      bestDist = d;
+      best = { x, y };
+    }
+  }
+
+  // Fallback: opposite corner of arena is guaranteed > 640px away in 1280x720
+  return {
+    x: ship.x < arenaWidth * 0.5 ? arenaWidth - margin : margin,
+    y: ship.y < arenaHeight * 0.5 ? arenaHeight - margin : margin,
+  };
+}
+
+// --- src/storage.js ---
+const SAVE_KEY = 'mable:helios-tether';
+const WORKSHOP_ITEMS = {
+  hull: {
+    key: 'hull',
+    name: 'Reinforced Hull',
+    desc: '+12 Max HP per rank.',
+    maxRank: 4,
+    baseCost: 15,
+    costStep: 12,
+  },
+  heatsink: {
+    key: 'heatsink',
+    name: 'Thermal Heatsink',
+    desc: '-7% weapon heat & faster passive cooling per rank.',
+    maxRank: 4,
+    baseCost: 15,
+    costStep: 12,
+  },
+  shield: {
+    key: 'shield',
+    name: 'Aegis Capacitor',
+    desc: '+10 Max Shield & +6 starting Shield per rank.',
+    maxRank: 4,
+    baseCost: 18,
+    costStep: 14,
+  },
+  flux: {
+    key: 'flux',
+    name: 'Flux Extractor',
+    desc: '+10% Flux XP earned per rank.',
+    maxRank: 4,
+    baseCost: 16,
+    costStep: 12,
+  },
+  bastion: {
+    key: 'bastion',
+    name: 'Bastion Rig License',
+    desc: 'Unlocks the heavy Bastion Rig chassis immediately.',
+    isChassisUnlock: true,
+    cost: 40,
+  },
+};
+function createDefaultSave() {
+  return {
+    bestScore: 0,
+    bestWave: 0,
+    runs: 0,
+    tetherKills: 0,
+    solarCores: 0,
+    unlockedChassis: ['vanguard', 'scythe'],
+    workshop: {
+      hull: 0,
+      heatsink: 0,
+      shield: 0,
+      flux: 0,
+    },
+    settings: {
+      reduceShake: false,
+      reduceFlash: false,
+      muted: false,
+    },
+  };
+}
+
+function getDefaultStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch (_) {
+    // Blocked in strict iframe sandbox
+  }
+  return null;
+}
+function loadSave(storageLike = getDefaultStorage()) {
+  const defaults = createDefaultSave();
+  if (!storageLike) return defaults;
+
+  try {
+    const raw = storageLike.getItem(SAVE_KEY);
+    if (!raw || typeof raw !== 'string' || raw.length > 1024) {
+      return defaults;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaults;
+
+    const unlocked = new Set(['vanguard', 'scythe']);
+    if (Array.isArray(parsed.u)) {
+      for (const id of parsed.u) {
+        if (typeof id === 'string') unlocked.add(id);
+      }
+    }
+
+    const w = parsed.w && typeof parsed.w === 'object' ? parsed.w : {};
+    const s = parsed.s && typeof parsed.s === 'object' ? parsed.s : {};
+
+    return {
+      bestScore: Number.isFinite(parsed.bs) ? Math.max(0, Math.floor(parsed.bs)) : 0,
+      bestWave: Number.isFinite(parsed.bw) ? Math.max(0, Math.floor(parsed.bw)) : 0,
+      runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
+      tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
+      solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      unlockedChassis: [...unlocked],
+      workshop: {
+        hull: Math.min(4, Math.max(0, Math.floor(w.h || 0))),
+        heatsink: Math.min(4, Math.max(0, Math.floor(w.hs || 0))),
+        shield: Math.min(4, Math.max(0, Math.floor(w.sh || 0))),
+        flux: Math.min(4, Math.max(0, Math.floor(w.f || 0))),
+      },
+      settings: {
+        reduceShake: Boolean(s.rs),
+        reduceFlash: Boolean(s.rf),
+        muted: Boolean(s.m),
+      },
+    };
+  } catch (_) {
+    return defaults;
+  }
+}
+function writeSave(saveData, storageLike = getDefaultStorage()) {
+  if (!storageLike || !saveData) return false;
+  try {
+    // Compact representation guarantees < 250 bytes (well under Mable's 1 KiB per-key limit)
+    const compact = {
+      v: 1,
+      bs: Math.floor(saveData.bestScore || 0),
+      bw: Math.floor(saveData.bestWave || 0),
+      r: Math.floor(saveData.runs || 0),
+      tk: Math.floor(saveData.tetherKills || 0),
+      sc: Math.floor(saveData.solarCores || 0),
+      u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
+      w: {
+        h: saveData.workshop?.hull || 0,
+        hs: saveData.workshop?.heatsink || 0,
+        sh: saveData.workshop?.shield || 0,
+        f: saveData.workshop?.flux || 0,
+      },
+      s: {
+        rs: saveData.settings?.reduceShake ? 1 : 0,
+        rf: saveData.settings?.reduceFlash ? 1 : 0,
+        m: saveData.settings?.muted ? 1 : 0,
+      },
+    };
+    const serialized = JSON.stringify(compact);
+    if (serialized.length > 1000) return false;
+    storageLike.setItem(SAVE_KEY, serialized);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+function getWorkshopCost(saveData, key) {
+  const item = WORKSHOP_ITEMS[key];
+  if (!item) return Infinity;
+  if (item.isChassisUnlock) {
+    return saveData.unlockedChassis.includes('bastion') ? Infinity : item.cost;
+  }
+  const rank = saveData.workshop?.[key] || 0;
+  if (rank >= item.maxRank) return Infinity;
+  return item.baseCost + rank * item.costStep;
+}
+function purchaseWorkshopUpgrade(saveData, key) {
+  const cost = getWorkshopCost(saveData, key);
+  if (!Number.isFinite(cost) || saveData.solarCores < cost) {
+    return { ok: false, save: saveData };
+  }
+  const next = structuredClone(saveData);
+  next.solarCores -= cost;
+  if (WORKSHOP_ITEMS[key].isChassisUnlock) {
+    if (!next.unlockedChassis.includes('bastion')) {
+      next.unlockedChassis.push('bastion');
+    }
+  } else {
+    next.workshop[key] = (next.workshop[key] || 0) + 1;
+  }
+  return { ok: true, save: next };
+}
+function recordRunResult(saveData, { score, wave, tetherKills }) {
+  const next = structuredClone(saveData);
+  const earnedCores = Math.max(4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const unlockedNow = [];
+
+  next.runs += 1;
+  next.bestScore = Math.max(next.bestScore, Math.floor(score));
+  next.bestWave = Math.max(next.bestWave, Math.floor(wave));
+  next.tetherKills += Math.floor(tetherKills || 0);
+  next.solarCores += earnedCores;
+
+  if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
+    next.unlockedChassis.push('bastion');
+    unlockedNow.push('Bastion Rig Chassis');
+  }
+
+  return { save: next, earnedCores, unlockedNow };
+}
+
+// --- src/game.js ---
+const ARENA_WIDTH = 1280;
+const ARENA_HEIGHT = 720;
+function createGame(options = {}) {
+  const {
+    storage,
+    onRoundEnd = () => {},
+    onEvent = () => {},
+    getTuning = () => null,
+  } = options;
+
+  let save = loadSave(storage);
+  let roundEndSent = false;
+  let draftRng = Math.random;
+
+  const state = {
+    mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
+    chassisId: 'vanguard',
+    seed: 'SOLAR-1000',
+    time: 0,
+    wave: 1,
+    waveBannerTimer: 0,
+    waveClearTimer: 0,
+    isBossWave: false,
+    score: 0,
+    kills: 0,
+    tetherKills: 0,
+    cleanSevers: 0,
+    level: 1,
+    flux: 0,
+    nextLevelFlux: 60,
+    acquiredUpgrades: {},
+    upgradeChoices: [],
+    stats: computePlayerStats('vanguard', {}, save.workshop),
+    reactor: createReactor(),
+    ship: {
+      x: ARENA_WIDTH * 0.5,
+      y: ARENA_HEIGHT * 0.5,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI * 0.5,
+      radius: 15,
+      hp: 100,
+      maxHp: 100,
+      shield: 0,
+      maxShield: 25,
+      invulnTimer: 0,
+      dashTimer: 0,
+      dashCooldownTimer: 0,
+      dashDirX: 1,
+      dashDirY: 0,
+      fireTimer: 0,
+      reactiveCooldown: 0,
+      autoFire: false,
+    },
+    core: {
+      x: ARENA_WIDTH * 0.5 - 150,
+      y: ARENA_HEIGHT * 0.5,
+      vx: 0,
+      vy: 0,
+      radius: 20,
+      mode: 'orbit', // 'orbit' | 'anchored' | 'recalling'
+      binaryAngle: 0,
+      arcTimer: 0.3,
+    },
+    pendingSpawns: [],
+    waveElapsed: 0,
+    enemies: [],
+    playerBolts: [],
+    enemyProjectiles: [],
+    pickups: [],
+    particles: [],
+    rings: [],
+    arcs: [],
+    floatingTexts: [],
+    // Game-feel camera trauma & hitstop (tracked in unscaled time)
+    trauma: 0,
+    shakeTime: 0,
+    hitStopTimer: 0,
+    killedBy: '',
+    lastRunSummary: null,
+  };
+
+  function emit(type, detail = {}) {
+    onEvent(type, detail);
+  }
+
+  function addTrauma(amount) {
+    if (save.settings?.reduceShake) return;
+    state.trauma = Math.min(1, state.trauma + Math.max(0, amount));
+  }
+
+  function triggerHitStop(duration) {
+    // Do not stack/extend during active hit-stop (per game-feel skill)
+    if (state.hitStopTimer > 0) return;
+    state.hitStopTimer = Math.min(0.11, duration);
+  }
+
+  function addFloatingText(x, y, text, color = '#f8fafc', scale = 1) {
+    if (state.floatingTexts.length > 36) state.floatingTexts.shift();
+    state.floatingTexts.push({
+      x,
+      y,
+      vy: -42,
+      text,
+      color,
+      scale,
+      ttl: 0.8,
+      maxTtl: 0.8,
+    });
+  }
+
+  function spawnBurst(x, y, color, count = 10, speed = 170) {
+    const cap = 220;
+    for (let i = 0; i < count; i++) {
+      if (state.particles.length >= cap) state.particles.shift();
+      const a = (Math.PI * 2 * i) / count + (i % 3) * 0.21;
+      const spd = speed * (0.45 + ((i * 37) % 100) / 110);
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        color,
+        size: 2 + (i % 3),
+        ttl: 0.38 + (i % 4) * 0.08,
+        maxTtl: 0.62,
+      });
+    }
+  }
+
+  function addRing(x, y, maxRadius, color, duration = 0.35) {
+    state.rings.push({ x, y, radius: 12, maxRadius, color, ttl: duration, maxTtl: duration });
+  }
+
+  function recomputeStats() {
+    const prevMaxHp = state.stats.maxHp;
+    const prevMaxShield = state.stats.maxShield;
+    const next = computePlayerStats(state.chassisId, state.acquiredUpgrades, save.workshop);
+
+    // Apply live Mable debug tuning multipliers if present
+    const tuning = getTuning();
+    if (tuning) {
+      if (Number.isFinite(tuning.shipSpeedMult)) next.moveSpeed *= tuning.shipSpeedMult;
+      if (Number.isFinite(tuning.cannonDamageMult)) next.cannonDamage = Math.round(next.cannonDamage * tuning.cannonDamageMult);
+      if (Number.isFinite(tuning.tetherDpsMult)) next.tetherDps *= tuning.tetherDpsMult;
+      if (Number.isFinite(tuning.coolRateMult)) next.coolRate *= tuning.coolRateMult;
+    }
+
+    state.stats = next;
+    state.ship.maxHp = next.maxHp;
+    state.ship.maxShield = next.maxShield;
+    if (next.maxHp > prevMaxHp) {
+      state.ship.hp = Math.min(next.maxHp, state.ship.hp + (next.maxHp - prevMaxHp));
+    }
+    if (next.maxShield > prevMaxShield) {
+      state.ship.shield = Math.min(next.maxShield, state.ship.shield + (next.maxShield - prevMaxShield));
+    }
+
+    state.reactor.coolRate = next.coolRate;
+    state.reactor.overclockMin = next.overclockMin;
+    state.reactor.overclockMax = next.overclockMax;
+    state.reactor.overclockBonus = next.overclockBonus;
+    state.reactor.minVentHeat = next.minVentHeat;
+  }
+
+  function loadWave(waveNum) {
+    state.wave = waveNum;
+    state.waveElapsed = 0;
+    state.waveBannerTimer = 2.0;
+    const waveRng = createSeededRng(`${state.seed}:wave:${waveNum}`);
+    const plan = buildWavePlan(waveNum, waveRng);
+    state.isBossWave = plan.isBossWave;
+    state.pendingSpawns = plan.spawns.map((s) => ({ ...s }));
+    emit('wave_start', { wave: waveNum, isBossWave: plan.isBossWave, bossType: plan.bossType });
+  }
+
+  function startRun(chassisId = state.chassisId, opts = {}) {
+    const chosenId = save.unlockedChassis.includes(chassisId) ? chassisId : 'vanguard';
+    state.chassisId = chosenId;
+    state.seed = opts.seed || generateRandomSeedLabel();
+    draftRng = createSeededRng(`${state.seed}:draft`);
+    roundEndSent = false;
+
+    state.mode = 'playing';
+    state.time = 0;
+    state.score = 0;
+    state.kills = 0;
+    state.tetherKills = 0;
+    state.cleanSevers = 0;
+    state.level = 1;
+    state.flux = 0;
+    state.nextLevelFlux = 55;
+    state.acquiredUpgrades = {};
+    state.upgradeChoices = [];
+    state.killedBy = '';
+    state.lastRunSummary = null;
+
+    state.stats = computePlayerStats(chosenId, {}, save.workshop);
+    state.reactor = createReactor({
+      coolRate: state.stats.coolRate,
+      overclockMin: state.stats.overclockMin,
+      overclockMax: state.stats.overclockMax,
+      overclockBonus: state.stats.overclockBonus,
+      minVentHeat: state.stats.minVentHeat,
+    });
+
+    state.ship.x = ARENA_WIDTH * 0.5;
+    state.ship.y = ARENA_HEIGHT * 0.54;
+    state.ship.vx = 0;
+    state.ship.vy = 0;
+    state.ship.angle = -Math.PI * 0.5;
+    state.ship.hp = state.stats.maxHp;
+    state.ship.maxHp = state.stats.maxHp;
+    state.ship.shield = state.stats.startShield;
+    state.ship.maxShield = state.stats.maxShield;
+    state.ship.invulnTimer = 0;
+    state.ship.dashTimer = 0;
+    state.ship.dashCooldownTimer = 0;
+    state.ship.fireTimer = 0;
+    state.ship.reactiveCooldown = 0;
+
+    state.core.x = state.ship.x - state.stats.tetherLength * 0.85;
+    state.core.y = state.ship.y;
+    state.core.vx = 0;
+    state.core.vy = 0;
+    state.core.mode = 'orbit';
+    state.core.binaryAngle = 0;
+    state.core.arcTimer = 0.35;
+
+    state.enemies = [];
+    state.playerBolts = [];
+    state.enemyProjectiles = [];
+    state.pickups = [];
+    state.particles = [];
+    state.rings = [];
+    state.arcs = [];
+    state.floatingTexts = [];
+    state.trauma = 0;
+    state.hitStopTimer = 0;
+    state.waveClearTimer = 0;
+
+    recomputeStats();
+    loadWave(1);
+    emit('run_start', { chassisId: chosenId, seed: state.seed });
+  }
+
+  function findNearestEnemy(x, y, maxDist = Infinity, excludeId = -1) {
+    let best = null;
+    let bestDist = maxDist;
+    for (const e of state.enemies) {
+      if (e.hp <= 0 || e.id === excludeId) continue;
+      const d = vecLen(e.x - x, e.y - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function handleEnemyDamaged(enemy, rawDamage, sourceType, hitAngle) {
+    let scaled = rawDamage;
+    if (state.stats.executionerBonus > 0 && (enemy.isBoss || enemy.hp <= enemy.maxHp * 0.4)) {
+      scaled = Math.round(scaled * (1 + state.stats.executionerBonus));
+    }
+
+    const res = applyDamageToEnemy(enemy, scaled, sourceType, hitAngle);
+    if (res.shielded && sourceType === 'cannon') {
+      emit('shield_deflect', { x: enemy.x, y: enemy.y });
+    }
+
+    if (res.killed) {
+      state.kills += 1;
+      const isTetherSource = sourceType === 'tether' || sourceType === 'slam' || sourceType === 'arc';
+      if (isTetherSource) state.tetherKills += 1;
+      if (res.cleanSever) state.cleanSevers += 1;
+
+      const mults = getReactorMultipliers(state.reactor);
+      const severMult = res.cleanSever ? 1.5 : 1.0;
+      const gainedScore = Math.round(enemy.score * severMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
+      state.score += gainedScore;
+
+      const fluxValue = Math.max(
+        2,
+        Math.round(enemy.flux * mults.fluxMult * state.stats.fluxGainMult * severMult)
+      );
+      state.pickups.push({
+        x: enemy.x,
+        y: enemy.y,
+        vx: (Math.random() - 0.5) * 50,
+        vy: (Math.random() - 0.5) * 50,
+        value: fluxValue,
+      });
+
+      if (res.spawned.length > 0) {
+        state.enemies.push(...res.spawned);
+      }
+
+      // Volatile elite explodes outward into a ring affecting nearby enemies
+      if (enemy.elite === 'volatile') {
+        addRing(enemy.x, enemy.y, 95, '#fb923c', 0.28);
+      }
+
+      if (res.cleanSever) {
+        addFloatingText(enemy.x, enemy.y - 14, 'CLEAN SEVER! +50%', '#38bdf8', 1.15);
+      } else if (enemy.isBoss) {
+        addFloatingText(enemy.x, enemy.y - 24, `${enemy.name.toUpperCase()} DESTROYED!`, '#facc15', 1.35);
+      }
+
+      // Tiered game-feel feedback
+      if (enemy.isBoss) {
+        addTrauma(0.8);
+        triggerHitStop(0.1);
+        spawnBurst(enemy.x, enemy.y, enemy.color, 30, 260);
+        addRing(enemy.x, enemy.y, 200, enemy.color, 0.5);
+        emit('boss_kill', { x: enemy.x, y: enemy.y });
+      } else if (sourceType === 'slam' || res.cleanSever) {
+        addTrauma(0.35);
+        triggerHitStop(0.045);
+        spawnBurst(enemy.x, enemy.y, '#38bdf8', 14, 190);
+        emit('tether_kill', { x: enemy.x, y: enemy.y });
+      } else {
+        addTrauma(0.14);
+        spawnBurst(enemy.x, enemy.y, enemy.color, 9, 150);
+        emit('enemy_kill', { x: enemy.x, y: enemy.y });
+      }
+    }
+
+    return res;
+  }
+
+  function damagePlayer(amount, sourceName) {
+    if (state.mode !== 'playing' || state.ship.invulnTimer > 0 || state.ship.dashTimer > 0) {
+      return;
+    }
+
+    let remaining = amount;
+    if (state.ship.shield > 0) {
+      const absorbed = Math.min(state.ship.shield, remaining);
+      state.ship.shield -= absorbed;
+      remaining -= absorbed;
+      if (remaining <= 0) {
+        state.ship.invulnTimer = 0.28;
+        addTrauma(0.22);
+        addRing(state.ship.x, state.ship.y, 44, '#38bdf8', 0.2);
+        emit('shield_hit', {});
+        return;
+      }
+    }
+
+    state.ship.hp = Math.max(0, state.ship.hp - remaining);
+    state.ship.invulnTimer = 0.52;
+    addTrauma(0.5);
+    spawnBurst(state.ship.x, state.ship.y, '#f43f5e', 14, 190);
+    emit('hull_hit', { damage: remaining, sourceName });
+
+    // Reactive Plating defensive pulse
+    if (state.ship.hp > 0 && state.stats.reactivePlatingRank > 0 && state.ship.reactiveCooldown <= 0) {
+      state.ship.reactiveCooldown = 5.0;
+      const pulseRadius = 155 + state.stats.reactivePlatingRank * 20;
+      addRing(state.ship.x, state.ship.y, pulseRadius, '#f59e0b', 0.3);
+      for (const e of state.enemies) {
+        const d = normalize(e.x - state.ship.x, e.y - state.ship.y);
+        if (d.len <= pulseRadius) {
+          e.stunTimer = Math.max(e.stunTimer, 0.75);
+          e.vx = (d.len > 0 ? d.x : 1) * 320;
+          e.vy = (d.len > 0 ? d.y : 0) * 320;
+          handleEnemyDamaged(e, 18 * state.stats.reactivePlatingRank, 'vent', Math.atan2(state.ship.y - e.y, state.ship.x - e.x));
+        }
+      }
+    }
+
+    if (state.ship.hp <= 0) {
+      state.killedBy = sourceName || 'Hostile Contact';
+      enterGameOver();
+    }
+  }
+
+  function enterGameOver() {
+    if (state.mode === 'gameover') return;
+    state.mode = 'gameover';
+
+    const recorded = recordRunResult(save, {
+      score: state.score,
+      wave: state.wave,
+      tetherKills: state.tetherKills,
+    });
+    save = recorded.save;
+    writeSave(save, storage);
+
+    state.lastRunSummary = {
+      score: state.score,
+      wave: state.wave,
+      kills: state.kills,
+      tetherKills: state.tetherKills,
+      cleanSevers: state.cleanSevers,
+      seed: state.seed,
+      killedBy: state.killedBy,
+      earnedCores: recorded.earnedCores,
+      unlockedNow: recorded.unlockedNow,
+      bestScore: save.bestScore,
+    };
+
+    if (!roundEndSent) {
+      roundEndSent = true;
+      onRoundEnd(state.score);
+    }
+    emit('game_over', state.lastRunSummary);
+  }
+
+  function firePulseCannon() {
+    if (state.reactor.overheated) {
+      emit('weapon_jammed', {});
+      return;
+    }
+
+    const count = state.stats.projectilesPerShot;
+    const spread = 0.11;
+    const zoneBefore = getHeatZone(state.reactor);
+
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) * 0.5) * spread;
+      const a = state.ship.angle + offset;
+      const isSlag = state.stats.slagRank > 0 && state.reactor.heat >= 65;
+      state.playerBolts.push({
+        x: state.ship.x + Math.cos(a) * (state.ship.radius + 6),
+        y: state.ship.y + Math.sin(a) * (state.ship.radius + 6),
+        vx: Math.cos(a) * state.stats.projectileSpeed,
+        vy: Math.sin(a) * state.stats.projectileSpeed,
+        radius: isSlag ? 6 : 4.5,
+        damage: state.stats.cannonDamage,
+        pierce: isSlag ? state.stats.slagRank : 0,
+        ricochet: state.stats.ricochetCount,
+        burnDps: isSlag ? 14 * state.stats.slagRank : 0,
+        hitIds: new Set(),
+        color: isSlag ? '#fb923c' : zoneBefore === 'overclock' || zoneBefore === 'critical' ? '#38bdf8' : '#e2e8f0',
+        ttl: 1.55,
+      });
+    }
+
+    const lockedOut = addReactorHeat(state.reactor, state.stats.heatPerShot);
+    const zoneAfter = getHeatZone(state.reactor);
+    if (zoneBefore === 'cold' && zoneAfter === 'overclock') {
+      addFloatingText(state.ship.x, state.ship.y - 24, 'OVERCLOCK ⚡', '#facc15', 1.1);
+      emit('overclock_enter', {});
+    }
+    if (lockedOut) {
+      addFloatingText(state.ship.x, state.ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
+      addTrauma(0.45);
+      emit('overheat_lockout', {});
+    } else {
+      emit('cannon_fire', { zone: zoneAfter });
+    }
+  }
+
+  function triggerControlledVent() {
+    const vent = tryControlledVent(state.reactor);
+    if (!vent.ok) return false;
+
+    const shieldGain = vent.shieldGrant + state.stats.waveShieldBonus;
+    state.ship.shield = Math.min(state.ship.maxShield, state.ship.shield + shieldGain);
+
+    const blastRadius = 220;
+    addRing(state.ship.x, state.ship.y, blastRadius, state.stats.hasCryoVent ? '#38bdf8' : '#f97316', 0.42);
+    spawnBurst(state.ship.x, state.ship.y, state.stats.hasCryoVent ? '#7dd3fc' : '#fb923c', 22, 240);
+    addTrauma(0.48);
+    triggerHitStop(0.05);
+    addFloatingText(
+      state.ship.x,
+      state.ship.y - 28,
+      state.stats.hasCryoVent ? `CRYO VENT! +${shieldGain} SHD` : `NOVA VENT! +${shieldGain} SHD`,
+      '#38bdf8',
+      1.2
+    );
+
+    // Clear nearby enemy projectiles inside inner 135px safety ring & blast enemies in 220px
+    state.enemyProjectiles = state.enemyProjectiles.filter(
+      (p) => vecLen(p.x - state.ship.x, p.y - state.ship.y) > 135
+    );
+
+    for (const e of [...state.enemies]) {
+      if (e.hp <= 0) continue;
+      const d = normalize(e.x - state.ship.x, e.y - state.ship.y);
+      if (d.len <= blastRadius + e.radius) {
+        if (state.stats.hasCryoVent) {
+          e.freezeTimer = Math.max(e.freezeTimer, 1.8);
+        } else {
+          e.stunTimer = Math.max(e.stunTimer, 0.55);
+          e.vx = (d.len > 0 ? d.x : 1) * 340;
+          e.vy = (d.len > 0 ? d.y : 0) * 340;
+        }
+        handleEnemyDamaged(e, vent.blastDamage, 'vent', Math.atan2(state.ship.y - e.y, state.ship.x - e.x));
+      }
+    }
+
+    emit('nova_vent', { cryo: state.stats.hasCryoVent });
+    return true;
+  }
+
+  function selectUpgrade(upgradeId) {
+    if (state.mode !== 'levelup') return false;
+    const valid = state.upgradeChoices.find((u) => u.id === upgradeId) || state.upgradeChoices[0];
+    if (!valid) {
+      state.mode = 'playing';
+      return false;
+    }
+
+    state.acquiredUpgrades[valid.id] = (state.acquiredUpgrades[valid.id] || 0) + 1;
+    recomputeStats();
+
+    if (valid.id === 'nanite_repair') {
+      state.ship.hp = Math.min(state.ship.maxHp, state.ship.hp + 25);
+    }
+    if (valid.id === 'aegis_charger') {
+      state.ship.shield = Math.min(state.ship.maxShield, state.ship.shield + 12);
+    }
+
+    state.upgradeChoices = [];
+    state.mode = 'playing';
+    state.ship.invulnTimer = Math.max(state.ship.invulnTimer, 0.45);
+    emit('upgrade_selected', { id: valid.id });
+    return true;
+  }
+
+  function togglePause() {
+    if (state.mode === 'playing') {
+      state.mode = 'paused';
+    } else if (state.mode === 'paused') {
+      state.mode = 'playing';
+    }
+  }
+
+  function buyWorkshop(key) {
+    const res = purchaseWorkshopUpgrade(save, key);
+    if (res.ok) {
+      save = res.save;
+      writeSave(save, storage);
+      recomputeStats();
+      emit('workshop_purchase', { key });
+    }
+    return res.ok;
+  }
+
+  function updateSettings(patch) {
+    save.settings = { ...save.settings, ...patch };
+    writeSave(save, storage);
+    return save.settings;
+  }
+
+  function step(rawDt, input = {}) {
+    const unscaledDt = clamp(rawDt || 1 / 60, 0, 0.05);
+
+    // Camera trauma & visual timers decay on unscaled real time (per game-feel skill)
+    if (state.trauma > 0) {
+      state.trauma = Math.max(0, state.trauma - 1.35 * unscaledDt);
+      state.shakeTime += unscaledDt * 32;
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.ttl -= unscaledDt;
+      p.x += p.vx * unscaledDt;
+      p.y += p.vy * unscaledDt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      if (p.ttl <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.rings.length - 1; i >= 0; i--) {
+      const r = state.rings[i];
+      r.ttl -= unscaledDt;
+      const prog = 1 - Math.max(0, r.ttl) / r.maxTtl;
+      r.radius = 12 + (r.maxRadius - 12) * (1 - Math.pow(1 - prog, 3));
+      if (r.ttl <= 0) state.rings.splice(i, 1);
+    }
+    for (let i = state.arcs.length - 1; i >= 0; i--) {
+      state.arcs[i].ttl -= unscaledDt;
+      if (state.arcs[i].ttl <= 0) state.arcs.splice(i, 1);
+    }
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.ttl -= unscaledDt;
+      ft.y += ft.vy * unscaledDt;
+      if (ft.ttl <= 0) state.floatingTexts.splice(i, 1);
+    }
+
+    if (state.mode !== 'playing') {
+      return;
+    }
+
+    // Hit-stop freezes combat physics briefly while keeping shake/particles alive
+    if (state.hitStopTimer > 0) {
+      state.hitStopTimer = Math.max(0, state.hitStopTimer - unscaledDt);
+      return;
+    }
+
+    const dt = unscaledDt;
+    state.time += dt;
+    state.waveBannerTimer = Math.max(0, state.waveBannerTimer - dt);
+
+    const ship = state.ship;
+    const core = state.core;
+    const mults = getReactorMultipliers(state.reactor);
+
+    ship.invulnTimer = Math.max(0, ship.invulnTimer - dt);
+    ship.dashCooldownTimer = Math.max(0, ship.dashCooldownTimer - dt);
+    ship.fireTimer = Math.max(0, ship.fireTimer - dt);
+    ship.reactiveCooldown = Math.max(0, ship.reactiveCooldown - dt);
+
+    if (input.toggleAutoFire) {
+      ship.autoFire = !ship.autoFire;
+    }
+
+    // 1. Aiming: Pointer when active, otherwise smart Auto-Target Assist toward nearest enemy
+    const nearestThreat = findNearestEnemy(ship.x, ship.y);
+    if (input.pointerActive && Number.isFinite(input.aimX) && Number.isFinite(input.aimY)) {
+      const dx = input.aimX - ship.x;
+      const dy = input.aimY - ship.y;
+      if (dx * dx + dy * dy > 4) {
+        ship.angle = Math.atan2(dy, dx);
+      }
+    } else if (nearestThreat) {
+      ship.angle = Math.atan2(nearestThreat.y - ship.y, nearestThreat.x - ship.x);
+    } else if ((input.moveX || 0) !== 0 || (input.moveY || 0) !== 0) {
+      ship.angle = Math.atan2(input.moveY || 0, input.moveX || 0);
+    }
+
+    // 2. Phase Dash
+    const moveDir = normalize(input.moveX || 0, input.moveY || 0);
+    if (input.dashPressed && ship.dashCooldownTimer <= 0 && ship.dashTimer <= 0) {
+      const dashVec =
+        moveDir.len > 0
+          ? moveDir
+          : { x: Math.cos(ship.angle), y: Math.sin(ship.angle) };
+      ship.dashDirX = dashVec.x;
+      ship.dashDirY = dashVec.y;
+      ship.dashTimer = 0.2;
+      ship.dashCooldownTimer = state.stats.dashCooldown;
+      // Impart perpendicular whip impulse to orbiting core so tether sweeps dramatically!
+      if (core.mode === 'orbit') {
+        core.vx += -dashVec.y * 290 - dashVec.x * 110;
+        core.vy += dashVec.x * 290 - dashVec.y * 110;
+      }
+      spawnBurst(ship.x, ship.y, '#38bdf8', 10, 180);
+      emit('dash', {});
+    }
+
+    // 3. Ship movement
+    if (ship.dashTimer > 0) {
+      ship.dashTimer = Math.max(0, ship.dashTimer - dt);
+      const dashSpeed = state.stats.dashDistance / 0.2;
+      ship.vx = ship.dashDirX * dashSpeed;
+      ship.vy = ship.dashDirY * dashSpeed;
+    } else {
+      const targetSpeed = state.stats.moveSpeed * mults.moveSpeedMult;
+      const desiredVx = moveDir.x * targetSpeed;
+      const desiredVy = moveDir.y * targetSpeed;
+      const accel = Math.min(1, dt * 16);
+      ship.vx += (desiredVx - ship.vx) * accel;
+      ship.vy += (desiredVy - ship.vy) * accel;
+    }
+
+    ship.x = clamp(ship.x + ship.vx * dt, ship.radius, ARENA_WIDTH - ship.radius);
+    ship.y = clamp(ship.y + ship.vy * dt, ship.radius, ARENA_HEIGHT - ship.radius);
+
+    // 4. Anchor / Recall toggle
+    if (input.anchorPressed) {
+      if (core.mode === 'orbit') {
+        core.mode = 'anchored';
+        core.vx = 0;
+        core.vy = 0;
+        addRing(core.x, core.y, 70, '#f59e0b', 0.25);
+        emit('core_anchor', {});
+      } else if (core.mode === 'anchored') {
+        core.mode = 'recalling';
+        emit('core_recall', {});
+      }
+    }
+
+    // 5. Controlled Nova Vent
+    if (input.ventPressed) {
+      triggerControlledVent();
+    }
+
+    // 6. Step Tether & Core physics
+    const prevCoreX = core.x;
+    const prevCoreY = core.y;
+    const wasRecalling = core.mode === 'recalling';
+    stepTetherCore(
+      core,
+      ship,
+      {
+        restLength: state.stats.tetherLength,
+        stiffness: 14,
+        damping: 0.9,
+        maxAnchorSpan: 465,
+        recallSpeed: state.stats.recallSpeed,
+        arenaWidth: ARENA_WIDTH,
+        arenaHeight: ARENA_HEIGHT,
+        coreRadius: core.radius,
+      },
+      dt
+    );
+    const isSlamActive = wasRecalling || core.mode === 'recalling';
+
+    // 7. Firing Pulse Cannon + Reactor step
+    const wantsFire = Boolean(input.fire || ship.autoFire);
+    if (wantsFire && ship.fireTimer <= 0 && !state.reactor.overheated) {
+      const interval = state.stats.fireInterval / Math.max(0.5, mults.fireRateMult);
+      ship.fireTimer = interval;
+      firePulseCannon();
+    }
+    stepReactor(state.reactor, dt);
+
+    // 8. Wave Director spawns
+    state.waveElapsed += dt;
+    const spawnRng = createSeededRng(`${state.seed}:spawn:${state.wave}:${Math.floor(state.waveElapsed * 100)}`);
+    for (let i = state.pendingSpawns.length - 1; i >= 0; i--) {
+      if (state.waveElapsed >= state.pendingSpawns[i].delay) {
+        const sp = state.pendingSpawns[i];
+        state.pendingSpawns.splice(i, 1);
+        const pos = sp.type.startsWith('boss_')
+          ? { x: ARENA_WIDTH * 0.5, y: 92 }
+          : pickSafePerimeterSpawn(ship, ARENA_WIDTH, ARENA_HEIGHT, spawnRng);
+        const enemy = createEnemy(sp.type, pos.x, pos.y, sp.scale || 1, sp.elite);
+        state.enemies.push(enemy);
+        addRing(pos.x, pos.y, enemy.isBoss ? 110 : 38, enemy.color, 0.3);
+      }
+    }
+
+    // 9. Dash-Tether Projectile Vaporization
+    const tetherRadius = mults.tetherRadius + state.stats.tetherExtraWidth;
+    if (ship.dashTimer > 0) {
+      for (let i = state.enemyProjectiles.length - 1; i >= 0; i--) {
+        const p = state.enemyProjectiles[i];
+        const seg = distToSegment(p.x, p.y, ship.x, ship.y, core.x, core.y);
+        if (seg.dist <= tetherRadius + p.radius + 12) {
+          state.enemyProjectiles.splice(i, 1);
+          spawnBurst(p.x, p.y, '#22d3ee', 6, 120);
+          state.score += 10;
+          if (state.stats.kineticHarvesterRank > 0) {
+            const r = state.stats.kineticHarvesterRank;
+            ship.shield = Math.min(ship.maxShield, ship.shield + 6 * r);
+            ship.dashCooldownTimer = Math.max(0, ship.dashCooldownTimer - 0.35 * r);
+          }
+          emit('projectile_vaporized', { x: p.x, y: p.y });
+        }
+      }
+    }
+
+    // 10. Keystone: Plasma Arc while Overclocked/Critical
+    if (state.stats.hasPlasmaArc && (mults.zone === 'overclock' || mults.zone === 'critical')) {
+      core.arcTimer -= dt;
+      if (core.arcTimer <= 0) {
+        core.arcTimer = 0.45;
+        const midX = (ship.x + core.x) * 0.5;
+        const midY = (ship.y + core.y) * 0.5;
+        const first = findNearestEnemy(midX, midY, 180);
+        if (first) {
+          const arcDmg = Math.round(28 * mults.tetherDamageMult);
+          state.arcs.push({ x1: midX, y1: midY, x2: first.x, y2: first.y, color: '#38bdf8', ttl: 0.16 });
+          handleEnemyDamaged(first, arcDmg, 'arc', 0);
+          const second = findNearestEnemy(first.x, first.y, 150, first.id);
+          if (second) {
+            state.arcs.push({ x1: first.x, y1: first.y, x2: second.x, y2: second.y, color: '#7dd3fc', ttl: 0.16 });
+            handleEnemyDamaged(second, Math.round(arcDmg * 0.75), 'arc', 0);
+          }
+          emit('plasma_arc', {});
+        }
+      }
+    }
+
+    // 11. Binary Star sub-core coordinates
+    let binaryX = core.x;
+    let binaryY = core.y;
+    if (state.stats.hasBinaryStar) {
+      core.binaryAngle += 4.3 * dt;
+      binaryX = core.x + Math.cos(core.binaryAngle) * 62;
+      binaryY = core.y + Math.sin(core.binaryAngle) * 62;
+    }
+
+    // 12. Step Player Bolts vs Enemies
+    for (let i = state.playerBolts.length - 1; i >= 0; i--) {
+      const b = state.playerBolts[i];
+      b.ttl -= dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.ttl <= 0 || b.x < -20 || b.x > ARENA_WIDTH + 20 || b.y < -20 || b.y > ARENA_HEIGHT + 20) {
+        state.playerBolts.splice(i, 1);
+        continue;
+      }
+
+      let removed = false;
+      for (const e of [...state.enemies]) {
+        if (e.hp <= 0 || b.hitIds.has(e.id)) continue;
+        if (vecLen(b.x - e.x, b.y - e.y) <= b.radius + e.radius) {
+          b.hitIds.add(e.id);
+          const hitAngle = Math.atan2(-b.vy, -b.vx);
+          if (b.burnDps > 0) {
+            e.burnTimer = 2.5;
+            e.burnDps = b.burnDps;
+          }
+          handleEnemyDamaged(e, b.damage, 'cannon', hitAngle);
+
+          if (b.ricochet > 0) {
+            const bounceTarget = findNearestEnemy(e.x, e.y, 210, e.id);
+            if (bounceTarget && !b.hitIds.has(bounceTarget.id)) {
+              b.ricochet -= 1;
+              const dir = normalize(bounceTarget.x - b.x, bounceTarget.y - b.y);
+              const spd = vecLen(b.vx, b.vy);
+              b.vx = dir.x * spd;
+              b.vy = dir.y * spd;
+              continue;
+            }
+          }
+
+          if (b.pierce > 0) {
+            b.pierce -= 1;
+          } else {
+            state.playerBolts.splice(i, 1);
+            removed = true;
+            break;
+          }
+        }
+      }
+      if (removed) continue;
+    }
+
+    // 13. Step Enemies + Tether Sever + Core Slam + Anchored Gravity/Solar Aura + Ship Contact
+    const tetherTickInterval = 0.12;
+    const tetherTickDamage = Math.max(
+      2,
+      Math.round(state.stats.tetherDps * mults.tetherDamageMult * tetherTickInterval)
+    );
+
+    for (const e of [...state.enemies]) {
+      if (e.hp <= 0) continue;
+
+      // Anchored Gravity Well pull
+      if (core.mode === 'anchored' && state.stats.gravityWellRank > 0) {
+        const pull = normalize(core.x - e.x, core.y - e.y);
+        if (pull.len > 22 && pull.len <= 175) {
+          const pullForce = (70 + state.stats.gravityWellRank * 45) * (e.isBoss ? 0.25 : 1);
+          e.x += pull.x * pullForce * dt;
+          e.y += pull.y * pullForce * dt;
+        }
+      }
+
+      // Anchored Bastion Solar Burn Aura
+      if (core.mode === 'anchored' && state.stats.anchorAuraRadius > 0) {
+        if (vecLen(e.x - core.x, e.y - core.y) <= state.stats.anchorAuraRadius + e.radius) {
+          if (e.tetherHitCooldown <= 0) {
+            e.tetherHitCooldown = 0.2;
+            handleEnemyDamaged(e, Math.round(state.stats.anchorAuraDps * 0.2), 'aura', 0);
+            if (e.hp <= 0) continue;
+          }
+        }
+      }
+
+      // Core Slam during recall!
+      if (isSlamActive && e.slamHitCooldown <= 0) {
+        const slamSeg = distToSegment(e.x, e.y, prevCoreX, prevCoreY, core.x, core.y);
+        if (slamSeg.dist <= core.radius + e.radius + 8) {
+          e.slamHitCooldown = 0.45;
+          const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult);
+          e.stunTimer = Math.max(e.stunTimer, 0.45);
+          addFloatingText(e.x, e.y - 16, `SLAM ${slamDmg}!`, '#facc15', 1.15);
+          handleEnemyDamaged(e, slamDmg, 'slam', 0);
+          if (e.hp <= 0) continue;
+        }
+      }
+
+      // Tether Beam & Core contact sever
+      if (e.tetherHitCooldown <= 0) {
+        const seg = distToSegment(e.x, e.y, ship.x, ship.y, core.x, core.y);
+        const hitsTether = seg.dist <= tetherRadius + e.radius;
+        const hitsCore = vecLen(e.x - core.x, e.y - core.y) <= core.radius + e.radius;
+        const hitsBinary =
+          state.stats.hasBinaryStar && vecLen(e.x - binaryX, e.y - binaryY) <= 13 + e.radius;
+
+        if (hitsTether || hitsCore || hitsBinary) {
+          e.tetherHitCooldown = tetherTickInterval;
+          handleEnemyDamaged(e, tetherTickDamage, 'tether', 0);
+          if (e.hp <= 0) continue;
+        }
+      }
+
+      // Enemy AI step
+      const aiOut = stepEnemyAI(
+        e,
+        { ship, core, arenaWidth: ARENA_WIDTH, arenaHeight: ARENA_HEIGHT },
+        dt
+      );
+      if (aiOut.projectiles.length > 0) {
+        state.enemyProjectiles.push(...aiOut.projectiles);
+      }
+      if (aiOut.leechDrain > 0) {
+        if (ship.shield > 0) {
+          ship.shield = Math.max(0, ship.shield - aiOut.leechDrain);
+        } else {
+          addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
+        }
+      }
+
+      // Enemy -> Ship collision
+      if (vecLen(e.x - ship.x, e.y - ship.y) <= e.radius + ship.radius - 2) {
+        damagePlayer(e.contactDamage, e.name);
+        if (state.mode === 'gameover') return;
+      }
+    }
+
+    // Prune dead enemies
+    state.enemies = state.enemies.filter((e) => e.hp > 0);
+
+    // 14. Step Enemy Projectiles vs Ship (FIFO spawn order)
+    const survivingEnemyProjectiles = [];
+    for (let i = 0; i < state.enemyProjectiles.length; i++) {
+      const p = state.enemyProjectiles[i];
+      p.ttl -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.ttl <= 0 || p.x < -30 || p.x > ARENA_WIDTH + 30 || p.y < -30 || p.y > ARENA_HEIGHT + 30) {
+        continue;
+      }
+      if (state.mode === 'playing' && vecLen(p.x - ship.x, p.y - ship.y) <= p.radius + ship.radius - 2) {
+        damagePlayer(p.damage, p.sourceName);
+        continue;
+      }
+      survivingEnemyProjectiles.push(p);
+    }
+    state.enemyProjectiles = survivingEnemyProjectiles;
+    if (state.mode === 'gameover') return;
+
+    // 15. Flux Pickups & Level-Up Draft trigger
+    for (let i = state.pickups.length - 1; i >= 0; i--) {
+      const pk = state.pickups[i];
+      const toShip = normalize(ship.x - pk.x, ship.y - pk.y);
+      if (toShip.len <= state.stats.pickupRadius) {
+        pk.vx = toShip.x * 460;
+        pk.vy = toShip.y * 460;
+      } else if (core.mode === 'anchored' && state.stats.gravityWellRank > 0) {
+        const toCore = normalize(core.x - pk.x, core.y - pk.y);
+        if (toCore.len <= 260) {
+          pk.vx = toCore.x * 210;
+          pk.vy = toCore.y * 210;
+        }
+      } else {
+        pk.vx = (pk.vx || 0) * 0.92;
+        pk.vy = (pk.vy || 0) * 0.92;
+      }
+      pk.x = clamp(pk.x + (pk.vx || 0) * dt, 16, ARENA_WIDTH - 16);
+      pk.y = clamp(pk.y + (pk.vy || 0) * dt, 16, ARENA_HEIGHT - 16);
+
+      if (toShip.len <= ship.radius + 16) {
+        state.flux += pk.value;
+        state.score += Math.max(1, Math.round(pk.value * 0.4));
+        state.pickups.splice(i, 1);
+        emit('pickup_flux', { value: pk.value });
+      }
+    }
+
+    if (state.flux >= state.nextLevelFlux) {
+      state.flux -= state.nextLevelFlux;
+      state.level += 1;
+      state.nextLevelFlux = Math.round(state.nextLevelFlux * 1.28 + 20);
+      const choices = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
+      if (choices.length > 0) {
+        state.upgradeChoices = choices;
+        state.mode = 'levelup';
+        emit('level_up', { level: state.level });
+        return;
+      }
+    }
+
+    // 16. Wave Clear Check
+    if (state.pendingSpawns.length === 0 && state.enemies.length === 0) {
+      state.waveClearTimer += dt;
+      if (state.waveClearTimer >= 0.9) {
+        state.waveClearTimer = 0;
+        state.score += 100 + state.wave * 35;
+        if (state.stats.waveShieldBonus > 0) {
+          ship.shield = Math.min(ship.maxShield, ship.shield + state.stats.waveShieldBonus);
+        }
+        if (state.stats.waveHealBonus > 0) {
+          ship.hp = Math.min(ship.maxHp, ship.hp + state.stats.waveHealBonus);
+        }
+        loadWave(state.wave + 1);
+      }
+    }
+  }
+
+  return {
+    state,
+    getSave: () => save,
+    startRun,
+    step,
+    selectUpgrade,
+    togglePause,
+    buyWorkshop,
+    updateSettings,
+    recomputeStats,
+    UPGRADES,
+  };
+}
+
+// --- src/audio.js ---
+function createAudioEngine(initialMuted = false) {
+  let ctx = null;
+  let masterComp = null;
+  let masterGain = null;
+  let musicGain = null;
+  let musicDuckGain = null;
+  let sfxGain = null;
+  let muted = Boolean(initialMuted);
+  let musicVolume = 0.55;
+  let sfxVolume = 0.78;
+  let stepIndex = 0;
+  let nextNoteTime = 0;
+  let schedulerId = null;
+  let musicState = { playing: false, zone: 'cold', isBoss: false };
+
+  function ensureContext() {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+
+    if (!ctx) {
+      ctx = new AudioCtx();
+      // Master safety limiter (-3 dB threshold) to prevent clipping summed voices
+      masterComp = ctx.createDynamicsCompressor();
+      masterComp.threshold.value = -6;
+      masterComp.knee.value = 12;
+      masterComp.ratio.value = 8;
+      masterComp.attack.value = 0.003;
+      masterComp.release.value = 0.18;
+
+      masterGain = ctx.createGain();
+      musicDuckGain = ctx.createGain();
+      musicGain = ctx.createGain();
+      sfxGain = ctx.createGain();
+
+      // Bus layout: Music -> MusicDuck -> MasterGain -> Limiter -> Destination
+      //             SFX ----------------> MasterGain
+      musicGain.connect(musicDuckGain);
+      musicDuckGain.connect(masterGain);
+      sfxGain.connect(masterGain);
+      masterGain.connect(masterComp);
+      masterComp.connect(ctx.destination);
+
+      applyVolumes();
+    }
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function applyVolumes() {
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, now, 0.015);
+    // Squared slider-to-gain curve (per audio-design skill)
+    musicGain.gain.setTargetAtTime(musicVolume * musicVolume * 0.42, now, 0.02);
+    sfxGain.gain.setTargetAtTime(sfxVolume * sfxVolume * 0.7, now, 0.02);
+  }
+
+  function duckMusic(depthDb = -9, releaseSec = 0.38) {
+    if (!ctx || !musicDuckGain) return;
+    const now = ctx.currentTime;
+    const linear = Math.pow(10, depthDb / 20);
+    musicDuckGain.gain.cancelScheduledValues(now);
+    musicDuckGain.gain.setTargetAtTime(linear, now, 0.012);
+    musicDuckGain.gain.setTargetAtTime(1.0, now + 0.08, releaseSec * 0.35);
+  }
+
+  function playTone({
+    freq = 440,
+    endFreq = null,
+    type = 'triangle',
+    duration = 0.12,
+    gain = 0.18,
+    pitchJitter = 0.05,
+    bus = 'sfx',
+    when = 0,
+  }) {
+    const audio = ensureContext();
+    if (!audio || muted) return;
+
+    const start = Math.max(audio.currentTime, when || audio.currentTime);
+    const osc = audio.createOscillator();
+    const env = audio.createGain();
+    const jitter = pitchJitter > 0 ? 1 + (Math.random() * 2 - 1) * pitchJitter : 1;
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(24, freq * jitter), start);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq * jitter), start + duration);
+    }
+
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(gain, start + Math.min(0.012, duration * 0.25));
+    env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+    osc.connect(env);
+    env.connect(bus === 'music' ? musicGain : sfxGain);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  }
+
+  function playNoise({ duration = 0.15, gain = 0.16, filterFreq = 1400 }) {
+    const audio = ensureContext();
+    if (!audio || muted) return;
+
+    const sampleCount = Math.max(1, Math.floor(audio.sampleRate * duration));
+    const buffer = audio.createBuffer(1, sampleCount, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const src = audio.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = audio.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = filterFreq;
+    filter.Q.value = 1.1;
+
+    const env = audio.createGain();
+    const now = audio.currentTime;
+    env.gain.setValueAtTime(gain, now);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(sfxGain);
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  function handleGameEvent(type, detail = {}) {
+    if (muted) return;
+    switch (type) {
+      case 'cannon_fire': {
+        const hi = detail.zone === 'overclock' || detail.zone === 'critical';
+        playTone({
+          freq: hi ? 640 : 510,
+          endFreq: hi ? 210 : 175,
+          type: hi ? 'sawtooth' : 'triangle',
+          duration: 0.075,
+          gain: 0.12,
+          pitchJitter: 0.06,
+        });
+        break;
+      }
+      case 'overclock_enter':
+        playTone({ freq: 440, endFreq: 880, type: 'sine', duration: 0.18, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'overheat_lockout':
+        duckMusic(-8, 0.45);
+        playTone({ freq: 240, endFreq: 85, type: 'sawtooth', duration: 0.36, gain: 0.26, pitchJitter: 0.02 });
+        playNoise({ duration: 0.25, gain: 0.2, filterFreq: 750 });
+        break;
+      case 'weapon_jammed':
+        playTone({ freq: 130, endFreq: 110, type: 'square', duration: 0.06, gain: 0.1, pitchJitter: 0.02 });
+        break;
+      case 'dash':
+        playTone({ freq: 300, endFreq: 760, type: 'sine', duration: 0.12, gain: 0.17, pitchJitter: 0.04 });
+        playNoise({ duration: 0.09, gain: 0.1, filterFreq: 2400 });
+        break;
+      case 'core_anchor':
+        playTone({ freq: 360, endFreq: 220, type: 'triangle', duration: 0.13, gain: 0.2, pitchJitter: 0.02 });
+        break;
+      case 'core_recall':
+        playTone({ freq: 260, endFreq: 920, type: 'sawtooth', duration: 0.18, gain: 0.2, pitchJitter: 0.03 });
+        break;
+      case 'nova_vent':
+        duckMusic(-10, 0.5);
+        playTone({
+          freq: detail.cryo ? 520 : 190,
+          endFreq: detail.cryo ? 180 : 52,
+          type: 'sawtooth',
+          duration: 0.35,
+          gain: 0.28,
+          pitchJitter: 0.02,
+        });
+        playNoise({ duration: 0.28, gain: 0.24, filterFreq: detail.cryo ? 2600 : 950 });
+        break;
+      case 'tether_kill':
+        playTone({ freq: 720, endFreq: 320, type: 'sawtooth', duration: 0.11, gain: 0.17, pitchJitter: 0.06 });
+        break;
+      case 'enemy_kill':
+        playTone({ freq: 280, endFreq: 95, type: 'triangle', duration: 0.11, gain: 0.15, pitchJitter: 0.07 });
+        break;
+      case 'boss_kill':
+        duckMusic(-12, 0.7);
+        playTone({ freq: 220, endFreq: 45, type: 'sawtooth', duration: 0.55, gain: 0.32, pitchJitter: 0 });
+        playNoise({ duration: 0.45, gain: 0.26, filterFreq: 680 });
+        break;
+      case 'shield_deflect':
+        playTone({ freq: 980, endFreq: 1250, type: 'sine', duration: 0.055, gain: 0.09, pitchJitter: 0.05 });
+        break;
+      case 'projectile_vaporized':
+        playTone({ freq: 880, endFreq: 1320, type: 'sine', duration: 0.07, gain: 0.12, pitchJitter: 0.05 });
+        break;
+      case 'plasma_arc':
+        playTone({ freq: 1150, endFreq: 420, type: 'square', duration: 0.07, gain: 0.1, pitchJitter: 0.08 });
+        break;
+      case 'pickup_flux':
+        playTone({ freq: 660, endFreq: 880, type: 'sine', duration: 0.06, gain: 0.08, pitchJitter: 0.05 });
+        break;
+      case 'level_up':
+        duckMusic(-7, 0.4);
+        playTone({ freq: 440, endFreq: 554.37, type: 'triangle', duration: 0.14, gain: 0.2, pitchJitter: 0 });
+        setTimeout(() => {
+          playTone({ freq: 659.25, endFreq: 880, type: 'triangle', duration: 0.22, gain: 0.22, pitchJitter: 0 });
+        }, 90);
+        break;
+      case 'upgrade_selected':
+      case 'workshop_purchase':
+        playTone({ freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.15, gain: 0.18, pitchJitter: 0 });
+        break;
+      case 'shield_hit':
+        playTone({ freq: 420, endFreq: 210, type: 'sine', duration: 0.12, gain: 0.2, pitchJitter: 0.03 });
+        break;
+      case 'hull_hit':
+        duckMusic(-6, 0.3);
+        playTone({ freq: 150, endFreq: 58, type: 'sawtooth', duration: 0.2, gain: 0.26, pitchJitter: 0.03 });
+        playNoise({ duration: 0.14, gain: 0.18, filterFreq: 600 });
+        break;
+      case 'game_over':
+        duckMusic(-12, 0.8);
+        playTone({ freq: 293.66, endFreq: 146.83, type: 'sawtooth', duration: 0.48, gain: 0.26, pitchJitter: 0 });
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Adaptive 124 BPM synth pulse (layer 1: sub-bass groove; layer 2: overclock shimmer arp; layer 3: boss accent)
+  const BASS_NOTES = [110, 110, 130.81, 110, 146.83, 130.81, 98, 98];
+  const ARP_NOTES = [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25];
+  const STEP_SEC = 60 / 124 / 2; // 8th notes at 124 BPM
+
+  function scheduleMusic() {
+    if (!ctx || muted || !musicState.playing) return;
+    while (nextNoteTime < ctx.currentTime + 0.16) {
+      const idx = stepIndex % 8;
+      const bassFreq = musicState.isBoss ? BASS_NOTES[idx] * 0.89 : BASS_NOTES[idx];
+      playTone({
+        freq: bassFreq,
+        endFreq: bassFreq * 0.98,
+        type: musicState.isBoss ? 'sawtooth' : 'triangle',
+        duration: STEP_SEC * 0.72,
+        gain: 0.16,
+        pitchJitter: 0,
+        bus: 'music',
+        when: nextNoteTime,
+      });
+
+      if (musicState.zone === 'overclock' || musicState.zone === 'critical') {
+        playTone({
+          freq: ARP_NOTES[idx],
+          endFreq: ARP_NOTES[idx],
+          type: 'sine',
+          duration: STEP_SEC * 0.48,
+          gain: musicState.zone === 'critical' ? 0.11 : 0.08,
+          pitchJitter: 0,
+          bus: 'music',
+          when: nextNoteTime,
+        });
+      }
+
+      nextNoteTime += STEP_SEC;
+      stepIndex += 1;
+    }
+  }
+
+  function syncMusicState({ playing, zone, isBoss }) {
+    musicState.playing = Boolean(playing);
+    musicState.zone = zone || 'cold';
+    musicState.isBoss = Boolean(isBoss);
+
+    if (musicState.playing && ctx && !muted) {
+      if (nextNoteTime < ctx.currentTime) {
+        nextNoteTime = ctx.currentTime + 0.03;
+      }
+      if (!schedulerId) {
+        schedulerId = setInterval(scheduleMusic, 60);
+      }
+    }
+  }
+
+  function setMuted(nextMuted) {
+    muted = Boolean(nextMuted);
+    applyVolumes();
+    return muted;
+  }
+
+  function unlock() {
+    ensureContext();
+  }
+
+  return {
+    unlock,
+    handleGameEvent,
+    syncMusicState,
+    setMuted,
+    isMuted: () => muted,
+  };
+}
+
+// --- src/renderer.js ---
+const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
+  x: ((i * 173 + 47) % ARENA_WIDTH),
+  y: ((i * 293 + 89) % ARENA_HEIGHT),
+  r: (i % 3) * 0.55 + 0.7,
+  alpha: 0.16 + (i % 5) * 0.07,
+  parallax: 0.025 + (i % 4) * 0.015,
+}));
+function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+
+  function drawGravityGrid(state, settings) {
+    const core = state.core;
+    const pullStrength = core.mode === 'anchored' ? (state.stats.gravityWellRank > 0 ? 34 : 22) : 12;
+    const spacing = 64;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.075)';
+    ctx.lineWidth = 1;
+
+    for (let gx = 0; gx <= ARENA_WIDTH; gx += spacing) {
+      ctx.beginPath();
+      for (let gy = 0; gy <= ARENA_HEIGHT; gy += 32) {
+        const dx = core.x - gx;
+        const dy = core.y - gy;
+        const distSq = dx * dx + dy * dy + 2800;
+        const warp = Math.min(0.32, (pullStrength * 260) / distSq);
+        const px = gx + dx * warp;
+        const py = gy + dy * warp;
+        if (gy === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    for (let gy = 0; gy <= ARENA_HEIGHT; gy += spacing) {
+      ctx.beginPath();
+      for (let gx = 0; gx <= ARENA_WIDTH; gx += 32) {
+        const dx = core.x - gx;
+        const dy = core.y - gy;
+        const distSq = dx * dx + dy * dy + 2800;
+        const warp = Math.min(0.32, (pullStrength * 260) / distSq);
+        const px = gx + dx * warp;
+        const py = gy + dy * warp;
+        if (gx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Star motes with subtle ship-relative parallax
+    const ox = (state.ship.x - ARENA_WIDTH * 0.5);
+    const oy = (state.ship.y - ARENA_HEIGHT * 0.5);
+    for (const s of STARFIELD) {
+      const sx = (s.x - ox * s.parallax + ARENA_WIDTH) % ARENA_WIDTH;
+      const sy = (s.y - oy * s.parallax + ARENA_HEIGHT) % ARENA_HEIGHT;
+      ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawTetherAndCore(state, mults, settings) {
+    const { ship, core } = state;
+    const beamWidth = mults.tetherRadius + state.stats.tetherExtraWidth;
+
+    let outerColor = 'rgba(56, 189, 248, 0.35)';
+    let midColor = '#38bdf8';
+    let coreFilament = '#e0f2fe';
+    if (mults.zone === 'overclock') {
+      outerColor = 'rgba(250, 204, 21, 0.42)';
+      midColor = '#facc15';
+      coreFilament = '#ffffff';
+    } else if (mults.zone === 'critical') {
+      outerColor = 'rgba(244, 63, 94, 0.48)';
+      midColor = '#fb7185';
+      coreFilament = '#fff1f2';
+    } else if (mults.zone === 'overheated') {
+      outerColor = 'rgba(148, 163, 184, 0.2)';
+      midColor = '#64748b';
+      coreFilament = '#94a3b8';
+    }
+
+    ctx.save();
+
+    // Anchor perimeter & field indicators
+    if (core.mode === 'anchored') {
+      const span = Math.hypot(ship.x - core.x, ship.y - core.y);
+      ctx.strokeStyle = span > 390 ? 'rgba(244, 63, 94, 0.35)' : 'rgba(245, 158, 11, 0.16)';
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, 465, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (state.stats.anchorAuraRadius > 0) {
+        const grad = ctx.createRadialGradient(core.x, core.y, 12, core.x, core.y, state.stats.anchorAuraRadius);
+        grad.addColorStop(0, 'rgba(251, 146, 60, 0.26)');
+        grad.addColorStop(1, 'rgba(251, 146, 60, 0.02)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, state.stats.anchorAuraRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      if (state.stats.gravityWellRank > 0) {
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.38)';
+        ctx.lineWidth = 1.8;
+        const pulseR = 175 * (1 - ((state.time * 0.9) % 1));
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, Math.max(22, pulseR), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Outer plasma glow
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = outerColor;
+    ctx.lineWidth = beamWidth * 2.1;
+    ctx.beginPath();
+    ctx.moveTo(ship.x, ship.y);
+    ctx.lineTo(core.x, core.y);
+    ctx.stroke();
+
+    // Mid high-energy filament
+    ctx.strokeStyle = midColor;
+    ctx.lineWidth = Math.max(3, beamWidth * 0.85);
+    ctx.beginPath();
+    ctx.moveTo(ship.x, ship.y);
+    ctx.lineTo(core.x, core.y);
+    ctx.stroke();
+
+    // White-hot center line (plus dash vaporization shimmer)
+    ctx.strokeStyle = ship.dashTimer > 0 ? '#22d3ee' : coreFilament;
+    ctx.lineWidth = ship.dashTimer > 0 ? 5 : 2.4;
+    ctx.beginPath();
+    ctx.moveTo(ship.x, ship.y);
+    ctx.lineTo(core.x, core.y);
+    ctx.stroke();
+
+    // Binary Star secondary mini-core
+    if (state.stats.hasBinaryStar) {
+      const bx = core.x + Math.cos(core.binaryAngle) * 62;
+      const by = core.y + Math.sin(core.binaryAngle) * 62;
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(core.x, core.y, 62, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(bx, by, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(bx, by, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Helios Core body
+    const coreGlow = ctx.createRadialGradient(core.x, core.y, 4, core.x, core.y, core.radius * 1.9);
+    coreGlow.addColorStop(0, '#ffffff');
+    coreGlow.addColorStop(0.45, core.mode === 'anchored' ? '#f59e0b' : midColor);
+    coreGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = coreGlow;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, core.radius * 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = core.mode === 'anchored' ? '#fb923c' : midColor;
+    ctx.beginPath();
+    if (core.mode === 'anchored') {
+      // Locked hexagonal pylon silhouette
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i + state.time * 0.8;
+        const px = core.x + Math.cos(a) * (core.radius + 2);
+        const py = core.y + Math.sin(a) * (core.radius + 2);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(core.x, core.y, core.radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, core.radius * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawShip(state, settings) {
+    const { ship } = state;
+    const chassis = getChassis(state.chassisId);
+
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+
+    // Shield halo
+    if (ship.shield > 0) {
+      const shRatio = Math.min(1, ship.shield / Math.max(1, ship.maxShield));
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.35 + shRatio * 0.45})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ship.radius + 8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Invulnerability blink (tint instead of harsh strobe if reduceFlash is enabled)
+    if (ship.invulnTimer > 0 && !settings?.reduceFlash && Math.floor(ship.invulnTimer * 20) % 2 === 0) {
+      ctx.globalAlpha = 0.55;
+    }
+
+    ctx.rotate(ship.angle);
+
+    // Thruster flame
+    const speedRatio = Math.min(1.3, Math.hypot(ship.vx, ship.vy) / 300);
+    if (speedRatio > 0.08) {
+      ctx.fillStyle = ship.dashTimer > 0 ? '#22d3ee' : chassis.accent;
+      ctx.beginPath();
+      ctx.moveTo(-12, -5);
+      ctx.lineTo(-18 - speedRatio * 14, 0);
+      ctx.lineTo(-12, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = chassis.color;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 1.8;
+
+    ctx.beginPath();
+    if (state.chassisId === 'scythe') {
+      // Crescent assassin blade silhouette
+      ctx.moveTo(20, 0);
+      ctx.lineTo(-10, -16);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(-14, 0);
+      ctx.lineTo(-4, 4);
+      ctx.lineTo(-10, 16);
+      ctx.closePath();
+    } else if (state.chassisId === 'bastion') {
+      // Heavy armored siege rig silhouette
+      ctx.moveTo(18, 0);
+      ctx.lineTo(6, -15);
+      ctx.lineTo(-13, -14);
+      ctx.lineTo(-16, 0);
+      ctx.lineTo(-13, 14);
+      ctx.lineTo(6, 15);
+      ctx.closePath();
+    } else {
+      // Vanguard sleek delta interceptor
+      ctx.moveTo(19, 0);
+      ctx.lineTo(-12, -14);
+      ctx.lineTo(-8, 0);
+      ctx.lineTo(-12, 14);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Cockpit core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(3, 0, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawEnemies(state, settings) {
+    for (const e of state.enemies) {
+      ctx.save();
+
+      // Sniper laser telegraph line (world coordinates before translating)
+      if (e.type === 'sniper' && e.telegraphing) {
+        const urgency = 1 - Math.max(0, e.telegraphTimer) / ENEMY_TYPES.sniper.telegraphDuration;
+        ctx.strokeStyle = urgency > 0.72 ? '#ffffff' : `rgba(251, 113, 133, ${0.35 + urgency * 0.55})`;
+        ctx.lineWidth = urgency > 0.72 ? 3 : 1.8;
+        ctx.setLineDash(urgency > 0.72 ? [] : [10, 6]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.aimAngle) * 980, e.y + Math.sin(e.aimAngle) * 980);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Leech drain tether to Core
+      if (e.type === 'leech' && e.latched) {
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(state.core.x, state.core.y);
+        ctx.stroke();
+      }
+
+      ctx.translate(e.x, e.y);
+
+      // Elite ring indicator
+      if (e.elite) {
+        ctx.strokeStyle = e.elite === 'haste' ? '#38bdf8' : e.elite === 'armored' ? '#facc15' : '#fb923c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Directional shield arcs!
+      if (e.type === 'lancer') {
+        const halfArc = ENEMY_TYPES.lancer.shieldHalfArc;
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 6, e.facing - halfArc, e.facing + halfArc);
+        ctx.stroke();
+      } else if (e.type === 'boss_warden') {
+        const arc = (55 * Math.PI) / 180;
+        ctx.strokeStyle = '#f0abfc';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 11, e.shieldRot - arc, e.shieldRot + arc);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 11, e.shieldRot + Math.PI - arc, e.shieldRot + Math.PI + arc);
+        ctx.stroke();
+      }
+
+      const fill =
+        e.hitFlash > 0 && !settings?.reduceFlash
+          ? '#ffffff'
+          : e.freezeTimer > 0
+          ? '#7dd3fc'
+          : e.color;
+
+      ctx.save();
+      ctx.rotate(e.facing);
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      if (e.type === 'swarmer' || e.type === 'shard') {
+        ctx.moveTo(e.radius + 3, 0);
+        ctx.lineTo(-e.radius, -e.radius * 0.78);
+        ctx.lineTo(-e.radius * 0.55, 0);
+        ctx.lineTo(-e.radius, e.radius * 0.78);
+        ctx.closePath();
+      } else if (e.type === 'sniper') {
+        ctx.moveTo(e.radius + 4, 0);
+        ctx.lineTo(-e.radius, -e.radius);
+        ctx.lineTo(-e.radius, e.radius);
+        ctx.closePath();
+      } else if (e.type === 'splitter' || e.isBoss) {
+        const sides = e.isBoss ? 8 : 6;
+        for (let i = 0; i < sides; i++) {
+          const a = (Math.PI * 2 * i) / sides;
+          const px = Math.cos(a) * e.radius;
+          const py = Math.sin(a) * e.radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else {
+        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      // Splitter internal fracture lines
+      if (e.type === 'splitter') {
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-e.radius * 0.7, -4);
+        ctx.lineTo(e.radius * 0.7, 4);
+        ctx.moveTo(0, -e.radius * 0.75);
+        ctx.lineTo(0, e.radius * 0.75);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Non-boss damaged mini HP bar
+      if (!e.isBoss && e.hp < e.maxHp) {
+        const w = e.radius * 2;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(-w * 0.5, -e.radius - 11, w, 4);
+        ctx.fillStyle = e.color;
+        ctx.fillRect(-w * 0.5, -e.radius - 11, w * (e.hp / e.maxHp), 4);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawProjectilesAndEffects(state) {
+    // Flux pickups
+    for (const pk of state.pickups) {
+      ctx.save();
+      ctx.translate(pk.x, pk.y);
+      ctx.rotate(state.time * 3);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Player bolts
+    for (const b of state.playerBolts) {
+      const ang = Math.atan2(b.vy, b.vx);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.roundRect(-9, -b.radius * 0.65, 16, b.radius * 1.3, 3);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Hostile projectiles
+    for (const p of state.enemyProjectiles) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      if (p.kind === 'rail' || p.kind === 'spear') {
+        ctx.rotate(Math.atan2(p.vy, p.vx));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-12, -3.5, 22, 7);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-6, -1.6, 14, 3.2);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Lightning arcs (Plasma Arc Keystone)
+    for (const arc of state.arcs) {
+      ctx.save();
+      ctx.strokeStyle = arc.color;
+      ctx.lineWidth = 2.8;
+      const midX = (arc.x1 + arc.x2) * 0.5 + (Math.sin(state.time * 60) * 14);
+      const midY = (arc.y1 + arc.y2) * 0.5 - (Math.cos(state.time * 60) * 14);
+      ctx.beginPath();
+      ctx.moveTo(arc.x1, arc.y1);
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(arc.x2, arc.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shockwave rings
+    for (const r of state.rings) {
+      const alpha = Math.max(0, r.ttl / r.maxTtl);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.78;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      const alpha = Math.max(0, p.ttl / p.maxTtl);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+      ctx.restore();
+    }
+
+    // Floating combat callouts
+    for (const ft of state.floatingTexts) {
+      const alpha = Math.min(1, (ft.ttl / ft.maxTtl) * 1.4);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `700 ${Math.round(14 * ft.scale)}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#020617';
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  function drawCanvasHud(state, mults, pointer, muted) {
+    if (state.mode === 'title') return;
+
+    ctx.save();
+    // Safe-area inset HUD (20px margin, >= 18px primary readouts, color + icon + label)
+    const pad = 20;
+
+    // --- TOP LEFT: HULL & SHIELD ---
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(pad, 14, 260, 64, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    const hpRatio = Math.max(0, state.ship.hp / Math.max(1, state.ship.maxHp));
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+    ctx.fillRect(pad + 12, 24, 236, 18);
+    ctx.fillStyle = hpRatio < 0.3 ? '#f43f5e' : '#22c55e';
+    ctx.fillRect(pad + 12, 24, 236 * hpRatio, 18);
+
+    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'left';
+    ctx.fillText(`✚ HULL  ${Math.ceil(state.ship.hp)} / ${state.ship.maxHp}`, pad + 18, 37);
+
+    const shRatio = Math.max(0, state.ship.shield / Math.max(1, state.ship.maxShield));
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+    ctx.fillRect(pad + 12, 49, 236, 16);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(pad + 12, 49, 236 * shRatio, 16);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`🛡 AEGIS  ${Math.floor(state.ship.shield)} / ${state.ship.maxShield}`, pad + 18, 61);
+
+    // --- TOP CENTER: THERMAL REACTOR GAUGE ---
+    const rx = ARENA_WIDTH * 0.5 - 210;
+    const rw = 420;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.strokeStyle =
+      mults.zone === 'overclock'
+        ? 'rgba(250, 204, 21, 0.7)'
+        : mults.zone === 'critical' || mults.zone === 'overheated'
+        ? 'rgba(244, 63, 94, 0.8)'
+        : 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(rx, 14, rw, 64, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    const barX = rx + 16;
+    const barW = rw - 32;
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(barX, 42, barW, 18);
+
+    // Highlight Overclock sweet-spot band on gauge background
+    const ocStart = barX + (state.reactor.overclockMin / 100) * barW;
+    const ocWidth = ((state.reactor.overclockMax - state.reactor.overclockMin) / 100) * barW;
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+    ctx.fillRect(ocStart, 40, ocWidth, 22);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+    ctx.strokeRect(ocStart, 40, ocWidth, 22);
+
+    // Heat fill
+    const heatColor =
+      mults.zone === 'overheated'
+        ? '#94a3b8'
+        : mults.zone === 'critical'
+        ? '#f43f5e'
+        : mults.zone === 'overclock'
+        ? '#facc15'
+        : '#38bdf8';
+    ctx.fillStyle = heatColor;
+    ctx.fillRect(barX, 42, barW * (state.reactor.heat / 100), 18);
+
+    const zoneLabel =
+      mults.zone === 'overheated'
+        ? `🔥 LOCKOUT (${state.reactor.lockoutTimer.toFixed(1)}s)`
+        : mults.zone === 'critical'
+        ? '⚠ CRITICAL — PRESS [R / V] TO NOVA VENT!'
+        : mults.zone === 'overclock'
+        ? state.reactor.heat >= state.reactor.minVentHeat
+          ? '⚡ OVERCLOCK (1.5x FLUX) — [R / V] NOVA VENT READY'
+          : '⚡ OVERCLOCK ZONE (1.5x FLUX & +65% TETHER)'
+        : '❄ REACTOR COLD';
+
+    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = heatColor === '#38bdf8' ? '#e2e8f0' : heatColor;
+    ctx.textAlign = 'left';
+    ctx.fillText(zoneLabel, barX, 33);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.round(state.reactor.heat)}%`, barX + barW, 33);
+
+    // --- TOP RIGHT: SCORE, WAVE & FLUX LEVEL ---
+    const tx = ARENA_WIDTH - pad - 270;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(tx, 14, 270, 64, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#facc15';
+    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`${state.score.toLocaleString()} PTS`, tx + 14, 36);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`WAVE ${state.wave}  •  LVL ${state.level}`, tx + 256, 35);
+
+    const fluxRatio = Math.min(1, state.flux / Math.max(1, state.nextLevelFlux));
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(tx + 14, 49, 242, 14);
+    ctx.fillStyle = '#a855f7';
+    ctx.fillRect(tx + 14, 49, 242 * fluxRatio, 14);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f3e8ff';
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`FLUX ${state.flux} / ${state.nextLevelFlux}`, tx + 135, 60);
+
+    // --- BOSS HEALTH BAR ---
+    const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);
+    if (activeBoss) {
+      const bx = ARENA_WIDTH * 0.5 - 240;
+      const bw = 480;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = activeBoss.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bx, 86, bw, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(bx + 10, 102, bw - 20, 10);
+      ctx.fillStyle = activeBoss.color;
+      ctx.fillRect(bx + 10, 102, (bw - 20) * (activeBoss.hp / activeBoss.maxHp), 10);
+
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `☠ ${activeBoss.name.toUpperCase()} ${activeBoss.phase === 2 ? '[OVERDRIVE]' : ''} — ${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`,
+        ARENA_WIDTH * 0.5,
+        98
+      );
+    }
+
+    // --- WAVE ANNOUNCE BANNER ---
+    if (state.waveBannerTimer > 0) {
+      const alpha = Math.min(1, state.waveBannerTimer * 1.2);
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = 'center';
+      ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = state.isBossWave ? '#f43f5e' : '#38bdf8';
+      ctx.fillText(
+        state.isBossWave ? `⚠ SECTOR BOSS — WAVE ${state.wave}` : `WAVE ${state.wave}`,
+        ARENA_WIDTH * 0.5,
+        152
+      );
+      ctx.globalAlpha = 1;
+    }
+
+    // --- BOTTOM ABILITY BAR ---
+    const dashReady = state.ship.dashCooldownTimer <= 0;
+    const ventReady = !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat;
+    const pills = [
+      {
+        label: dashReady ? '💨 DASH [SHIFT / RMB]' : `💨 DASH ${state.ship.dashCooldownTimer.toFixed(1)}s`,
+        ready: dashReady,
+        accent: '#38bdf8',
+      },
+      {
+        label:
+          state.core.mode === 'anchored'
+            ? '☄ RECALL SLAM [E / Q]'
+            : state.core.mode === 'recalling'
+            ? '☄ RECALLING...'
+            : '⚓ ANCHOR CORE [E / Q]',
+        ready: state.core.mode !== 'recalling',
+        accent: '#f59e0b',
+      },
+      {
+        label: ventReady ? '🔥 NOVA VENT [R]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
+        ready: ventReady,
+        accent: '#fb923c',
+      },
+      {
+        label: `🎯 AUTO-FIRE [F]: ${state.ship.autoFire ? 'ON' : 'OFF'}`,
+        ready: state.ship.autoFire,
+        accent: '#a855f7',
+      },
+      {
+        label: `${muted ? '🔇 MUTED' : '🔊 AUDIO'} [M]  •  ⏸ [ESC]`,
+        ready: !muted,
+        accent: '#94a3b8',
+      },
+    ];
+
+    let px = 48;
+    const py = ARENA_HEIGHT - 38;
+    for (const pill of pills) {
+      const w = 228;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+      ctx.strokeStyle = pill.ready ? pill.accent : 'rgba(100, 116, 139, 0.3)';
+      ctx.lineWidth = pill.ready ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.roundRect(px, py, w, 26, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 11.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = pill.ready ? '#f8fafc' : '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.fillText(pill.label, px + w * 0.5, py + 17);
+      px += w + 12;
+    }
+
+    // Precision crosshair when mouse aiming
+    if (pointer?.active && state.mode === 'playing') {
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(pointer.x, pointer.y, 9, 0, Math.PI * 2);
+      ctx.moveTo(pointer.x - 14, pointer.y);
+      ctx.lineTo(pointer.x - 5, pointer.y);
+      ctx.moveTo(pointer.x + 5, pointer.y);
+      ctx.lineTo(pointer.x + 14, pointer.y);
+      ctx.moveTo(pointer.x, pointer.y - 14);
+      ctx.lineTo(pointer.x, pointer.y - 5);
+      ctx.moveTo(pointer.x, pointer.y + 5);
+      ctx.lineTo(pointer.x, pointer.y + 14);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function render(game, pointer, muted) {
+    const { state } = game;
+    const settings = game.getSave().settings;
+    const mults = getReactorMultipliers(state.reactor);
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+    bg.addColorStop(0, '#050814');
+    bg.addColorStop(1, '#0b1329');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+    // Decaying trauma camera shake (summed sines, visual offset only — per game-feel skill)
+    const shakeMag = settings?.reduceShake ? 0 : state.trauma * state.trauma * 11;
+    const shakeX = shakeMag * Math.sin(state.shakeTime * 1.7);
+    const shakeY = shakeMag * Math.sin(state.shakeTime * 2.3);
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    drawGravityGrid(state, settings);
+    drawTetherAndCore(state, mults, settings);
+    drawProjectilesAndEffects(state);
+    drawEnemies(state, settings);
+    drawShip(state, settings);
+
+    ctx.restore();
+
+    drawCanvasHud(state, mults, pointer, muted);
+  }
+
+  return { render };
+}
+
+// --- src/main.js ---
+// Register live Mable local-debug tuning parameters
+window.__MABLE_TUNING__ = {
+  schema: [
+    { key: 'shipSpeedMult', label: 'Ship Speed Multiplier', min: 0.5, max: 2.0, step: 0.05, default: 1.0 },
+    { key: 'cannonDamageMult', label: 'Cannon Damage Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
+    { key: 'tetherDpsMult', label: 'Tether DPS Multiplier', min: 0.5, max: 3.0, step: 0.1, default: 1.0 },
+    { key: 'coolRateMult', label: 'Reactor Cooling Multiplier', min: 0.5, max: 2.5, step: 0.1, default: 1.0 },
+  ],
+};
+window.MABLE_PARAMS = window.MABLE_PARAMS || {
+  shipSpeedMult: 1.0,
+  cannonDamageMult: 1.0,
+  tetherDpsMult: 1.0,
+  coolRateMult: 1.0,
+};
+
+function notifyMableRoundEnd(score) {
+  if (!Number.isFinite(score)) return;
+  const message = {
+    source: 'mable-playable',
+    type: 'round_end',
+    score: Math.max(0, Math.floor(score)),
+  };
+  try {
+    window.parent.postMessage(message, '*');
+  } catch (_) {
+    // Ignore cross-origin frame errors if any
+  }
+}
+
+const canvas = document.getElementById('game-canvas');
+const renderer = createRenderer(canvas);
+
+let selectedChassis = 'vanguard';
+let useDailySeed = false;
+let workshopOpen = false;
+let lastOverlayKey = '';
+
+const audio = createAudioEngine(false);
+
+const game = createGame({
+  onRoundEnd: notifyMableRoundEnd,
+  onEvent: (type, detail) => {
+    audio.handleGameEvent(type, detail);
+    if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
+      syncOverlays(true);
+    }
+  },
+  getTuning: () => window.MABLE_PARAMS || null,
+});
+
+// Sync persisted mute preference
+audio.setMuted(Boolean(game.getSave().settings?.muted));
+
+// --- INPUT STATE ---
+const keys = new Set();
+const oneShot = {
+  dashPressed: false,
+  anchorPressed: false,
+  ventPressed: false,
+  toggleAutoFire: false,
+};
+const pointer = {
+  x: ARENA_WIDTH * 0.5,
+  y: ARENA_HEIGHT * 0.35,
+  down: false,
+  active: false,
+};
+
+function updatePointerCoords(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  pointer.x = ((clientX - rect.left) / rect.width) * ARENA_WIDTH;
+  pointer.y = ((clientY - rect.top) / rect.height) * ARENA_HEIGHT;
+  pointer.active = true;
+}
+
+window.addEventListener('pointerdown', (e) => {
+  window.focus();
+  audio.unlock();
+  if (e.target === canvas) {
+    updatePointerCoords(e.clientX, e.clientY);
+    if (e.button === 0) {
+      pointer.down = true;
+    } else if (e.button === 2) {
+      oneShot.dashPressed = true;
+    } else if (e.button === 1) {
+      oneShot.anchorPressed = true;
+    }
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (game.state.mode === 'playing') {
+    updatePointerCoords(e.clientX, e.clientY);
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (e.button === 0) pointer.down = false;
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('blur', () => {
+  keys.clear();
+  pointer.down = false;
+});
+
+window.addEventListener('keydown', (e) => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+    e.preventDefault();
+  }
+  audio.unlock();
+  keys.add(e.code);
+
+  if (e.repeat) return;
+
+  if (e.code === 'KeyM') {
+    const nextMuted = !audio.isMuted();
+    audio.setMuted(nextMuted);
+    game.updateSettings({ muted: nextMuted });
+    syncOverlays(true);
+    return;
+  }
+
+  // Modal & state keyboard navigation
+  const mode = game.state.mode;
+  if (workshopOpen) {
+    if (e.code === 'Escape' || e.code === 'Enter') {
+      workshopOpen = false;
+      syncOverlays(true);
+    }
+    return;
+  }
+
+  if (mode === 'title') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      launchNewRun();
+    } else if (e.code === 'Digit1') {
+      selectChassisCard('vanguard');
+    } else if (e.code === 'Digit2') {
+      selectChassisCard('scythe');
+    } else if (e.code === 'Digit3') {
+      selectChassisCard('bastion');
+    }
+    return;
+  }
+
+  if (mode === 'levelup') {
+    const choices = game.state.upgradeChoices;
+    if (e.code === 'Digit1' && choices[0]) {
+      game.selectUpgrade(choices[0].id);
+      syncOverlays(true);
+    } else if (e.code === 'Digit2' && choices[1]) {
+      game.selectUpgrade(choices[1].id);
+      syncOverlays(true);
+    } else if (e.code === 'Digit3' && choices[2]) {
+      game.selectUpgrade(choices[2].id);
+      syncOverlays(true);
+    }
+    return;
+  }
+
+  if (mode === 'gameover') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      launchNewRun();
+    }
+    return;
+  }
+
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    game.togglePause();
+    syncOverlays(true);
+    return;
+  }
+
+  if (mode === 'playing') {
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      oneShot.dashPressed = true;
+    } else if (e.code === 'KeyE' || e.code === 'KeyQ') {
+      oneShot.anchorPressed = true;
+    } else if (e.code === 'KeyR' || e.code === 'KeyV') {
+      oneShot.ventPressed = true;
+    } else if (e.code === 'KeyF') {
+      oneShot.toggleAutoFire = true;
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+});
+
+// --- UI RENDERING & SCREEN STACK ---
+const elTitle = document.getElementById('overlay-title');
+const elWorkshop = document.getElementById('overlay-workshop');
+const elLevelup = document.getElementById('overlay-levelup');
+const elPause = document.getElementById('overlay-pause');
+const elGameover = document.getElementById('overlay-gameover');
+
+function selectChassisCard(id) {
+  const save = game.getSave();
+  if (!save.unlockedChassis.includes(id)) return;
+  selectedChassis = id;
+  renderTitlePanel();
+}
+
+function launchNewRun() {
+  workshopOpen = false;
+  const opts = useDailySeed ? { seed: getDailySeedString() } : {};
+  game.startRun(selectedChassis, opts);
+  syncOverlays(true);
+}
+
+function renderTitlePanel() {
+  const save = game.getSave();
+  document.getElementById('hud-best-score').textContent = save.bestScore.toLocaleString();
+  document.getElementById('hud-best-wave').textContent = String(save.bestWave);
+  document.getElementById('hud-solar-cores').textContent = String(save.solarCores);
+
+  const seedBtn = document.getElementById('btn-seed-mode');
+  seedBtn.textContent = useDailySeed ? `📅 ${getDailySeedString()}` : '🎲 SEED: RANDOM';
+
+  const muteBtn = document.getElementById('btn-mute-title');
+  muteBtn.textContent = audio.isMuted() ? '🔇 AUDIO: MUTED' : '🔊 AUDIO: ON';
+
+  const container = document.getElementById('chassis-cards');
+  container.innerHTML = '';
+
+  Object.values(CHASSIS).forEach((ch, idx) => {
+    const unlocked = save.unlockedChassis.includes(ch.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `card-btn${selectedChassis === ch.id ? ' selected' : ''}`;
+    btn.disabled = !unlocked;
+    btn.innerHTML = `
+      <div class="card-title">
+        <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
+        <span>${unlocked ? (selectedChassis === ch.id ? '✓ ACTIVE' : '') : '🔒 LOCKED'}</span>
+      </div>
+      <p class="card-desc">${ch.tagline}</p>
+      <div class="card-meta">
+        ${
+          unlocked
+            ? `HP ${ch.maxHp} • SHD ${ch.maxShield} • SPD ${ch.moveSpeed} • TETHER ${ch.tetherLength}px`
+            : `Reach Wave 3 or unlock in Workshop (${ch.workshopCost} ☀)`
+        }
+      </div>
+    `;
+    btn.addEventListener('click', () => selectChassisCard(ch.id));
+    container.appendChild(btn);
+  });
+}
+
+function renderWorkshopPanel() {
+  const save = game.getSave();
+  document.getElementById('ws-cores-count').textContent = String(save.solarCores);
+  const container = document.getElementById('workshop-cards');
+  container.innerHTML = '';
+
+  for (const item of Object.values(WORKSHOP_ITEMS)) {
+    const cost = getWorkshopCost(save, item.key);
+    const rank = item.isChassisUnlock
+      ? save.unlockedChassis.includes('bastion')
+        ? 1
+        : 0
+      : save.workshop[item.key] || 0;
+    const maxRank = item.isChassisUnlock ? 1 : item.maxRank;
+    const maxed = rank >= maxRank;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-btn';
+    btn.disabled = maxed || save.solarCores < cost;
+    btn.innerHTML = `
+      <div class="card-title">
+        <span>${item.name}</span>
+        <span>Rank ${rank} / ${maxRank}</span>
+      </div>
+      <p class="card-desc">${item.desc}</p>
+      <div class="card-meta">${maxed ? '✓ MAX CALIBRATION' : `Upgrade: ${cost} ☀ Solar Cores`}</div>
+    `;
+    btn.addEventListener('click', () => {
+      if (game.buyWorkshop(item.key)) {
+        renderWorkshopPanel();
+        renderTitlePanel();
+      }
+    });
+    container.appendChild(btn);
+  }
+}
+
+function renderLevelUpPanel() {
+  document.getElementById('draft-level').textContent = String(game.state.level);
+  const container = document.getElementById('upgrade-cards');
+  container.innerHTML = '';
+
+  game.state.upgradeChoices.forEach((up, idx) => {
+    const currentRank = game.state.acquiredUpgrades[up.id] || 0;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `card-btn${up.isKeystone ? ' keystone' : ''}`;
+    btn.innerHTML = `
+      <div class="card-title">
+        <span>${up.icon} [${idx + 1}] ${up.name}</span>
+        <span>Rank ${currentRank + 1}/${up.maxRanks}</span>
+      </div>
+      <p class="card-desc">${up.desc}</p>
+      <div class="card-meta">${up.tree.toUpperCase()} TREE${up.isKeystone ? ' • KEYSTONE' : ''}</div>
+    `;
+    btn.addEventListener('click', () => {
+      game.selectUpgrade(up.id);
+      syncOverlays(true);
+    });
+    container.appendChild(btn);
+    if (idx === 0) setTimeout(() => btn.focus(), 0);
+  });
+}
+
+function renderPausePanel() {
+  const save = game.getSave();
+  document.getElementById('pause-seed-line').textContent = `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
+
+  const entries = Object.entries(game.state.acquiredUpgrades);
+  const modEl = document.getElementById('pause-modules');
+  if (entries.length === 0) {
+    modEl.textContent = 'Installed Modules: None yet — collect blue Flux shards to level up.';
+  } else {
+    modEl.textContent =
+      'Installed Modules: ' +
+      entries.map(([id, r]) => `${game.UPGRADES[id]?.name || id} (x${r})`).join(' • ');
+  }
+
+  document.getElementById('btn-toggle-shake').textContent = `Screen Shake: ${save.settings.reduceShake ? 'OFF' : 'ON'}`;
+  document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
+  document.getElementById('btn-toggle-mute').textContent = `Audio: ${audio.isMuted() ? 'MUTED' : 'ON'}`;
+}
+
+function renderGameOverPanel() {
+  const sum = game.state.lastRunSummary;
+  if (!sum) return;
+
+  document.getElementById('go-cause').textContent = `Destroyed on Wave ${sum.wave} by ${sum.killedBy}`;
+  document.getElementById('go-seed').textContent = sum.seed;
+
+  const statsEl = document.getElementById('go-stats');
+  statsEl.innerHTML = `
+    <div class="summary-box"><div class="label">Final Score</div><div class="val" style="color:#facc15">${sum.score.toLocaleString()}</div></div>
+    <div class="summary-box"><div class="label">Personal Best</div><div class="val">${sum.bestScore.toLocaleString()}</div></div>
+    <div class="summary-box"><div class="label">Solar Cores Earned</div><div class="val" style="color:#fb923c">+${sum.earnedCores} ☀</div></div>
+    <div class="summary-box"><div class="label">Wave Reached</div><div class="val">${sum.wave}</div></div>
+    <div class="summary-box"><div class="label">Hostiles Destroyed</div><div class="val">${sum.kills}</div></div>
+    <div class="summary-box"><div class="label">Tether &amp; Clean Severs</div><div class="val" style="color:#38bdf8">${sum.tetherKills} (${sum.cleanSevers} clean)</div></div>
+  `;
+
+  const banner = document.getElementById('go-unlock-banner');
+  banner.textContent =
+    sum.unlockedNow.length > 0
+      ? `★ NEW UNLOCK: ${sum.unlockedNow.join(', ')} is now available in the Hangar!`
+      : 'Tip: Anchor your Core [E] behind Aegis Lancers to sever past their frontal shields.';
+}
+
+function syncOverlays(force = false) {
+  const mode = game.state.mode;
+  const key = `${mode}:${workshopOpen}`;
+  if (!force && key === lastOverlayKey) return;
+  lastOverlayKey = key;
+
+  elTitle.hidden = !(mode === 'title' && !workshopOpen);
+  elWorkshop.hidden = !workshopOpen;
+  elLevelup.hidden = mode !== 'levelup';
+  elPause.hidden = mode !== 'paused';
+  elGameover.hidden = mode !== 'gameover';
+
+  if (!elTitle.hidden) {
+    renderTitlePanel();
+    document.getElementById('btn-launch').focus();
+  } else if (!elWorkshop.hidden) {
+    renderWorkshopPanel();
+    document.getElementById('btn-close-workshop').focus();
+  } else if (!elLevelup.hidden) {
+    renderLevelUpPanel();
+  } else if (!elPause.hidden) {
+    renderPausePanel();
+    document.getElementById('btn-resume-run').focus();
+  } else if (!elGameover.hidden) {
+    renderGameOverPanel();
+    document.getElementById('btn-go-retry').focus();
+  }
+}
+
+// Wire button listeners
+document.getElementById('btn-launch').addEventListener('click', launchNewRun);
+document.getElementById('btn-seed-mode').addEventListener('click', () => {
+  useDailySeed = !useDailySeed;
+  renderTitlePanel();
+});
+document.getElementById('btn-open-workshop').addEventListener('click', () => {
+  workshopOpen = true;
+  syncOverlays(true);
+});
+document.getElementById('btn-close-workshop').addEventListener('click', () => {
+  workshopOpen = false;
+  syncOverlays(true);
+});
+document.getElementById('btn-mute-title').addEventListener('click', () => {
+  const nextMuted = !audio.isMuted();
+  audio.setMuted(nextMuted);
+  game.updateSettings({ muted: nextMuted });
+  renderTitlePanel();
+});
+
+document.getElementById('btn-toggle-shake').addEventListener('click', () => {
+  const cur = game.getSave().settings.reduceShake;
+  game.updateSettings({ reduceShake: !cur });
+  renderPausePanel();
+});
+document.getElementById('btn-toggle-flash').addEventListener('click', () => {
+  const cur = game.getSave().settings.reduceFlash;
+  game.updateSettings({ reduceFlash: !cur });
+  renderPausePanel();
+});
+document.getElementById('btn-toggle-mute').addEventListener('click', () => {
+  const nextMuted = !audio.isMuted();
+  audio.setMuted(nextMuted);
+  game.updateSettings({ muted: nextMuted });
+  renderPausePanel();
+});
+document.getElementById('btn-resume-run').addEventListener('click', () => {
+  game.togglePause();
+  syncOverlays(true);
+});
+document.getElementById('btn-abort-run').addEventListener('click', () => {
+  game.state.mode = 'title';
+  syncOverlays(true);
+});
+
+document.getElementById('btn-go-retry').addEventListener('click', launchNewRun);
+document.getElementById('btn-go-hangar').addEventListener('click', () => {
+  game.state.mode = 'title';
+  syncOverlays(true);
+});
+
+// Expose read-only inspection hook for automated playtesting
+window.__HELIOS_GAME__ = game;
+
+syncOverlays(true);
+
+// --- MAIN 60 FPS FRAME LOOP ---
+let lastTime = performance.now();
+
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+
+  const left = keys.has('ArrowLeft') || keys.has('KeyA');
+  const right = keys.has('ArrowRight') || keys.has('KeyD');
+  const up = keys.has('ArrowUp') || keys.has('KeyW');
+  const down = keys.has('ArrowDown') || keys.has('KeyS');
+
+  const input = {
+    moveX: (right ? 1 : 0) - (left ? 1 : 0),
+    moveY: (down ? 1 : 0) - (up ? 1 : 0),
+    fire: pointer.down || keys.has('Space'),
+    pointerActive: pointer.active,
+    aimX: pointer.x,
+    aimY: pointer.y,
+    dashPressed: oneShot.dashPressed,
+    anchorPressed: oneShot.anchorPressed,
+    ventPressed: oneShot.ventPressed,
+    toggleAutoFire: oneShot.toggleAutoFire,
+  };
+
+  oneShot.dashPressed = false;
+  oneShot.anchorPressed = false;
+  oneShot.ventPressed = false;
+  oneShot.toggleAutoFire = false;
+
+  game.step(dt, input);
+  syncOverlays(false);
+
+  audio.syncMusicState({
+    playing: game.state.mode === 'playing',
+    zone: getHeatZone(game.state.reactor),
+    isBoss: game.state.isBossWave && game.state.enemies.some((e) => e.isBoss),
+  });
+
+  renderer.render(game, pointer, audio.isMuted());
+  requestAnimationFrame(frame);
+}
+
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
