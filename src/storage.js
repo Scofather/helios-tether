@@ -1,0 +1,202 @@
+export const SAVE_KEY = 'mable:helios-tether';
+
+export const WORKSHOP_ITEMS = {
+  hull: {
+    key: 'hull',
+    name: 'Reinforced Hull',
+    desc: '+12 Max HP per rank.',
+    maxRank: 4,
+    baseCost: 15,
+    costStep: 12,
+  },
+  heatsink: {
+    key: 'heatsink',
+    name: 'Thermal Heatsink',
+    desc: '-7% weapon heat & faster passive cooling per rank.',
+    maxRank: 4,
+    baseCost: 15,
+    costStep: 12,
+  },
+  shield: {
+    key: 'shield',
+    name: 'Aegis Capacitor',
+    desc: '+10 Max Shield & +6 starting Shield per rank.',
+    maxRank: 4,
+    baseCost: 18,
+    costStep: 14,
+  },
+  flux: {
+    key: 'flux',
+    name: 'Flux Extractor',
+    desc: '+10% Flux XP earned per rank.',
+    maxRank: 4,
+    baseCost: 16,
+    costStep: 12,
+  },
+  bastion: {
+    key: 'bastion',
+    name: 'Bastion Rig License',
+    desc: 'Unlocks the heavy Bastion Rig chassis immediately.',
+    isChassisUnlock: true,
+    cost: 40,
+  },
+};
+
+export function createDefaultSave() {
+  return {
+    bestScore: 0,
+    bestWave: 0,
+    runs: 0,
+    tetherKills: 0,
+    solarCores: 0,
+    unlockedChassis: ['vanguard', 'scythe'],
+    workshop: {
+      hull: 0,
+      heatsink: 0,
+      shield: 0,
+      flux: 0,
+    },
+    settings: {
+      reduceShake: false,
+      reduceFlash: false,
+      muted: false,
+    },
+  };
+}
+
+function getDefaultStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch (_) {
+    // Blocked in strict iframe sandbox
+  }
+  return null;
+}
+
+export function loadSave(storageLike = getDefaultStorage()) {
+  const defaults = createDefaultSave();
+  if (!storageLike) return defaults;
+
+  try {
+    const raw = storageLike.getItem(SAVE_KEY);
+    if (!raw || typeof raw !== 'string' || raw.length > 1024) {
+      return defaults;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return defaults;
+
+    const unlocked = new Set(['vanguard', 'scythe']);
+    if (Array.isArray(parsed.u)) {
+      for (const id of parsed.u) {
+        if (typeof id === 'string') unlocked.add(id);
+      }
+    }
+
+    const w = parsed.w && typeof parsed.w === 'object' ? parsed.w : {};
+    const s = parsed.s && typeof parsed.s === 'object' ? parsed.s : {};
+
+    return {
+      bestScore: Number.isFinite(parsed.bs) ? Math.max(0, Math.floor(parsed.bs)) : 0,
+      bestWave: Number.isFinite(parsed.bw) ? Math.max(0, Math.floor(parsed.bw)) : 0,
+      runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
+      tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
+      solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      unlockedChassis: [...unlocked],
+      workshop: {
+        hull: Math.min(4, Math.max(0, Math.floor(w.h || 0))),
+        heatsink: Math.min(4, Math.max(0, Math.floor(w.hs || 0))),
+        shield: Math.min(4, Math.max(0, Math.floor(w.sh || 0))),
+        flux: Math.min(4, Math.max(0, Math.floor(w.f || 0))),
+      },
+      settings: {
+        reduceShake: Boolean(s.rs),
+        reduceFlash: Boolean(s.rf),
+        muted: Boolean(s.m),
+      },
+    };
+  } catch (_) {
+    return defaults;
+  }
+}
+
+export function writeSave(saveData, storageLike = getDefaultStorage()) {
+  if (!storageLike || !saveData) return false;
+  try {
+    // Compact representation guarantees < 250 bytes (well under Mable's 1 KiB per-key limit)
+    const compact = {
+      v: 1,
+      bs: Math.floor(saveData.bestScore || 0),
+      bw: Math.floor(saveData.bestWave || 0),
+      r: Math.floor(saveData.runs || 0),
+      tk: Math.floor(saveData.tetherKills || 0),
+      sc: Math.floor(saveData.solarCores || 0),
+      u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
+      w: {
+        h: saveData.workshop?.hull || 0,
+        hs: saveData.workshop?.heatsink || 0,
+        sh: saveData.workshop?.shield || 0,
+        f: saveData.workshop?.flux || 0,
+      },
+      s: {
+        rs: saveData.settings?.reduceShake ? 1 : 0,
+        rf: saveData.settings?.reduceFlash ? 1 : 0,
+        m: saveData.settings?.muted ? 1 : 0,
+      },
+    };
+    const serialized = JSON.stringify(compact);
+    if (serialized.length > 1000) return false;
+    storageLike.setItem(SAVE_KEY, serialized);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+export function getWorkshopCost(saveData, key) {
+  const item = WORKSHOP_ITEMS[key];
+  if (!item) return Infinity;
+  if (item.isChassisUnlock) {
+    return saveData.unlockedChassis.includes('bastion') ? Infinity : item.cost;
+  }
+  const rank = saveData.workshop?.[key] || 0;
+  if (rank >= item.maxRank) return Infinity;
+  return item.baseCost + rank * item.costStep;
+}
+
+export function purchaseWorkshopUpgrade(saveData, key) {
+  const cost = getWorkshopCost(saveData, key);
+  if (!Number.isFinite(cost) || saveData.solarCores < cost) {
+    return { ok: false, save: saveData };
+  }
+  const next = structuredClone(saveData);
+  next.solarCores -= cost;
+  if (WORKSHOP_ITEMS[key].isChassisUnlock) {
+    if (!next.unlockedChassis.includes('bastion')) {
+      next.unlockedChassis.push('bastion');
+    }
+  } else {
+    next.workshop[key] = (next.workshop[key] || 0) + 1;
+  }
+  return { ok: true, save: next };
+}
+
+export function recordRunResult(saveData, { score, wave, tetherKills }) {
+  const next = structuredClone(saveData);
+  const earnedCores = Math.max(4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const unlockedNow = [];
+
+  next.runs += 1;
+  next.bestScore = Math.max(next.bestScore, Math.floor(score));
+  next.bestWave = Math.max(next.bestWave, Math.floor(wave));
+  next.tetherKills += Math.floor(tetherKills || 0);
+  next.solarCores += earnedCores;
+
+  if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
+    next.unlockedChassis.push('bastion');
+    unlockedNow.push('Bastion Rig Chassis');
+  }
+
+  return { save: next, earnedCores, unlockedNow };
+}
