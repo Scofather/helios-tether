@@ -69,7 +69,7 @@ export function createRenderer(canvas) {
 
   function drawTetherAndCore(state, mults, settings) {
     const { ship, core } = state;
-    const beamWidth = mults.tetherRadius + state.stats.tetherExtraWidth;
+    const beamWidth = (mults.tetherRadius + state.stats.tetherExtraWidth) * (1 + state.reactor.heat / 160); // thickness grows with heat
 
     let outerColor = 'rgba(56, 189, 248, 0.35)';
     let midColor = '#38bdf8';
@@ -791,6 +791,17 @@ export function createRenderer(canvas) {
     ctx.restore();
 
     drawCanvasHud(state, mults, pointer, muted);
+
+    // Screen-edge heat warning: readable with sound muted, no number needed.
+    if (mults.zone === 'overclock' || mults.zone === 'critical' || mults.zone === 'overheated') {
+      const crit = mults.zone !== 'overclock';
+      const pulse = crit && !settings?.reduceFlash ? 0.55 + 0.45 * Math.sin(state.time * 9) : 0.8;
+      ctx.save();
+      ctx.strokeStyle = crit ? `rgba(244,63,94,${0.75 * pulse})` : 'rgba(250,204,21,0.55)';
+      ctx.lineWidth = 4 + (state.reactor.heat / 100) * 14;
+      ctx.strokeRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      ctx.restore();
+    }
   }
 
   return { render };

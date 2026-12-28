@@ -91,3 +91,17 @@ npm run build
 ```
 
 To play locally, serve the root directory with any static HTTP server (or open `dist/index.html` directly in any modern desktop browser).
+
+---
+
+## Run loop, phone play & playtesting (tester update, Lab report 253)
+
+**Canonical build:** *Helios Tether by Scofather* — https://github.com/Scofather/helios-tether (other "Helios"/"Tether" games are unrelated).
+
+- **Objective / failure:** survive escalating waves; bosses at Waves 3 and 6, Elite escalation Wave 7+. Hull reaching 0 ends the run → summary screen → one-tap **DEPLOY AGAIN**. Target run length 5–10 minutes.
+- **Between waves/runs:** level-up drafts 1 of 3 tactical modules; Solar Cores earned each run buy permanent Workshop calibrations.
+- **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. No verb needs simultaneous precise input.
+- **First run:** a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
+- **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
+- **Performance:** fixed 1280×720 canvas scaled by CSS (no device-pixel-ratio blowup), particle cap 220, `100dvh` + `touch-action:none` for resize/orientation safety, Web Audio unlocks on first gesture (tap/click/key).
+- **Feedback:** use the **PLAYTEST FEEDBACK** button on the title screen or the tester-suggestion issue template; triage log in `docs/tester-suggestions.md`. Cold-test protocol (3–5 new players, first 60s, no README) is in that doc — results not yet recorded, so phone clarity is improved but **not yet proven on a real device**.

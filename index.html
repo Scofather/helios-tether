@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Helios Tether by Scofather — dual-body plasma tether arena roguelite. Canonical build: github.com/Scofather/helios-tether" />
   <title>Helios Tether — Tactical Solar Arena Roguelite</title>
   <script data-mable-local-debug src="mable-debug.js"></script>
   <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
@@ -12,6 +13,20 @@
   <div id="stage-wrap">
     <div id="stage">
       <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
+
+      <!-- STAGED FIRST-RUN COACH (one read at a time) -->
+      <div id="coach" hidden role="status" aria-live="polite"></div>
+
+      <!-- TOUCH CONTROLS (shown on coarse pointers / after first touch, while playing) -->
+      <div id="touch-ui" hidden>
+        <div id="joy-zone" aria-label="Move joystick"><div id="joy-base"><div id="joy-knob"></div></div></div>
+        <div id="touch-btns">
+          <button type="button" class="touch-btn" id="tb-vent">VENT</button>
+          <button type="button" class="touch-btn" id="tb-anchor">ANCHOR</button>
+          <button type="button" class="touch-btn" id="tb-dash">DASH</button>
+        </div>
+        <button type="button" class="touch-btn" id="tb-pause" aria-label="Pause">❚❚</button>
+      </div>
 
       <!-- LOADING SCREEN (dismissed once main.js boots) -->
       <div id="loading-screen" data-mable-loading class="overlay" style="z-index:20;">
@@ -25,6 +40,9 @@
             <div>
               <h1 id="title-heading" class="game-title">HELIOS TETHER</h1>
               <p class="subtitle">Dual-body plasma tether combat &amp; thermal overclock roguelite.</p>
+              <p class="subtitle howto"><strong>How a run works:</strong> survive escalating waves (bosses at Waves 3 &amp; 6), draft 1 of 3 modules on level-up, spend Solar Cores in the Workshop between runs. Hull at 0 ends the run — summary, then one tap to redeploy. A good run is 5–10 minutes.</p>
+              <p class="subtitle howto"><strong>You are two bodies:</strong> the ship you steer and the Helios Core on the plasma tether. Enemies crossing the tether take damage — positioning <em>is</em> the weapon. Firing builds heat: 40–84% is Overclock (stronger tether, 1.5× flux), 100% locks your reactor, so Nova Vent before then.</p>
+              <p class="subtitle howto"><strong>On a phone:</strong> left thumb drags to move (cannon auto-aims &amp; auto-fires), right-thumb buttons Dash / Anchor / Vent, ❚❚ pauses. Landscape recommended.</p>
             </div>
             <div class="stat-badges">
               <div class="badge">BEST <strong id="hud-best-score">0</strong></div>
@@ -47,6 +65,7 @@
               <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
+              <a class="btn" href="https://github.com/Scofather/helios-tether/issues/new?template=tester-suggestion.md" target="_blank" rel="noopener">💬 PLAYTEST FEEDBACK</a>
             </div>
             <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE [ENTER]</button>
           </div>

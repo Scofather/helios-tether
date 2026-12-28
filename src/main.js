@@ -90,7 +90,7 @@ function updatePointerCoords(clientX, clientY, markActive = true) {
 window.addEventListener('pointerdown', (e) => {
   window.focus();
   audio.unlock();
-  if (e.target === canvas && game.state.mode === 'playing') {
+  if (e.target === canvas && e.pointerType !== 'touch' && game.state.mode === 'playing') {
     updatePointerCoords(e.clientX, e.clientY, true);
     if (e.button === 0) {
       pointer.down = true;
@@ -113,6 +113,57 @@ window.addEventListener('pointerup', (e) => {
 });
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// --- TOUCH CONTROLS: left-thumb joystick, right-thumb verbs, auto-aim/auto-fire ---
+const touch = { active: false, joyId: null, moveX: 0, moveY: 0 };
+const joyZone = document.getElementById('joy-zone');
+const joyKnob = document.getElementById('joy-knob');
+function enableTouch() { touch.active = true; }
+window.addEventListener('touchstart', enableTouch, { passive: true });
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) enableTouch();
+function joyVector(e) {
+  const base = document.getElementById('joy-base').getBoundingClientRect();
+  const cx = base.left + base.width / 2, cy = base.top + base.height / 2;
+  let dx = (e.clientX - cx) / (base.width / 2), dy = (e.clientY - cy) / (base.height / 2);
+  const m = Math.hypot(dx, dy);
+  if (m > 1) { dx /= m; dy /= m; }
+  if (Math.hypot(dx, dy) < 0.15) { dx = 0; dy = 0; }
+  touch.moveX = dx; touch.moveY = dy;
+  joyKnob.style.transform = `translate(calc(-50% + ${dx * 32}px), calc(-50% + ${dy * 32}px))`;
+}
+joyZone.addEventListener('pointerdown', (e) => { enableTouch(); audio.unlock(); touch.joyId = e.pointerId; joyZone.setPointerCapture(e.pointerId); joyVector(e); e.preventDefault(); });
+joyZone.addEventListener('pointermove', (e) => { if (e.pointerId === touch.joyId) joyVector(e); });
+const joyEnd = (e) => { if (e.pointerId === touch.joyId) { touch.joyId = null; touch.moveX = 0; touch.moveY = 0; joyKnob.style.transform = 'translate(-50%,-50%)'; } };
+joyZone.addEventListener('pointerup', joyEnd);
+joyZone.addEventListener('pointercancel', joyEnd);
+for (const [id, fn] of [['tb-dash', () => { oneShot.dashPressed = true; }], ['tb-anchor', () => { oneShot.anchorPressed = true; }], ['tb-vent', () => { oneShot.ventPressed = true; }], ['tb-pause', () => { game.togglePause(); syncOverlays(true); }]]) {
+  document.getElementById(id).addEventListener('pointerdown', (e) => { enableTouch(); audio.unlock(); fn(); e.preventDefault(); e.stopPropagation(); });
+}
+
+// --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
+const coachEl = document.getElementById('coach');
+let coachStep = 0, coachMoved = 0;
+const COACH = [
+  '① MOVE — WASD / left-thumb drag. Your cannon auto-aims while you learn.',
+  '② THE TETHER IS THE WEAPON — drag the plasma line across enemies; the Core follows you.',
+  '③ SECOND BODY — DASH whips the Core, ANCHOR plants it as a tripwire, tap again to Recall Slam.',
+  '④ HEAT — firing builds it. 40–84% OVERCLOCK = stronger tether. Near 100%? VENT or lock out.',
+];
+function updateCoach(dt, input) {
+  let done = false;
+  try { done = localStorage.getItem('helios-coach-done') === '1'; } catch (_) {}
+  if (done || game.state.mode !== 'playing') { coachEl.hidden = true; return; }
+  coachMoved += Math.hypot(input.moveX, input.moveY) * dt;
+  if (coachStep === 0 && coachMoved > 1.2) coachStep = 1;
+  else if (coachStep === 1 && game.state.waveElapsed > 14) coachStep = 2;
+  else if (coachStep === 2 && (input.dashPressed || input.anchorPressed)) coachStep = 3;
+  else if (coachStep === 3 && game.state.reactor.heat >= 40) {
+    coachStep = 4;
+    try { localStorage.setItem('helios-coach-done', '1'); } catch (_) {}
+  }
+  coachEl.hidden = coachStep >= COACH.length;
+  if (!coachEl.hidden) coachEl.textContent = COACH[coachStep];
+}
 
 window.addEventListener('blur', () => {
   keys.clear();
@@ -518,10 +569,10 @@ function frame(now) {
   }
 
   const input = {
-    moveX: (right ? 1 : 0) - (left ? 1 : 0),
-    moveY: (down ? 1 : 0) - (up ? 1 : 0),
-    fire: pointer.down || keys.has('Space'),
-    pointerActive: pointer.active,
+    moveX: ((right ? 1 : 0) - (left ? 1 : 0)) + touch.moveX,
+    moveY: ((down ? 1 : 0) - (up ? 1 : 0)) + touch.moveY,
+    fire: pointer.down || keys.has('Space') || touch.active,
+    pointerActive: pointer.active && !touch.active,
     aimX: pointer.x,
     aimY: pointer.y,
     dashPressed: oneShot.dashPressed,
@@ -535,6 +586,8 @@ function frame(now) {
   oneShot.ventPressed = false;
   oneShot.toggleAutoFire = false;
 
+  document.getElementById('touch-ui').hidden = !(touch.active && game.state.mode === 'playing');
+  updateCoach(dt, input);
   game.step(dt, input);
   syncOverlays(false);
 
