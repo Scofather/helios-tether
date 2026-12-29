@@ -503,6 +503,17 @@ document.getElementById('btn-close-workshop').addEventListener('click', () => {
   workshopOpen = false;
   syncOverlays(true);
 });
+// The feedback link exists only on the public GitHub Pages site: inside an embedded host such as
+// Mable an external link would strand the player on another page.
+if (location.hostname.endsWith('.github.io')) {
+  const link = document.createElement('a');
+  link.className = 'btn';
+  link.href = 'https://github.com/Scofather/helios-tether/issues/new?template=tester-suggestion.md';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = '💬 PLAYTEST FEEDBACK';
+  document.getElementById('btn-mute-title').after(link);
+}
 document.getElementById('btn-mute-title').addEventListener('click', () => {
   const nextMuted = !audio.isMuted();
   audio.setMuted(nextMuted);

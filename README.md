@@ -1,5 +1,9 @@
 # Helios Tether
 
+**[Play in your browser](https://scofather.github.io/helios-tether/)**
+
+![Helios Tether gameplay](docs/preview.webp)
+
 **Helios Tether** is a zero-dependency tactical dual-body arena action-roguelite built with HTML5 Canvas 2D and procedural Web Audio synthesis (`1280×720` landscape desktop web, Mable Desktop & GitHub Pages ready).
 
 Instead of passive kiting, combat revolves around **spatial geometry, spring-tether momentum, and thermal overclock management**: you pilot an agile strike craft tethered by a plasma filament to an orbital **Helios Core**.
