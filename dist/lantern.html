@@ -3088,14 +3088,37 @@ function plot(land, W) {
 
 /** Everything in the village that can be touched, in world units. */
 function villageSpots(save, W) {
+  // Settled with everyone present, so nobody has to move over when a neighbour arrives
+  return settle(everySpot(W), W).filter((o) => (o.kind === 'moth' ? save.folk[o.land] & (1 << o.who) : save.moths[o.land] === FOLK[LANDS[o.land].id].moths.length));
+}
+
+const ELBOW_ROOM = 66; // world units between any two things to touch
+/** Moths drift apart until each has room. Lanterns hang where they hang. */
+function settle(spots, W) {
+  for (let pass = 0; pass < 120; pass++) {
+    for (const a of spots) for (const b of spots) {
+      const [dx, dy] = [a.x - b.x, a.y - b.y];
+      const d = Math.hypot(dx, dy) || 1;
+      if (a === b || a.kind !== 'moth' || d >= ELBOW_ROOM + 2) continue;
+      const push = (ELBOW_ROOM + 3 - d) * (b.kind === 'moth' ? 0.5 : 1);
+      a.x += (dx / d) * push;
+      a.y += (dy / d) * push;
+      a.x = Math.max(40, Math.min(W - 40, a.x));
+      a.y = Math.max(84, a.y);
+    }
+  }
+  return spots;
+}
+
+function everySpot(W) {
   const spots = [];
   LANDS.forEach(({ id }, land) => {
     const { moths, lantern: gift } = FOLK[id];
     const { x, y, k } = plot(land, W);
     moths.forEach((moth, who) => {
-      if (save.folk[land] & (1 << who)) spots.push({ kind: 'moth', land, who, moth, k, x: x + NEST[who][0] * k, y: y + NEST[who][1] * k });
+      spots.push({ kind: 'moth', land, who, moth, k, x: x + NEST[who][0] * k, y: y + NEST[who][1] * k });
     });
-    if (save.moths[land] === moths.length) spots.push({ kind: 'lantern', land, lantern: gift, k, x: x + 134 * k, y: y - 30 * k });
+    spots.push({ kind: 'lantern', land, lantern: gift, k, x: Math.min(W - 36, x + 134 * k), y: y - 30 * k });
   });
   return spots;
 }
@@ -3308,7 +3331,13 @@ function createVillage() {
       g.save();
       g.translate(x, y);
       g.scale(k, k);
-      if (save.moths[land] && save.green[land]) tree(g, -124, look.tree);
+      if (save.moths[land] && save.green[land]) {
+        g.save();
+        g.translate(-116, 8);
+        g.scale(0.6, 0.6);
+        tree(g, 0, look.tree);
+        g.restore();
+      }
       if (save.moths[land]) house(g, look, save.moths[land]);
       else outline(g);
       g.restore();
@@ -3401,7 +3430,7 @@ function createVillage() {
   return { draw };
 }
 
-return { villageSpots, createVillage };
+return { villageSpots, ELBOW_ROOM, createVillage };
 })();
 
 const __audio = (() => {
@@ -3568,7 +3597,7 @@ const { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, d
 const { createNight, rollCharms, clamp } = __sim;
 const { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } = __art;
 const { FOLK } = __folk;
-const { createVillage, villageSpots } = __village;
+const { createVillage, villageSpots, ELBOW_ROOM } = __village;
 const { createAudio } = __audio;
 const { createStick } = __stick;
 const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, bringHome, recordDaily, MAX_RETURNS } = __save;
@@ -3720,7 +3749,7 @@ function tell(name, text) {
 function placeFolk() {
   const r = view.getBoundingClientRect();
   // As large as they can be without touching each other
-  $('folk').style.setProperty('--size', `${clamp(100 * unit * Math.min(1, worldW / 1040) * 0.86, 44, 64)}px`);
+  $('folk').style.setProperty('--size', `${Math.min(64, ELBOW_ROOM * unit)}px`);
   $('folk').replaceChildren(...villageSpots(save, worldW).map((o) => {
     const b = document.createElement('button');
     b.type = 'button';

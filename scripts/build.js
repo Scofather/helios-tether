@@ -73,15 +73,21 @@ export const buildServiceWorker = (rootDir = process.cwd()) => writeServiceWorke
 const LANTERN_MODULES = ['data', 'folk', 'bosses', 'sim', 'save', 'stick', 'art', 'village', 'audio', 'main'].map((m) => `src/${m}.js`);
 const LANTERN_OFFLINE = ['index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', ...LANTERN_MODULES];
 
-export function buildLantern(rootDir = process.cwd()) {
-  const dir = path.resolve(rootDir, 'lantern');
-  writeServiceWorker(dir, 'lantern', LANTERN_OFFLINE);
+/** Folds a folder's page, styles and modules into one file. */
+function bundleApp(dir, modules, outPath) {
   // Modules share helper names, so each keeps its own scope and hands over only what it exports
-  const parts = LANTERN_MODULES.map((file) => {
+  const shared = {};
+  const parts = modules.map((file) => {
     const source = readText(path.join(dir, file));
     const names = [];
     const body = source
-      .replace(/^import \{([^}]+)\} from '\.\/(\w+)\.js';$/gm, (_, list, from) => `const {${list}} = __${from};`)
+      .replace(/^import \{([^}]+)\} from '\.\/(\w+)\.js';$/gm, (_, list, from) => {
+        // A name the regexes below failed to hand over would only show up as `undefined` in the built page
+        for (const name of list.split(',').map((n) => n.trim()).filter(Boolean)) {
+          if (!shared[from]?.includes(name)) throw new Error(`${file} imports ${name}, which ${from}.js does not hand over`);
+        }
+        return `const {${list}} = __${from};`;
+      })
       .replace(/^export (const|function) (\w+)/gm, (_, kind, name) => {
         names.push(name);
         return `${kind} ${name}`;
@@ -90,6 +96,7 @@ export function buildLantern(rootDir = process.cwd()) {
         names.push(...list.split(',').map((n) => n.trim()));
         return '';
       });
+    shared[path.basename(file, '.js')] = names;
     return `const __${path.basename(file, '.js')} = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();`;
   });
   const js = `(() => {\n'use strict';\n${parts.join('\n\n')}\n})();`.replace(/<\/script/gi, '<\\/script');
@@ -97,11 +104,22 @@ export function buildLantern(rootDir = process.cwd()) {
     .replace(/\s*<[^>]*data-web-app[^>]*>/gi, '')
     .replace(/<link rel="stylesheet" href="styles\.css" \/>/, () => `<style>\n${readText(path.join(dir, 'styles.css'))}</style>`)
     .replace(/<script type="module" src="src\/main\.js"><\/script>/, () => `<script>\n${js}\n</script>`);
-  const outPath = path.resolve(rootDir, 'dist/lantern.html');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(outPath, html);
   return outPath;
 }
+
+export function buildLantern(rootDir = process.cwd()) {
+  const dir = path.resolve(rootDir, 'lantern');
+  writeServiceWorker(dir, 'lantern', LANTERN_OFFLINE);
+  return bundleApp(dir, LANTERN_MODULES, path.resolve(rootDir, 'dist/lantern.html'));
+}
+
+// --- Helios Transit, in dependency order ---
+const TRANSIT_MODULES = ['astro', 'mission', 'sky', 'planets', 'view', 'charts', 'audio', 'poster', 'main'].map((m) => `src/${m}.js`);
+
+export const buildTransit = (rootDir = process.cwd()) =>
+  bundleApp(path.resolve(rootDir, 'transit'), TRANSIT_MODULES, path.resolve(rootDir, 'dist/transit.html'));
 
 export function buildSingleFileGame(rootDir = process.cwd()) {
   const htmlPath = path.resolve(rootDir, 'index.html');
@@ -151,6 +169,7 @@ if (isDirectRun) {
   const out = buildSingleFileGame();
   buildServiceWorker();
   console.log(`Built ${buildLantern()}`);
+  console.log(`Built ${buildTransit()}`);
   const sizeKb = (fs.statSync(out).size / 1024).toFixed(1);
   console.log(`Built ${out} (${sizeKb} KiB)`);
 }

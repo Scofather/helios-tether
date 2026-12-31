@@ -4,6 +4,13 @@
 - A freed moth is home at once, even if you are caught afterwards. Moths already rescued have moved in.
 - Bringing home all three from a land earns its lantern. The five look different and play the same.
 
+## Helios Transit 1.0 (new, in `transit/`)
+- Plan a mission between any two planets, with up to four gravity assists, and fly it.
+- Finds launch dates, compares routes, and shows the fuel need of every departure date on a map you can drag.
+- Two views: the whole Solar System, and a head-up display from the ship.
+- Five real missions to fly, with the real flyby distances beside the calculated ones.
+- Links that reopen a mission, and a poster to save.
+- The build now stops if a module uses a name the bundle would lose.
 ## Lantern, next
 - The Snow Pines have their own job: keep three campfires lit against the wind. The more that burn, the faster the moon crosses. Ignored, it crawls but never stops. The Long Night is unchanged.
 - The Lotus Marsh has its own job: see a paper boat across, once a watch. It moves by your light, its own lamp carries it on for a moment after, and crawlers drag it back. When it lands, the watch is over.

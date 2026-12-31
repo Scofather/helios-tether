@@ -46,7 +46,7 @@ function everySpot(W) {
     moths.forEach((moth, who) => {
       spots.push({ kind: 'moth', land, who, moth, k, x: x + NEST[who][0] * k, y: y + NEST[who][1] * k });
     });
-    spots.push({ kind: 'lantern', land, lantern: gift, k, x: x + 134 * k, y: y - 30 * k });
+    spots.push({ kind: 'lantern', land, lantern: gift, k, x: Math.min(W - 36, x + 134 * k), y: y - 30 * k });
   });
   return spots;
 }

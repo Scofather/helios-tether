@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Helios Transit</title>
+  <meta name="description" content="Plan a real space mission and fly it. True planet positions, real launch windows, gravity assists and a view from the ship." />
+  <meta name="theme-color" content="#0a0f0f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0f0f'/%3E%3Ccircle cx='12' cy='19' r='4' fill='%23fff2cf'/%3E%3Cpath d='M4 25C10 4 22 4 28 9' fill='none' stroke='%23ffb52e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="view" tabindex="0" aria-label="The Solar System. Drag to turn, scroll or pinch to zoom, tap a planet to centre it."></canvas>
+
+  <header id="top">
+    <h1>Helios Transit</h1>
+    <div class="switch" role="group" aria-label="View">
+      <button id="v-system" type="button" aria-pressed="true">Solar System</button>
+      <button id="v-cockpit" type="button" aria-pressed="false">From the ship</button>
+    </div>
+    <div class="tools">
+      <button id="sound" type="button" aria-pressed="false">Sound off</button>
+      <button id="help" type="button">Help</button>
+    </div>
+  </header>
+
+  <nav id="tabs" aria-label="Panels">
+    <button id="t-plan" type="button" aria-expanded="false" aria-controls="plan">Plan</button>
+    <button id="t-facts" type="button" aria-expanded="false" aria-controls="facts">Details</button>
+  </nav>
+
+  <aside id="plan" aria-label="Plan a mission">
+    <section>
+      <h2>Fly a famous mission</h2>
+      <div id="famous"></div>
+    </section>
+    <section>
+      <h2>Plan your own</h2>
+      <div id="stops"></div>
+      <button id="addstop" type="button" class="quiet">Add a gravity assist</button>
+      <label class="row">On arrival
+        <select id="arrive"><option value="orbit">Go into orbit</option><option value="flyby">Fly past or land</option></select></label>
+      <label class="row">Launch after <input id="from" type="date" min="1950-01-01" max="2085-12-31" /></label>
+      <label class="row">Look ahead
+        <select id="span"><option value="3">3 years</option><option value="6">6 years</option><option value="15">15 years</option><option value="30">30 years</option></select></label>
+      <label class="row">Prefer
+        <select id="priority"><option value="fuel">Least fuel</option><option value="balanced" selected>A balance</option><option value="fast">A quick trip</option></select></label>
+      <button id="find" type="button" class="main">Find launch dates</button>
+      <button id="compare" type="button">Compare routes</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="results"></div>
+    </section>
+  </aside>
+
+  <aside id="facts" aria-label="Mission details">
+    <section>
+      <h2 id="mname"></h2>
+      <p id="mnote"></p>
+      <p class="hero"><b id="total"></b> <span>km/s total burn</span></p>
+      <p id="verdict"></p>
+      <label class="row">Engine <select id="engine"></select></label>
+      <p id="fuel"></p>
+    </section>
+    <section>
+      <h2>Launch window</h2>
+      <div id="legs" class="switch" role="group" aria-label="Leg of the journey"></div>
+      <div class="chart"><canvas id="map" height="190" aria-label="Fuel needed by departure date and travel time. The best dates are also listed under Plan."></canvas><div class="tip" hidden></div></div>
+      <p class="key"><span>Least fuel</span><i></i><span>+8 km/s</span></p>
+      <p class="small">Left to right is departure date, bottom to top is travel time. Drag the marker to change the mission.</p>
+    </section>
+    <section>
+      <h2>Speed around the Sun</h2>
+      <div class="chart"><canvas id="speed" height="150" aria-label="Speed through the mission. The same figures are in the table below."></canvas><div class="tip" hidden></div></div>
+      <p class="key lines"><span><i class="solid"></i>Ship, km/s</span><span><i class="dash"></i>Needed to leave the Solar System</span></p>
+    </section>
+    <section>
+      <h2>Step by step</h2>
+      <div class="scroll"><table id="table"></table></div>
+    </section>
+    <section>
+      <h2>Mission log</h2>
+      <ol id="log"></ol>
+      <div class="pair"><button id="share" type="button">Copy link</button><button id="poster" type="button">Save poster</button></div>
+    </section>
+  </aside>
+
+  <footer id="bar">
+    <dl id="readouts">
+      <div><dt>Speed</dt><dd id="r-speed"></dd></div>
+      <div><dt>From the Sun</dt><dd id="r-sun"></dd></div>
+      <div><dt>From Earth</dt><dd id="r-earth"></dd></div>
+      <div><dt>Signal home</dt><dd id="r-signal"></dd></div>
+      <div><dt>Sunlight</dt><dd id="r-light"></dd></div>
+    </dl>
+    <div id="controls">
+      <button id="play" type="button" class="main">Play</button>
+      <div id="clock"><b id="date"></b><span id="event"></span></div>
+      <select id="warp" aria-label="Speed of time"><option value="auto">Auto speed</option><option value="real">Real time</option><option value="0.0417">1 hour / s</option><option value="1">1 day / s</option><option value="10">10 days / s</option><option value="100">100 days / s</option></select>
+      <select id="facing" aria-label="Look towards" hidden><option value="target">Look at next planet</option><option value="ahead">Look ahead</option><option value="sun">Look at the Sun</option><option value="earth">Look back at Earth</option></select>
+      <select id="centre" aria-label="Centre on"></select>
+      <button id="today" type="button">Today</button>
+    </div>
+    <div id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" step="any" value="0" aria-label="Mission time" /></div>
+  </footer>
+
+  <section id="intro" role="dialog" aria-modal="true" aria-labelledby="introtitle">
+    <div>
+      <h2 id="introtitle">Fly to another planet, for real.</h2>
+      <p>The planets are where they truly are. Pick a destination, find a launch date that works, and ride along.</p>
+      <div class="pair"><button id="i-fly" type="button" class="main">Fly Voyager 2</button><button id="i-plan" type="button">Plan a trip to Mars</button></div>
+    </div>
+  </section>
+
+  <dialog id="about">
+    <h2>How it works</h2>
+    <p><b>Move around.</b> Drag to turn, scroll or pinch to zoom, tap a planet to centre it. Space plays and pauses, the arrow keys step a day, V changes the view.</p>
+    <p><b>Total burn</b> is how much the engines must change the ship's speed, in km/s. It is the price of a trip: every extra km/s means more fuel. It starts from a low orbit around the planet you leave, so the launch from the ground is extra.</p>
+    <p><b>Gravity assists</b> steal a little speed from a planet by swinging past it. If the swing a route needs would mean passing too low, the shortfall is added as a burn.</p>
+    <h3>How true is it?</h3>
+    <p>Planet positions come from NASA JPL's approximate orbits, made for 1800 to 2050; later dates drift slightly. Paths are worked out one planet at a time, as mission planners do for a first draft. Given only the dates, it puts Voyager 2 within 4% of its real closest approach at Jupiter, Saturn and Uranus.</p>
+    <p>It leaves out moons, mid-course burns, paths that circle the Sun more than once, and air resistance. Planet surfaces, faint stars and the asteroid belt are artwork; the named stars are in their real places.</p>
+    <form method="dialog"><button class="main">Close</button></form>
+  </dialog>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

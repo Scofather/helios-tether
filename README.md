@@ -2,6 +2,10 @@
 
 > **Also here: [Lantern](https://scofather.github.io/helios-tether/lantern/)**, a separate game about towing a light through a paper world being eaten by ink. Code in `lantern/`, design in `docs/superpowers/specs/2026-12-31-lantern-design.md`, single-file build in `dist/lantern.html`. `npm run simulate:lantern` plays its nights with scripted players.
 
+> **And [Helios Transit](https://scofather.github.io/helios-tether/transit/)**, a mission planner for the real Solar System: true planet positions, launch windows, gravity assists and a view from the ship. Code in `transit/`, design in `docs/superpowers/specs/2026-12-31-helios-transit-design.md`, single-file build in `dist/transit.html`.
+>
+> ![Helios Transit: Saturn from Voyager 2](docs/transit.webp)
+
 **[Play in your browser](https://scofather.github.io/helios-tether/)**
 
 ![Helios Tether gameplay](docs/preview.webp)
@@ -121,7 +125,7 @@ npm run playtest
 npm run playtest -- --game lantern --size "phone upright" --seconds 10
 ```
 
-`npm run playtest` writes `playtest-report/index.html`, with every screenshot and a list of problems: script errors, blank or frozen pictures, cut-off or squeezed text, and buttons that are off-screen, covered, overlapping or too small for a thumb. It exits 1 if it finds any. Phones are emulated, and words drawn inside the game picture are not measured.
+`npm run playtest` writes `playtest-report/index.html`, with every screenshot and a list of problems: script errors, blank or frozen pictures, cut-off or squeezed text, and buttons that are off-screen, covered, overlapping or too small for a thumb. It exits 1 if it finds any. It skips ahead to the screens that take long play to reach: Helios's pact, and Lantern's night over, dawn and charm. Phones are emulated, and words drawn inside the game picture are not measured.
 
 To play locally, serve the root directory with any static HTTP server (or open `dist/index.html` directly in any modern desktop browser).
 
