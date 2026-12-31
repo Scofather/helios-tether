@@ -94,6 +94,15 @@ export function createAudio() {
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
+    grab: () => { hiss(700, 250, 0.2, 0.14); tone(220, 150, 0.22, 0.14); },
+    landed: () => [2, 4, 6, 9].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.09)),
+    window: (d) => pluck(SCALE[2 + Math.min(7, d?.lit || 0)], 0.12),
+    snuffed: () => { hiss(1600, 500, 0.18, 0.12); tone(300, 170, 0.18, 0.1, 'sine'); },
+    scorching: () => [0, 0.16].forEach((at) => tone(620, 540, 0.12, 0.16, 'triangle', at)),
+    bubble: () => { tone(150, 420, 0.22, 0.2); hiss(500, 1500, 0.2, 0.12); },
+    unsealed: () => { hiss(500, 3000, 0.6, 0.2); [1, 4, 7].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.1)); },
+    fall: () => { tone(520, 110, 0.8, 0.2, 'sine'); hiss(2200, 250, 0.8, 0.22); },
+    fireout: () => { hiss(1400, 300, 0.45, 0.16); tone(330, 170, 0.3, 0.12, 'sine'); },
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
     zap: () => tone(900, 1500, 0.12, 0.2, 'sine'),
@@ -126,7 +135,7 @@ export function createAudio() {
 
   return {
     wake,
-    play: (name) => on && PLAY[name]?.(),
+    play: (name, d) => on && PLAY[name]?.(d),
     setOn(v) {
       on = v;
       if (out) out.gain.value = v ? LEVEL : 0;

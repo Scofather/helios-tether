@@ -125,7 +125,7 @@ test('each newcomer does its own thing', () => {
 });
 
 test('street lamps catch from the lantern and burn out', () => {
-  const { s, run, seen } = night({ land: 3 });
+  const { s, run, seen } = night({ land: 3, endless: true });
   assert.equal(s.posts.length, 4);
   const [p] = s.posts;
   assert.equal(s.litAt(p.x, p.y), 0);
@@ -144,7 +144,8 @@ test('three watches, then a boss, then dawn', () => {
   for (const [land, { boss }] of LANDS.entries()) {
     const { s, run, seen } = night({ land });
     s.inv = 1e9;
-    run(WATCH_SECONDS * 3 + 1);
+    if (s.job) for (let i = 0; i < 260 && !s.boss; i++) run(1); // left undone, a job makes the night long, never endless
+    else run(WATCH_SECONDS * 3 + 1);
     assert.equal(s.boss?.k, boss);
     run(10); // enters and fights without breaking
     s.boss.hp = 1;
@@ -243,7 +244,7 @@ test('balance: idling loses at once, blind circling rarely wins, playing well wi
     assert.ok(nights('hider', 6).every((n) => n.mode === 'lost'), 'hiding must not work');
     assert.ok(nights('still', 4).every((n) => n.mode === 'lost' && n.time < 30));
     assert.ok(nights('circler', 10).filter((n) => n.mode === 'won').length <= 2);
-    assert.ok(nights('keen', 30).some((n) => n.mode === 'won'), LANDS[land].name);
+    assert.ok(nights('keeper', 30).some((n) => n.mode === 'won'), LANDS[land].name);
   }
 });
 
@@ -382,7 +383,7 @@ test('a closed page comes back at the start of its watch, a limited number of ti
   const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
   const { s, run } = night({ land: 2, charms: ['firefly', 'extraWing'] });
   s.inv = 1e9;
-  run(WATCH_SECONDS + 1);
+  for (let i = 0; i < 90 && s.watch < 1; i++) run(1); // the marsh keeps its own time
   s.lives = 2;
   const save = loadSave(storage);
   save.night = { ...s.snapshot(), returns: 0 };
@@ -586,4 +587,234 @@ test('keepsakes: the best of each land is remembered, and one day at a time', ()
   const old = loadSave({ getItem: (k) => map.get(k) ?? null });
   assert.deepEqual([old.wings[0], old.best, old.settings.sound, mothsHome(old), old.night.watch], [3, 900, false, 0, 1]);
   assert.doesNotThrow(() => createNight({ width: 1000, land: 1, from: old.night }).step(1 / 60));
+});
+
+test('snow: campfires drive the moon, the wind eats them, and the moon never stops', () => {
+  const { s, run, events } = night({ land: 1 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  assert.equal(s.posts.length, 3);
+  const pace = [s.moonPace()];
+  for (const p of s.posts) { p.lit = 1; pace.push(s.moonPace()); }
+  assert.ok(pace[0] > 0 && pace.every((v, i) => !i || v > pace[i - 1]), String(pace));
+
+  const [p] = s.posts;
+  const burnt = (on) => { p.lit = 1; s.wind.on = on; s.wind.t = 9; run(1); return 1 - p.lit; };
+  Object.assign(s.moth, { x: 600, y: 200 });
+  Object.assign(s.aim, { x: 600, y: 200 });
+  Object.assign(s.lamp, { x: 600, y: 250 });
+  assert.ok(burnt(1) > burnt(0) * 2.5);
+  p.lit = 0.001;
+  run(0.2);
+  assert.ok(events.some(([t]) => t === 'fireout'));
+  Object.assign(s.lamp, { x: p.x, y: p.y });
+  s.step(1 / 60);
+  assert.ok(p.lit > 0.9);
+});
+
+test('snow: only the story night has the job, and a night picked up again starts with its fires lit', () => {
+  assert.equal(night({ land: 1, endless: true }).s.posts.length, 0);
+  assert.equal(night({ land: 1, endless: true }).s.moonPace(), 1);
+  assert.equal(night({ land: 0 }).s.moonPace(), 1);
+  const back = createNight({ land: 1, width: 1000, from: night({ land: 1 }).s.snapshot() });
+  assert.ok(back.posts.every((p) => p.lit === 1));
+});
+
+test('marsh: the boat moves only by light, is dragged back in the dark, and ends the watch when it lands', () => {
+  const { s, run, seen } = night({ land: 2 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  const beside = (far) => {
+    const y = far ? (s.boat.y > 280 ? 20 : 540) : s.boat.y;
+    const x = far ? (s.boat.x > 500 ? 20 : s.W - 20) : s.boat.x;
+    for (const o of [s.moth, s.aim, s.lamp]) Object.assign(o, { x, y, vx: 0, vy: 0 });
+    s.fuel = 0.5;
+  };
+  beside(true);
+  run(1);
+  assert.equal(s.boat.p, 0);
+  assert.equal(s.boat.v, 0);
+  assert.ok(s.moonPace() > 0 && s.moonPace() < 0.5, 'the moon crawls');
+  for (let i = 0; i < 5; i++) { beside(false); run(1); }
+  const reached = s.boat.p;
+  assert.ok(reached > 0.15, String(reached));
+  assert.ok(s.moonPace() > 1);
+
+  beside(true);
+  const grip = [0, 1].map((i) => s.addFoe('crawler', s.boat.x + (i ? 30 : -30), s.boat.y));
+  for (const f of grip) f.id *= 3; // the ones that go for boats
+  const coast = s.boat.p;
+  run(1);
+  assert.ok(s.boat.p > coast, 'its lamp carries it on for a moment');
+  const x = s.boat.p;
+  run(4);
+  assert.ok(s.boat.p < x + 0.06 && s.boat.v < 0);
+  assert.equal(seen('grab'), 1);
+  s.foes = [];
+  s.boat.p = 0.999;
+  s.boat.v = 0;
+  run(0.1);
+  beside(false);
+  run(0.3);
+  assert.equal(seen('landed'), 1);
+  assert.equal(s.watch, 1);
+  assert.equal(s.boat.dir, -1, 'the next one comes back the other way');
+});
+
+test('marsh: boats stay on the water at any width, and only on story nights', () => {
+  for (const width of [900, 1240, 1500]) {
+    const { s } = night({ land: 2, width });
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const { x, y } = s.boatAt(p);
+      assert.ok(x > 50 && x < width - 50 && y > 90 && y < 470, `${x} ${y}`);
+    }
+  }
+  assert.equal(night({ land: 2, endless: true }).s.boat, null);
+  assert.equal(night({ land: 1 }).s.boat, null);
+});
+
+test('marsh: one sweep of the lantern across the boat clears its riders', () => {
+  const { s } = night({ land: 2 });
+  s.boat.p = 0.4;
+  s.step(1 / 60);
+  const { x, y } = s.boat;
+  Object.assign(s.moth, { x: x - 120, y });
+  Object.assign(s.lamp, { x: x - 210, y });
+  for (const q of [-28, 30]) s.addFoe('crawler', x + q, y + 4).id *= 3;
+  for (let i = 0; i < 150; i++) {
+    s.inv = 9;
+    s.spawnT = 9;
+    Object.assign(s.aim, { x: x + 190, y });
+    s.step(1 / 60);
+  }
+  assert.equal(s.foes.length, 0);
+});
+
+test('city: passing lights a house, monsters put it out, and a whole street hurries the moon', () => {
+  const { s, run, seen } = night({ land: 3 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  assert.equal(s.houses().length, 8);
+  assert.equal(s.posts.length, 0);
+  const crawl = s.moonPace();
+  assert.ok(crawl > 0 && crawl < 0.5);
+  const [h] = s.houses();
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: h.x + 20, y: h.y });
+  Object.assign(s.lamp, { x: h.x + 100, y: h.y });
+  run(0.1);
+  assert.equal(h.on, true);
+  assert.equal(s.litAt(h.x, h.y - 14), 1);
+
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: 700, y: 280 });
+  Object.assign(s.lamp, { x: 700, y: 380 });
+  const f = s.addFoe('crawler', h.x + 90, h.y);
+  f.id *= 3; // the ones that go for windows
+  run(5);
+  assert.equal(h.on, false);
+  assert.equal(seen('snuffed'), 1);
+  for (const o of s.houses()) o.on = true;
+  assert.ok(s.moonPace() > 1.15);
+  assert.equal(night({ land: 3, endless: true }).s.moonPace(), 1);
+});
+
+test('city: only a careless lantern burns a house; it costs one wing and never shines again', () => {
+  const { s, run, seen } = night({ land: 3 });
+  s.spawnT = 1e9;
+  const [h] = s.houses();
+  const grass = s.plants.find((p) => p.burns && !p.house);
+  Object.assign(grass, { x: h.x + 60, y: h.y, fire: 7 });
+  const lives = s.lives;
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: 900, y: 280 });
+  run(6);
+  assert.equal(h.fire <= 0 && !h.ash, true, 'fire in the grass leaves houses alone');
+  s.foes = [];
+  s.spawnT = 1e9;
+  Object.assign(s.lamp, { x: h.x, y: h.y - 16, vx: 0, vy: 0 });
+  s.toggle();
+  run(0.8);
+  assert.equal(seen('scorching'), 1, 'there is time to pull it away');
+  run(1.2);
+  assert.equal(s.lives, lives);
+  run(1);
+  assert.equal(s.lives, lives - 1);
+  s.toggle();
+  s.spawnT = 1e9;
+  run(8);
+  assert.equal(h.ash, true);
+  assert.equal(s.lives, lives - 1);
+  for (const o of s.houses()) o.on = !o.ash;
+  assert.ok(s.moonPace() < 1.05, 'burning houses is no shortcut');
+  const back = createNight({ land: 3, width: 1240, from: s.snapshot() });
+  assert.deepEqual(back.houses().map((o) => o.on), s.houses().map((o) => !o.ash));
+});
+
+test('well: light burns the seal, it spits, and flying in drops a level with less light', () => {
+  const { s, run, seen, events } = night({ land: 4 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  const top = s.plants.map((p) => p.x);
+  s.fuel = 1;
+  const wide = s.lightRadius();
+  assert.ok(s.moonPace() < 0.5);
+  const glow = (n) => { for (let i = 0; i < n * 60 && !s.seal.open; i++) {
+    for (const o of [s.moth, s.aim]) Object.assign(o, { x: s.seal.x + 110, y: s.seal.y });
+    Object.assign(s.lamp, { x: s.seal.x + 60, y: s.seal.y, vx: 0, vy: 0 });
+    [s.fuel, s.spawnT] = [1, 9];
+    s.step(1 / 60);
+  } };
+  glow(4);
+  assert.ok(s.seal.burnt > 0.3 && s.moonPace() > 1);
+  const kept = s.seal.burnt;
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: 900, y: 280 });
+  Object.assign(s.lamp, { x: 900, y: 360 });
+  run(2);
+  assert.equal(s.seal.burnt, kept, 'work done is kept');
+  glow(9);
+  assert.equal(s.seal.open, true);
+  assert.equal(seen('bubble'), 3);
+
+  Object.assign(s.aim, { x: s.seal.x, y: s.seal.y });
+  run(0.6);
+  assert.equal(s.watch, 0, 'you see it open first');
+  run(0.6);
+  assert.equal(s.watch, 1);
+  assert.equal(s.foes.length, 0);
+  assert.equal(events.filter(([t]) => t === 'fall').length, 1);
+  s.fuel = 1;
+  assert.ok(s.lightRadius() < wide * 0.9);
+  assert.notDeepEqual(s.plants.map((p) => p.x), top);
+
+  const back = createNight({ land: 4, width: 1240, from: s.snapshot() });
+  assert.equal(back.depth(), 1);
+  assert.deepEqual(back.plants.map((p) => p.y), s.plants.map((p) => p.y));
+  assert.equal(night({ land: 4, endless: true }).s.seal, null);
+});
+
+test('well: the bottom gives the light back, and burned things are remembered between levels', () => {
+  const { s, run } = night({ land: 4 });
+  s.inv = 1e9;
+  s.scorched = 2;
+  s.watch = 2;
+  s.fuel = 1;
+  const low = s.lightRadius();
+  s.watchTime = WATCH_SECONDS;
+  run(0.1);
+  assert.equal(s.boss.k, 'inkmoth');
+  assert.equal(s.seal, null);
+  assert.ok(s.lightRadius() > low * 1.2);
+  assert.equal(createNight({ land: 4, width: 1240, from: { ...s.snapshot(), watch: 1 } }).scorched, 2);
+});
+
+test('balance: every job is worth doing, but skipping it is not certain defeat', () => {
+  const wins = { keeper: 0, keen: 0 };
+  for (const [land, { job, name }] of LANDS.entries()) {
+    if (!job) continue;
+    const won = (player) => Array.from({ length: 60 }, (_, i) => playNight(player, { land, seed: i + 1, charms: charmsFor(land, i + 1) })).filter((n) => n.mode === 'won').length;
+    const [does, skips] = [won('keeper'), won('keen')];
+    assert.ok(does > skips, `${name}: ${does} against ${skips}`);
+    wins.keeper += does;
+    wins.keen += skips;
+  }
+  assert.ok(wins.keeper > wins.keen * 1.3, JSON.stringify(wins));
+  assert.ok(wins.keen > 0);
 });
