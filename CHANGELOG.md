@@ -1,4 +1,11 @@
 # Changelog
+## Helios Transit 1.0 (new, in `transit/`)
+- Plan a mission between any two planets, with up to four gravity assists, and fly it.
+- Finds launch dates, compares routes, and shows the fuel need of every departure date on a map you can drag.
+- Two views: the whole Solar System, and a head-up display from the ship.
+- Five real missions to fly, with the real flyby distances beside the calculated ones.
+- Links that reopen a mission, and a poster to save.
+- The build now stops if a module uses a name the bundle would lose.
 ## Lantern 1.1
 - Fire: a lantern left beside grass, trees or houses sets them alight. Fire gives light, burns monsters and careless moths, spreads, and leaves ash you see at dawn.
 - Lost moths: one hides in the dark each watch. Hold light on it for a moment and it flies home with you, and onto the title screen.
