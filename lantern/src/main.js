@@ -1,0 +1,550 @@
+import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } from './data.js';
+import { createNight, rollCharms, clamp } from './sim.js';
+import { createPainter, buildLand, paintVista, drawWing } from './art.js';
+import { createAudio } from './audio.js';
+import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed } from './save.js';
+
+const $ = (id) => document.getElementById(id);
+const memory = { getItem: () => null, setItem() {} };
+const storage = (() => {
+  try {
+    window.localStorage.getItem('x');
+    return window.localStorage;
+  } catch (_) {
+    return memory; // blocked: play without saving
+  }
+})();
+const save = loadSave(storage);
+const keep = () => writeSave(save, storage);
+
+const view = $('view');
+const painter = createPainter(view);
+const audio = createAudio();
+audio.setOn(save.settings.sound);
+const LONG_NIGHT_OPENS = 2; // lands saved before the endless night unlocks
+
+let screen = 'title'; // 'title' | 'map' | 'play' | 'charm' | 'end' | 'rest'
+let worldW = 1000;
+let unit = 1; // CSS pixels per world unit
+let night = null;
+let hintTime = 0;
+let restingFrom = 'title';
+let pending = null; // what happens once the end-of-night pause is over
+
+// ---- sizes ----
+function resize() {
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  const aspect = clamp(w / h, 1.45, 2.3);
+  unit = Math.min(h / WORLD_H, w / (WORLD_H * aspect));
+  worldW = Math.round(WORLD_H * aspect);
+  view.style.width = `${worldW * unit}px`;
+  view.style.height = `${WORLD_H * unit}px`;
+  painter.resize(worldW, Math.min(1.6, unit * Math.min(2, window.devicePixelRatio || 1)));
+  if (!night) return;
+  // A turned phone changes the world's width; keep everyone inside it
+  const k = worldW / night.W;
+  night.W = worldW;
+  for (const o of [night.moth, night.lamp, night.aim, ...night.foes, ...night.embers, ...night.posts]) o.x *= k;
+}
+
+// ---- telling the player things ----
+function say(text, seconds = 6) {
+  $('hint').textContent = text;
+  hintTime = seconds;
+}
+function buzz(pattern) {
+  if (save.settings.buzz && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+}
+
+function report(type, d) {
+  audio.play(type);
+  const { fx } = painter;
+  if (type === 'hint') {
+    if (save.hints.includes(d.key)) return;
+    save.hints.push(d.key);
+    keep();
+    say(d.text, 8);
+  } else if (type === 'burn') { fx.splash(d.x, d.y, 13); fx.shake(0.45); buzz(10); }
+  else if (type === 'strike') fx.splash(d.x, d.y, 4);
+  else if (type === 'bosshit') { fx.splash(d.x, d.y, 10); fx.shake(0.75); buzz(28); }
+  else if (type === 'hurt') { fx.splash(night.moth.x, night.moth.y, 7); fx.shake(1); buzz(70); }
+  else if (type === 'ember') fx.ring(night.lamp.x, night.lamp.y, 100);
+  else if (type === 'flare') fx.ring(d.x, d.y, 150, '#ffb347');
+  else if (type === 'breath') { fx.ring(d.x, d.y, 280, '#ffffff'); say('Second breath.', 3); }
+  else if (type === 'crash') { fx.shake(1); buzz(40); }
+  else if (type === 'stab') fx.shake(0.5);
+  else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
+  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); }
+  else if (type === 'boss') say(d.text, 7);
+  else if (type === 'bossdown') { for (const [x, y] of d.bodies) fx.splash(x, y, 7); fx.shake(1); buzz([50, 40, 90]); }
+  else if (type === 'newland') say(LANDS[d.land].name, 5);
+  else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); show('play'); });
+  else if (type === 'won') finish(true, d);
+  else if (type === 'lost') finish(false, d);
+}
+
+// ---- screens ----
+const SCREENS = ['title', 'map', 'charm', 'end', 'rest'];
+let shownAt = 0;
+function show(name) {
+  screen = name;
+  shownAt = performance.now();
+  for (const id of SCREENS) $(id).hidden = id !== name;
+  const playing = name === 'play';
+  $('lamp').hidden = $('pause').hidden = !playing;
+  if (!playing) {
+    $('hint').textContent = '';
+    finger = null;
+    keys.clear();
+  }
+  const first = { title: 'begin', map: null, end: 'again', rest: 'resume' }[name];
+  if (first) $(first).focus({ preventScroll: true });
+  else document.activeElement?.blur?.();
+}
+// Taps meant for the fight must not press what appears under the thumb
+const settled = () => performance.now() - shownAt > 350;
+
+function startNight(land, endless = false) {
+  painter.fx.clear();
+  pending = null;
+  night = createNight({ land, endless, charms: endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report });
+  mableRound('start');
+  show('play');
+  syncLamp();
+  audio.wake();
+  if (!save.hints.includes('fly')) {
+    save.hints.push('fly');
+    keep();
+    say(matchMedia('(pointer: coarse)').matches ? 'Drag anywhere to fly. Swing the lantern into them.' : 'Move the mouse to fly, or use WASD. Swing the lantern into them. Space sets it down.', 9);
+  } else say(endless ? 'The Long Night' : LANDS[land].name, 4);
+}
+
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+function finish(won, d) {
+  const n = night;
+  $('lamp').hidden = $('pause').hidden = true;
+  $('hint').textContent = '';
+  let title = won ? 'Dawn' : 'The ink took you';
+  let text = '';
+  let again = won ? 'Onward' : 'Light it again';
+  let after = () => startNight(n.land, n.endless);
+  $('board').hidden = true;
+  if (won) {
+    const first = recordDawn(save, n.land, d.lives);
+    text = `${LANDS[n.land].name} is paper again. ${n.kills} burned, in ${clock(n.time)}.`;
+    after = openMap;
+    if (first && allSaved(save)) {
+      title = 'Morning, everywhere';
+      text = 'The ink has gone back into the well, and the whole world is paper again. Only the Long Night is left, for those who miss the dark.';
+    } else if (first) {
+      again = 'Choose a charm'; // openMap asks for it, whichever button gets there
+    }
+  } else if (n.endless) {
+    const best = recordLongNight(save, n.score(), n.time);
+    title = best ? 'Your longest night' : 'The Long Night ends';
+    text = `${n.score().toLocaleString()} points. You lasted ${clock(n.time)} and burned ${n.kills}.${best ? '' : ` Your best is ${save.best.toLocaleString()}.`}`;
+  } else {
+    text = n.boss ? 'You were close. It was already bleeding.' : `You lasted ${clock(n.time)} and burned ${n.kills}.`;
+    if (n.boss && n.boss.hp === n.boss.max) text = LANDS[n.land].bossHint;
+  }
+  keep();
+  mableRound('end', n.score());
+  pending = {
+    wait: won ? 3 : 1.1,
+    open() {
+      $('endtitle').textContent = title;
+      $('endtext').textContent = text;
+      $('again').textContent = again;
+      $('end').classList.toggle('dawn', won);
+      $('again').onclick = () => settled() && after();
+      show('end');
+    },
+  };
+}
+
+function openCharm(choices, note, chosen) {
+  $('charmnote').textContent = note;
+  $('choices').replaceChildren(...choices.map((id) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const name = document.createElement('b');
+    name.textContent = CHARMS[id].name;
+    const desc = document.createElement('span');
+    desc.textContent = CHARMS[id].desc;
+    b.append(name, desc);
+    b.addEventListener('click', () => {
+      if (!settled()) return;
+      audio.play('choose');
+      chosen(id);
+    });
+    return b;
+  }));
+  show('charm');
+}
+
+function openMap() {
+  if (charmsOwed(save) > 0) {
+    openCharm(rollCharms(save.charms, Math.random), 'It stays with you on every night of the journey.', (id) => {
+      save.charms.push(id);
+      keep();
+      openMap();
+    });
+    return;
+  }
+  audio.play('page');
+  const next = save.wings.findIndex((w) => w === 0);
+  $('panels').replaceChildren(...LANDS.map((land, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `panel${i === next ? ' next' : ''}`;
+    b.disabled = !isOpen(save, i);
+    const c = document.createElement('canvas');
+    paintPanel(c, i, save.wings[i] > 0, isOpen(save, i));
+    const label = document.createElement('span');
+    const state = document.createElement('b');
+    state.textContent = save.wings[i] ? `${save.wings[i]} ${save.wings[i] === 1 ? 'wing' : 'wings'} left` : i === next ? 'Tonight' : '';
+    label.append(state, isOpen(save, i) ? land.name : '. . .');
+    b.append(c, label);
+    b.addEventListener('click', () => startNight(i));
+    return b;
+  }));
+  $('held').textContent = save.charms.length ? `You carry: ${save.charms.map((c) => CHARMS[c].name.toLowerCase()).join(', ')}.` : 'Save a land, and it comes back in colour.';
+  const saved = save.wings.filter(Boolean).length;
+  $('long').disabled = saved < LONG_NIGHT_OPENS;
+  $('long').textContent = saved < LONG_NIGHT_OPENS ? `The Long Night opens after ${LONG_NIGHT_OPENS} dawns` : save.best ? `The Long Night. Best ${save.best.toLocaleString()}` : 'The Long Night';
+  show('map');
+  $('panels').children[next === -1 ? 0 : next].focus({ preventScroll: true });
+}
+
+function paintPanel(c, land, isSaved, open) {
+  c.width = 260;
+  c.height = 420;
+  const g = c.getContext('2d');
+  const k = c.height / WORLD_H;
+  g.scale(k, k);
+  const w = c.width / k;
+  paintVista(g, buildLand(land, w, k));
+  if (isSaved) return;
+  // Not saved yet: a small hole of light in the ink, and something looking out
+  const [x, y, r] = [w / 2, WORLD_H * 0.4, open ? 120 : 0];
+  g.beginPath();
+  g.rect(0, 0, w, WORLD_H);
+  for (let i = 60; i >= 0 && r; i--) {
+    const a = (i / 60) * Math.PI * 2;
+    const q = r * (1 + 0.05 * Math.sin(a * 5) + 0.04 * Math.sin(a * 13 + land));
+    g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+  }
+  g.fillStyle = LANDS[land].night;
+  g.fill('evenodd');
+  g.fillStyle = '#ffe0a0';
+  for (const [ex, ey] of open ? [[w * 0.2, WORLD_H * 0.13]] : [[w * 0.42, WORLD_H * 0.38]]) for (const q of [0, 20]) {
+    g.beginPath();
+    g.ellipse(ex + q, ey, 5, 4, 0, 0, 7);
+    g.fill();
+  }
+}
+
+// ---- settings ----
+const TOGGLES = {
+  sound: ['Sound', () => audio.setOn(save.settings.sound)],
+  buzz: ['Vibration', () => buzz(20)],
+  calm: ['Calmer motion', () => {}],
+  day: ['Daylight: thinner dark', () => {}],
+};
+function openRest(from) {
+  restingFrom = from;
+  const inNight = from === 'play';
+  $('restnote').textContent = inNight ? `${night.endless ? 'The Long Night' : LANDS[night.land].name}. Nothing moves while you rest.` : 'Make yourself comfortable.';
+  $('resume').textContent = inNight ? 'Back to the night' : 'Done';
+  $('leave').hidden = !inNight;
+  $('toggles').replaceChildren(...Object.entries(TOGGLES).map(([key, [label, apply]]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const paint = () => {
+      b.setAttribute('aria-pressed', save.settings[key]);
+      b.textContent = `${label}: ${save.settings[key] ? 'on' : 'off'}`;
+    };
+    b.addEventListener('click', () => {
+      save.settings[key] = !save.settings[key];
+      keep();
+      apply();
+      paint();
+    });
+    paint();
+    return b;
+  }));
+  show('rest');
+}
+const rest = () => screen === 'play' && !pending && openRest('play');
+
+// ---- Mable: use the host's round calls when there is a host, a plain message otherwise ----
+function mableRound(what, score = 0) {
+  let round = null;
+  try {
+    round = window.Mable?.round || null;
+    if (round && what === 'start') round.start?.();
+    if (round?.end && what === 'end') {
+      $('board').hidden = false;
+      round.end({ score, leaderboard: $('board') });
+      return;
+    }
+  } catch (_) {
+    $('board').hidden = true;
+  }
+  if (what !== 'end') return;
+  try {
+    window.parent.postMessage({ source: 'mable-playable', type: 'round_end', score }, '*');
+  } catch (_) {
+    // No host listening
+  }
+}
+
+// ---- hands ----
+const keys = new Set();
+let finger = null;
+let last = [0, 0];
+function toggleLamp() {
+  if (screen !== 'play' || pending) return;
+  night.toggle();
+  syncLamp();
+}
+function syncLamp() {
+  const { down } = night;
+  if ($('lamp').classList.contains('on') === down && $('lamp').textContent) return;
+  $('lamp').textContent = down ? 'Pull' : 'Set down';
+  $('lamp').classList.toggle('on', down);
+}
+const toWorld = (e) => {
+  const r = view.getBoundingClientRect();
+  return [(e.clientX - r.left) / unit, (e.clientY - r.top) / unit];
+};
+$('stage').addEventListener('pointerdown', (e) => {
+  audio.wake();
+  if (screen !== 'play') return;
+  if (e.pointerType === 'mouse') {
+    toggleLamp();
+    return;
+  }
+  if (finger !== null) {
+    toggleLamp(); // a second finger anywhere works like the button
+    return;
+  }
+  finger = e.pointerId;
+  last = [e.clientX, e.clientY];
+  $('stage').setPointerCapture(e.pointerId);
+});
+$('stage').addEventListener('pointermove', (e) => {
+  if (screen !== 'play') return;
+  if (e.pointerType === 'mouse') {
+    [night.aim.x, night.aim.y] = toWorld(e);
+    return;
+  }
+  if (e.pointerId !== finger) return;
+  // The thumb steers by how it moves, not where it is, so it never has to cover the moth
+  const { moth, aim } = night;
+  aim.x = clamp(aim.x + ((e.clientX - last[0]) / unit) * 1.5, moth.x - 170, moth.x + 170);
+  aim.y = clamp(aim.y + ((e.clientY - last[1]) / unit) * 1.5, moth.y - 170, moth.y + 170);
+  last = [e.clientX, e.clientY];
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  $('stage').addEventListener(type, (e) => {
+    if (e.pointerId === finger) finger = null;
+  });
+}
+$('stage').addEventListener('contextmenu', (e) => e.preventDefault());
+$('lamp').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  toggleLamp();
+});
+window.addEventListener('keydown', (e) => {
+  audio.wake();
+  if (screen === 'play') {
+    keys.add(e.code);
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === 'Space') toggleLamp();
+    else if (e.code === 'Escape' || e.code === 'KeyP') rest();
+  } else if (e.code === 'Escape') {
+    if (screen === 'rest') $('resume').click();
+    else if (screen === 'map') show('title');
+  } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+    const all = [...document.querySelectorAll('.screen:not([hidden]) button:not(:disabled):not([hidden])')];
+    const at = all.indexOf(document.activeElement);
+    all[(at + (e.code === 'ArrowRight' ? 1 : -1) + all.length) % all.length]?.focus();
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+// ---- gamepad: stick flies, any face button is the lantern ----
+let padHeld = {};
+function readPad() {
+  let pad = null;
+  try {
+    pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected);
+  } catch (_) {
+    // The host page may forbid it
+  }
+  if (!pad) return [0, 0];
+  const now = { act: [0, 1, 2, 3, 5, 7].some((i) => pad.buttons[i]?.pressed), start: Boolean(pad.buttons[9]?.pressed) };
+  const [x, y] = [pad.axes[0] || 0, pad.axes[1] || 0];
+  now.side = Math.abs(x) > 0.6 || pad.buttons[14]?.pressed || pad.buttons[15]?.pressed;
+  const fresh = (k) => now[k] && !padHeld[k];
+  if (screen === 'play') {
+    if (fresh('act')) toggleLamp();
+    if (fresh('start')) rest();
+  } else if (fresh('side')) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: x > 0 || pad.buttons[15]?.pressed ? 'ArrowRight' : 'ArrowLeft' }));
+  } else if (fresh('act') || (fresh('start') && screen === 'rest')) document.activeElement?.click?.();
+  padHeld = now;
+  return Math.hypot(x, y) > 0.2 ? [x, y] : [0, 0];
+}
+
+// ---- buttons ----
+$('begin').addEventListener('click', () => {
+  audio.wake();
+  // A first-time player goes straight into the first night
+  if (save.wings[0] === 0) startNight(0);
+  else openMap();
+});
+$('options').addEventListener('click', () => openRest('title'));
+$('back').addEventListener('click', () => show('title'));
+$('long').addEventListener('click', () => startNight(0, true));
+$('tomap').addEventListener('click', () => settled() && openMap());
+$('pause').addEventListener('click', rest);
+$('resume').addEventListener('click', () => show(restingFrom));
+$('leave').addEventListener('click', () => {
+  if (night.endless) {
+    recordLongNight(save, night.score(), night.time);
+    keep();
+  }
+  mableRound('end', night.score());
+  night.mode = 'left';
+  openMap();
+});
+$('fullscreen').addEventListener('click', async () => {
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await window.screen.orientation?.lock?.('landscape');
+  } catch (_) {
+    // Full screen without the rotation lock is still fine
+  }
+});
+$('fullscreen').hidden = !document.fullscreenEnabled || !matchMedia('(pointer: coarse)').matches || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').hidden = Boolean(document.fullscreenElement);
+  if (!document.fullscreenElement) rest();
+});
+document.addEventListener('visibilitychange', () => document.hidden && rest());
+window.addEventListener('blur', () => {
+  keys.clear();
+  rest();
+});
+window.addEventListener('resize', resize);
+
+// ---- the scene behind the title ----
+let demo = null;
+function stepDemo(dt) {
+  if (!demo || demo.W !== worldW) {
+    const land = Math.max(0, save.wings.filter(Boolean).length - 1) % LANDS.length;
+    demo = createNight({ land, width: worldW, seed: 5 });
+    for (const k of ['crawler', 'crow', 'mask', 'crawler']) demo.addFoe(k);
+    demo.foes.forEach((f, i) => { f.x = worldW * [0.3, 0.74, 0.6, 0.16][i]; f.y = WORLD_H * [0.62, 0.25, 0.75, 0.3][i]; });
+  }
+  demo.inv = 1;
+  demo.fuel = 0.75;
+  demo.watchTime = 0;
+  demo.aim.x = worldW * (0.5 + 0.27 * Math.cos(demo.time * 0.6));
+  demo.aim.y = WORLD_H * (0.5 + 0.24 * Math.sin(demo.time * 1.03));
+  demo.step(dt);
+}
+
+// ---- frame ----
+function drawHud(s) {
+  const g = view.getContext('2d');
+  const k = view.height / WORLD_H;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  for (let i = 0; i < s.maxLives(); i++) drawWing(g, 30 + i * 36, 34, i < s.lives);
+  const w = Math.min(340, s.W * 0.36);
+  const x0 = (s.W - w) / 2;
+  const arc = (p) => 42 - Math.sin(p * Math.PI) * 20;
+  g.strokeStyle = '#ffe9bd55';
+  g.lineWidth = 2;
+  g.setLineDash([2, 7]);
+  g.beginPath();
+  for (let i = 0; i <= 30; i++) g.lineTo(x0 + (w * i) / 30, arc(i / 30));
+  g.stroke();
+  g.setLineDash([]);
+  // The moon is the clock: it crosses once per three watches, and turns red for a boss
+  const p = s.boss ? 1 : ((s.watch % 3) * WATCH_SECONDS + s.watchTime) / (WATCH_SECONDS * 3);
+  g.fillStyle = s.boss ? '#e8433f' : '#fff3d0';
+  g.beginPath();
+  g.arc(x0 + w * p, arc(p), 12, 0, 7);
+  g.fill();
+  if (!s.boss) {
+    g.fillStyle = LANDS[s.land].night;
+    g.beginPath();
+    g.arc(x0 + w * p + 5 - p * 10, arc(p) - 2, 9, 0, 7);
+    g.fill();
+  } else {
+    for (let i = 0; i < s.boss.max; i++) {
+      g.fillStyle = i < s.boss.hp ? '#e8433f' : '#ffffff2b';
+      g.fillRect(x0 + (i * w) / s.boss.max + 2, 60, w / s.boss.max - 4, 7);
+    }
+  }
+  if (s.endless) {
+    g.fillStyle = '#ffe9bd';
+    g.font = '700 22px Palatino, Georgia, serif';
+    g.textAlign = 'left';
+    g.fillText(s.score().toLocaleString(), 14, 78);
+  }
+}
+
+let before = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, Math.max(0.001, (now - before) / 1000));
+  before = now;
+  const [px, py] = readPad();
+  const live = screen === 'play';
+  const s = live || screen === 'charm' || screen === 'end' || (screen === 'rest' && restingFrom === 'play') ? night : null;
+  const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
+  if (s && live) {
+    const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + px;
+    const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + py;
+    for (let i = 0; i < steps; i++) {
+      if (kx || ky) [s.aim.x, s.aim.y] = [s.moth.x + kx * 130, s.moth.y + ky * 130];
+      s.step(dt / steps);
+    }
+    syncLamp();
+    hintTime -= dt;
+    if (hintTime <= 0 && $('hint').textContent) $('hint').textContent = '';
+  }
+  if (screen === 'title' || (screen === 'rest' && restingFrom === 'title')) for (let i = 0; i < steps; i++) stepDemo(dt / steps);
+  if (pending) {
+    pending.wait -= dt;
+    if (pending.wait <= 0) {
+      const { open } = pending;
+      pending = null;
+      open();
+    }
+  }
+  const drawn = s || (screen === 'map' ? null : demo);
+  if (drawn) {
+    if (!(screen === 'rest' && s)) painter.step(dt, drawn);
+    painter.draw(drawn, save.settings);
+    if (s && live && !pending) drawHud(s);
+  }
+  audio.setMood({ playing: live && !pending, danger: s?.boss ? 1 : 0 });
+  requestAnimationFrame(frame);
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+if (matchMedia('(prefers-reduced-motion: reduce)').matches && !save.hints.length) save.settings.calm = true;
+
+window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap }; // for automated checks
+resize();
+stepDemo(1 / 60);
+show('title');
+requestAnimationFrame(frame);

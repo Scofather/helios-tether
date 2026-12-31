@@ -1,0 +1,489 @@
+import { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS } from './data.js';
+import { createBoss, stepBoss, bossBodies } from './bosses.js';
+
+export const TAU = Math.PI * 2;
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const SWING_SPEED = 120; // slower than this, the lantern only shines
+
+export function createRng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function rollCharms(owned, rng, count = 3) {
+  const pool = Object.keys(CHARMS).filter((id) => !owned.includes(id));
+  const out = [];
+  while (out.length < count && pool.length) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  return out;
+}
+
+/**
+ * One night. `land` is an index into LANDS; `endless` keeps going past the first boss.
+ * `emit(type, detail)` reports what happened, for sound, hints and screens.
+ */
+export function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {} } = {}) {
+  const rng = createRng(seed);
+  const W = width;
+  const H = WORLD_H;
+  const s = {
+    W, H, land, endless, charms: [...charms], rng, emit,
+    mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
+    time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
+    fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
+    down: false, pull: false,
+    moth: { x: W * 0.58, y: H * 0.45, vx: 0, vy: 0, a: 0 },
+    lamp: { x: W * 0.46, y: H * 0.5, vx: 0, vy: 0 },
+    aim: { x: W * 0.58, y: H * 0.45 },
+    foes: [], embers: [], posts: [], boss: null, firefly: { a: 0, cd: 0, x: W * 0.58, y: H * 0.45 },
+    charmChoices: [], hinted: new Set(), nextId: 1,
+  };
+  const has = (id) => s.charms.includes(id);
+  const maxLives = () => 3 + (has('extraWing') ? 1 : 0);
+  s.lives = maxLives();
+  s.maxLives = maxLives;
+
+  const lightRadius = () => H * (0.24 + 0.24 * s.fuel);
+  s.lightRadius = lightRadius;
+  s.lights = () => [{ x: s.lamp.x, y: s.lamp.y, r: lightRadius() }, ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) }))];
+
+  /** 0 in the dark, 1 in full light. The Ink Moth's own lantern takes light away. */
+  s.litAt = (x, y) => {
+    let v = 0;
+    for (const l of s.lights()) v = Math.max(v, clamp((l.r * 1.02 - Math.hypot(x - l.x, y - l.y)) / (l.r * 0.16), 0, 1));
+    const hole = s.boss?.shade;
+    return hole && Math.hypot(x - hole.x, y - hole.y) < hole.r ? 0 : v;
+  };
+
+  const hint = (key, text) => {
+    if (s.hinted.has(key)) return;
+    s.hinted.add(key);
+    emit('hint', { key, text });
+  };
+  s.hint = hint;
+
+  function placePosts() {
+    const n = LANDS[s.land].posts || 0;
+    s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
+  }
+  placePosts();
+
+  s.addFoe = (k, x, y) => {
+    if (x === undefined) {
+      for (let t = 0; t < 24; t++) {
+        const edge = Math.floor(rng() * 4);
+        const u = rng();
+        if (k === 'angler') [x, y] = [W * (0.1 + 0.8 * u), H * (0.12 + 0.76 * rng())];
+        else [x, y] = [edge === 0 ? -30 : edge === 1 ? W + 30 : u * W, edge === 2 ? -30 : edge === 3 ? H + 30 : u * H];
+        if (Math.hypot(x - s.moth.x, y - s.moth.y) > 240 && (k !== 'angler' || s.litAt(x, y) === 0)) break;
+      }
+    }
+    const def = FOES[k];
+    const f = { id: s.nextId++, k, x, y, a: 0, hp: def.hp, r: def.r, z: def.z, sp: 0.8 + rng() * 0.4, cd: 0, wait: 1 + rng() * 2, dive: 0, da: 0, hot: 0, latched: false, burn: 0, t: 0 };
+    s.foes.push(f);
+    return f;
+  };
+
+  function killFoe(f) {
+    f.dead = true;
+    s.kills += 1;
+    emit('burn', { x: f.x, y: f.y, k: f.k });
+    if (f.k === 'blot') {
+      for (const q of [-1, 1]) s.addFoe('blotling', f.x + q * 26, f.y + 8).cd = 0.45;
+    } else {
+      s.embers.push({ x: clamp(f.x, 20, W - 20), y: clamp(f.y, 20, H - 20), t: 0 });
+    }
+  }
+  s.hitFoe = (f, dx = 0, dy = 0) => {
+    f.hp -= 1;
+    f.cd = 0.35;
+    f.x += dx * 40;
+    f.y += dy * 40;
+    if (f.hp <= 0) killFoe(f);
+    else emit('strike', { x: f.x, y: f.y });
+  };
+
+  s.hurt = (by) => {
+    if (s.inv > 0 || s.mode !== 'play') return;
+    s.lives -= 1;
+    s.inv = 1.7;
+    emit('hurt', { by, lives: s.lives });
+    for (const f of s.foes) {
+      const q = Math.hypot(f.x - s.moth.x, f.y - s.moth.y) || 1;
+      if (q < 190 && f.k !== 'angler') {
+        f.x += ((f.x - s.moth.x) / q) * 110;
+        f.y += ((f.y - s.moth.y) / q) * 110;
+      }
+      f.dive = 0;
+    }
+    if (s.lives > 0) return;
+    if (has('secondBreath') && !s.breath) {
+      s.breath = true;
+      s.lives = 1;
+      s.fuel = 1;
+      s.inv = 3;
+      emit('breath', { x: s.moth.x, y: s.moth.y });
+      for (const f of [...s.foes]) if (!f.dead && Math.hypot(f.x - s.moth.x, f.y - s.moth.y) < 260) killFoe(f);
+      return;
+    }
+    s.mode = 'lost';
+    emit('lost', { by });
+  };
+
+  s.toggle = () => {
+    if (s.mode !== 'play') return;
+    s.hinted.add('drop');
+    if (!s.down) {
+      s.down = true;
+      s.pull = false;
+      s.lamp.vx = s.lamp.vy = 0;
+      emit('setdown', {});
+    } else {
+      s.down = false;
+      s.pull = true;
+      emit('pull', {});
+    }
+  };
+
+  // The lantern sweeps a line each step, so a fast pull cannot skip over anything
+  let fromX = s.lamp.x;
+  let fromY = s.lamp.y;
+  s.lampSpeed = () => (s.down ? 0 : Math.hypot(s.lamp.vx, s.lamp.vy));
+  s.lampTouches = (x, y, r) => {
+    const ux = s.lamp.x - fromX;
+    const uy = s.lamp.y - fromY;
+    const m = clamp(((x - fromX) * ux + (y - fromY) * uy) / (ux * ux + uy * uy || 1), 0, 1);
+    return Math.hypot(x - fromX - ux * m, y - fromY - uy * m) < r + (has('bigLantern') ? 34 : 24);
+  };
+  s.lampStrikes = (x, y, r) => s.lampSpeed() > SWING_SPEED && s.lampTouches(x, y, r);
+
+  s.bossBeaten = () => {
+    emit('bossdown', { bodies: bossBodies(s.boss), k: s.boss.k });
+    s.boss = null;
+    s.bosses += 1;
+    s.kills += 1;
+    for (const f of s.foes) emit('burn', { x: f.x, y: f.y, k: f.k });
+    s.foes = [];
+    if (s.down) s.toggle();
+    if (!s.endless) {
+      s.mode = 'won';
+      emit('won', { lives: s.lives, time: s.time, kills: s.kills });
+      return;
+    }
+    s.lives = Math.min(maxLives(), s.lives + 1);
+    s.land = (s.land + 1) % LANDS.length;
+    placePosts();
+    emit('newland', { land: s.land });
+    nextWatch();
+  };
+
+  function nextWatch() {
+    s.watch += 1;
+    s.watchTime = 0;
+    if (s.endless) {
+      s.charmChoices = rollCharms(s.charms, rng);
+      if (s.charmChoices.length) {
+        s.mode = 'charm';
+        emit('charm', { choices: s.charmChoices });
+      }
+    }
+  }
+
+  s.chooseCharm = (id) => {
+    if (s.mode !== 'charm' || !s.charmChoices.includes(id)) return false;
+    const before = maxLives();
+    s.charms.push(id);
+    s.lives += maxLives() - before;
+    s.charmChoices = [];
+    s.mode = 'play';
+    s.inv = Math.max(s.inv, 1);
+    return true;
+  };
+
+  function direct(dt) {
+    const land = LANDS[s.land];
+    s.spawnT -= dt;
+    if (s.boss) {
+      if (s.spawnT <= 0 && s.foes.length < 2 && s.boss.k !== 'twins') {
+        s.spawnT = 4.2;
+        s.addFoe('crawler'); // keeps embers coming, so the light can be won back mid-fight
+      }
+      if (s.boss.k === 'twins' && s.spawnT <= 0 && s.foes.length < 2) {
+        s.spawnT = 4;
+        s.addFoe('crawler');
+      }
+      return;
+    }
+    s.watchTime += dt;
+    const step = s.watch % 3;
+    const depth = s.endless ? s.watch : s.land * 0.6 + step * 1.8;
+    if (s.watchTime >= WATCH_SECONDS) {
+      if (step === 2) {
+        s.boss = createBoss(land.boss, s, s.endless ? 1 + s.bosses * 0.18 : 1);
+        s.watchTime = 0;
+        s.lives = Math.min(maxLives(), s.lives + 1);
+        emit('boss', { k: land.boss, text: land.bossHint });
+        if (s.endless) s.watch += 0;
+        return;
+      }
+      s.lives = Math.min(maxLives(), s.lives + 1);
+      emit('watch', { watch: s.watch + 1 });
+      nextWatch();
+      return;
+    }
+    const cap = Math.min(12, 5 + depth * 0.8);
+    if (s.spawnT > 0 || s.foes.length >= cap) return;
+    s.spawnT = Math.max(0.6, 1.9 - depth * 0.13);
+    const mix = land.mix[step];
+    let pick = rng() * mix.reduce((n, m) => n + m[1], 0);
+    let k = mix.find((m) => (pick -= m[1]) < 0)?.[0] || mix[0][0];
+    if (k === 'angler' && s.foes.filter((f) => f.k === 'angler').length >= 2) k = 'crawler';
+    if (s.watch === 0 && s.time < 6) k = 'crawler';
+    s.addFoe(k);
+  }
+
+  function stepFoe(f, dt) {
+    const { moth, lamp } = s;
+    const def = FOES[f.k];
+    f.t += dt;
+    f.cd -= dt;
+    const pace = def.speed * (1 + Math.min(0.5, (s.endless ? s.watch * 0.025 : s.land * 0.05)));
+    const lured = s.down && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
+    const target = lured || f.k === 'snuffer' ? lamp : moth;
+    const ax = target.x - f.x;
+    const ay = target.y - f.y;
+    const d = Math.hypot(ax, ay) || 1;
+    const lit = s.litAt(f.x, f.y);
+    let vx = 0;
+    let vy = 0;
+    f.a = Math.atan2(moth.y - f.y, moth.x - f.x);
+    f.hot = 0;
+    if (lit > 0.4 && FOE_HINTS[f.k]) hint(f.k, FOE_HINTS[f.k]);
+
+    if (f.k === 'crawler' || f.k === 'blotling') {
+      const a = Math.atan2(ay, ax) + Math.sin(s.time * f.sp * 2 + f.id * 7) * 0.55;
+      const v = pace * (lured ? 1.28 : 1);
+      if (!lured || d > 54) [vx, vy] = [Math.cos(a) * v, Math.sin(a) * v];
+    } else if (f.k === 'crow') {
+      if (f.dive > 0) {
+        f.dive -= dt;
+        [vx, vy] = [Math.cos(f.da) * 430, Math.sin(f.da) * 430];
+        f.a = f.da;
+      } else {
+        f.wait -= dt;
+        const a = Math.atan2(ay, ax);
+        const k = d > (lured ? 120 : 205) ? 1 : -0.6;
+        [vx, vy] = [(Math.cos(a) * k - Math.sin(a) * 0.8) * pace, (Math.sin(a) * k + Math.cos(a) * 0.8) * pace];
+        if (lured) f.wait = Math.max(f.wait, 0.8);
+        else if (f.wait < 0.6) {
+          if (!f.warned) emit('warn', { k: 'crow' });
+          f.warned = true;
+          f.hot = 1;
+          vx = vy = 0;
+          if (f.wait <= 0) {
+            f.warned = false;
+            f.dive = 0.62;
+            f.da = Math.atan2(moth.y - f.y, moth.x - f.x);
+            f.wait = 2.4 + rng() * 1.6;
+          }
+        }
+      }
+    } else if (f.k === 'mask') {
+      if (lit < 0.25) [vx, vy] = [(ax / d) * pace, (ay / d) * pace];
+    } else if (f.k === 'blot') {
+      let goal = moth;
+      let best = 360;
+      for (const e of s.embers) {
+        const q = Math.hypot(e.x - f.x, e.y - f.y);
+        if (q < best) [best, goal] = [q, e];
+      }
+      const q = Math.hypot(goal.x - f.x, goal.y - f.y) || 1;
+      const v = goal === moth ? pace : pace * 1.7;
+      [vx, vy] = [((goal.x - f.x) / q) * v, ((goal.y - f.y) / q) * v];
+      if (goal !== moth && q < f.r) {
+        goal.t = 99;
+        emit('drink', { x: f.x, y: f.y });
+      }
+    } else if (f.k === 'snuffer') {
+      if (f.latched) {
+        s.fuel = Math.max(0, s.fuel - dt * 0.07);
+        f.x = lamp.x + Math.cos(f.t * 5) * 20;
+        f.y = lamp.y + Math.sin(f.t * 5) * 20;
+        if (s.lampSpeed() > 330) s.hitFoe(f);
+        return;
+      }
+      [vx, vy] = [(ax / d) * pace + Math.cos(f.t * 4) * 40, (ay / d) * pace + Math.sin(f.t * 4) * 40];
+      if (d < 26) {
+        f.latched = true;
+        emit('latch', {});
+      }
+    } else if (f.k === 'angler') {
+      const q = Math.hypot(moth.x - f.x, moth.y - f.y);
+      if (f.dive > 0) {
+        f.dive -= dt;
+        [vx, vy] = [Math.cos(f.da) * 340, Math.sin(f.da) * 340];
+        f.a = f.da;
+      } else {
+        f.wait -= dt;
+        if (q < 130 && f.wait <= 0) {
+          f.da = f.a;
+          f.dive = 0.36;
+          f.wait = 1.7;
+          f.awake = true;
+          emit('snap', { x: f.x, y: f.y });
+        } else if (f.awake && q > 130) [vx, vy] = [((moth.x - f.x) / q) * 46, ((moth.y - f.y) / q) * 46];
+      }
+    }
+    f.x += vx * dt;
+    f.y += vy * dt;
+    if (f.k === 'angler') [f.x, f.y] = [clamp(f.x, 30, W - 30), clamp(f.y, 30, H - 30)];
+    for (const o of s.foes) {
+      if (o === f) continue;
+      const e = Math.hypot(f.x - o.x, f.y - o.y) || 1;
+      if (e < 44) {
+        f.x += ((f.x - o.x) / e) * 50 * dt;
+        f.y += ((f.y - o.y) / e) * 50 * dt;
+      }
+    }
+    const v = s.lampSpeed();
+    if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
+    else if (s.down && has('hotGlass') && Math.hypot(f.x - lamp.x, f.y - lamp.y) < 84) {
+      f.burn += dt;
+      if (f.burn > 2.2) {
+        f.burn = 0;
+        s.hitFoe(f);
+      }
+    }
+    // A mask held in the light is only paper
+    const harmless = f.k === 'mask' && lit > 0.4;
+    if (!f.dead && !harmless && Math.hypot(f.x - moth.x, f.y - moth.y) < f.r * 0.62 + 10) s.hurt(f.k);
+  }
+
+  s.step = (dt) => {
+    if (s.mode !== 'play' && s.mode !== 'won') return;
+    const { moth, lamp, aim } = s;
+    s.time += s.mode === 'play' ? dt : 0;
+    s.inv = Math.max(0, s.inv - dt);
+
+    if (LANDS[s.land].wind) {
+      const w = s.wind;
+      w.t -= dt;
+      if (w.t <= 0) {
+        w.on = w.on ? 0 : 1;
+        w.t = w.on ? 3 : 6 + rng() * 3;
+        if (w.on) {
+          const a = rng() * TAU;
+          [w.x, w.y] = [Math.cos(a), Math.sin(a) * 0.6];
+          emit('wind', {});
+          hint('wind', 'The wind takes your lantern first.');
+        }
+      }
+    } else s.wind.on = 0;
+
+    aim.x = clamp(aim.x, 14, W - 14);
+    aim.y = clamp(aim.y, 14, H - 14);
+    const dx = aim.x - moth.x;
+    const dy = aim.y - moth.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const v = Math.min(390 * (has('quickWings') ? 1.2 : 1), l * 7);
+    const ease = Math.min(1, dt * 11);
+    moth.vx += ((dx / l) * v + s.wind.on * s.wind.x * 60 - moth.vx) * ease;
+    moth.vy += ((dy / l) * v + s.wind.on * s.wind.y * 60 - moth.vy) * ease;
+    moth.x = clamp(moth.x + moth.vx * dt, 8, W - 8);
+    moth.y = clamp(moth.y + moth.vy * dt, 8, H - 8);
+    if (Math.hypot(moth.vx, moth.vy) > 14) moth.a += turnTo(moth.a, Math.atan2(moth.vy, moth.vx)) * Math.min(1, dt * 9);
+
+    fromX = lamp.x;
+    fromY = lamp.y;
+    const x = moth.x - lamp.x;
+    const y = moth.y - lamp.y;
+    const q = Math.hypot(x, y) || 1;
+    if (s.pull) {
+      lamp.vx = (x / q) * 980;
+      lamp.vy = (y / q) * 980;
+      if (q < 90) {
+        s.pull = false;
+        lamp.vx *= 0.45;
+        lamp.vy *= 0.45;
+        if (has('flare')) {
+          emit('flare', { x: moth.x, y: moth.y });
+          for (const f of [...s.foes]) if (!f.dead && Math.hypot(f.x - moth.x, f.y - moth.y) < 150) s.hitFoe(f);
+        }
+      }
+    } else if (!s.down) {
+      const slack = Math.max(0, q - (has('longString') ? 150 : 112));
+      lamp.vx += ((x / q) * slack * 30 - (y / q) * 50 + s.wind.on * s.wind.x * 420) * dt;
+      lamp.vy += ((y / q) * slack * 30 + (x / q) * 50 + s.wind.on * s.wind.y * 420) * dt;
+      const drag = Math.pow(0.24, dt);
+      lamp.vx *= drag;
+      lamp.vy *= drag;
+    }
+    if (!s.down) {
+      lamp.x = clamp(lamp.x + lamp.vx * dt, 6, W - 6);
+      lamp.y = clamp(lamp.y + lamp.vy * dt, 6, H - 6);
+    }
+
+    for (const p of s.posts) {
+      p.lit = Math.max(0, p.lit - dt / 12);
+      if (Math.hypot(p.x - lamp.x, p.y - lamp.y) < 58 && p.lit < 0.9) {
+        if (p.lit <= 0) emit('post', {});
+        p.lit = 1;
+        hint('post', 'Your lantern lights the street lamps. They burn a while.');
+      }
+    }
+    if (s.mode === 'won') return;
+
+    s.fuel = Math.max(0, s.fuel - dt / (has('slowWick') ? 48 : 34));
+    if (s.fuel < 0.28) hint('dim', 'Your light is dying. Gather the embers they leave.');
+    if (s.kills >= 3 && s.time > 9) hint('drop', 'Set the lantern down. They gather round it. Then pull it back through them.');
+
+    direct(dt);
+    if (s.mode !== 'play') return;
+    for (const f of [...s.foes]) if (!f.dead) stepFoe(f, dt);
+    s.foes = s.foes.filter((f) => !f.dead);
+    if (s.boss) stepBoss(s, dt);
+    if (s.mode !== 'play') return;
+
+    if (has('firefly')) {
+      const b = s.firefly;
+      b.a += dt * 2.4;
+      b.cd -= dt;
+      b.x = moth.x + Math.cos(b.a) * 56;
+      b.y = moth.y + Math.sin(b.a) * 56;
+      if (b.cd <= 0) {
+        const f = s.foes.find((o) => Math.hypot(o.x - moth.x, o.y - moth.y) < 105);
+        if (f) {
+          b.cd = 4;
+          emit('zap', { x: f.x, y: f.y });
+          s.hitFoe(f);
+          s.foes = s.foes.filter((o) => !o.dead);
+        }
+      }
+    }
+
+    for (const e of s.embers) {
+      e.t += dt;
+      const a = moth.x - e.x;
+      const b = moth.y - e.y;
+      const d = Math.hypot(a, b) || 1;
+      if (d < (has('emberCall') ? 1e4 : 120)) {
+        e.x += (a / d) * 330 * dt;
+        e.y += (b / d) * 330 * dt;
+      }
+      if (d < 26 && e.t < 90) {
+        s.fuel = Math.min(1, s.fuel + 0.15 * (has('richEmbers') ? 1.5 : 1));
+        e.t = 99;
+        emit('ember', {});
+      }
+    }
+    s.embers = s.embers.filter((e) => e.t < 14);
+  };
+
+  s.score = () => s.kills * 10 + Math.floor(s.time);
+  return s;
+}

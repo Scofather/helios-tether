@@ -1,5 +1,7 @@
 # Helios Tether
 
+> **Also here: [Lantern](https://scofather.github.io/helios-tether/lantern/)**, a separate game about towing a light through a paper world being eaten by ink. Code in `lantern/`, design in `docs/superpowers/specs/2026-12-31-lantern-design.md`, single-file build in `dist/lantern.html`. `npm run simulate:lantern` plays its nights with scripted players.
+
 **[Play in your browser](https://scofather.github.io/helios-tether/)**
 
 ![Helios Tether gameplay](docs/preview.webp)

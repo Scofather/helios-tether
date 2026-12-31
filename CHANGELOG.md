@@ -1,4 +1,8 @@
 # Changelog
+## Lantern 1.0 (new game, in `lantern/`)
+- A separate game built on the same idea of a weapon on a string: the lantern you tow is also all you can see by.
+- Five nights in five paper lands, seven ink monsters, five bosses, twelve charms and an endless Long Night.
+- Helios Tether is unchanged and stays at its own address.
 ## Unreleased
 ### Added
 - Training: a one-minute lesson that teaches each move by having you do it. Nothing can hurt you and it leaves a saved run alone. Offered on the title screen for your first runs, and always under How to Play.
