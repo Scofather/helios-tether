@@ -447,6 +447,10 @@ export function wings(x, t, wing, under, spot) {
 const SKINS = {
   '': { glow: GLOW },
   orchard: { glow: '255,150,112', body: '#e2483d', heart: '#ffb08a', ribs: '#8f1f2c', cap: '#4a2a1c' },
+  snow: { glow: '170,210,255', ribs: '#7fa3c4', cap: '#4a587c' },
+  marsh: { glow: '255,170,190', ribs: '#c05a78', cap: '#24505a' },
+  city: { glow: '255,205,110', ribs: '#4a3270', cap: '#4a3270' },
+  well: { glow: '205,150,255', ribs: '#8a5a9c', cap: '#4d1838' },
 };
 
 export function lantern(x, lamp, big, skin = '') {
@@ -459,13 +463,27 @@ export function lantern(x, lamp, big, skin = '') {
     shape(x, curve([[0, -21], [13, -29], [28, -18], [28, 4], [15, 25], [0, 22], [-15, 25], [-28, 4], [-28, -18], [-13, -29], [0, -21]], 5), look.body);
     blob(x, 0, 2, 15, 17, look.heart, 3, 0.02);
     blob(x, 0, 4, 8, 10, '#fff3c4', 3, 0.02);
+  } else if (skin === 'snow') {
+    blob(x, 0, 0, 27, 27, '#eaf4ff', 2, 0.05);
+    blob(x, 0, 3, 15, 16, '#ffd98c', 3, 0.02);
+    blob(x, 0, 5, 8, 9, '#fff6dc', 3, 0.02);
+  } else if (skin === 'marsh') {
+    for (const [a, w, col] of [[-22, 13, '#d9708c'], [22, 13, '#d9708c'], [-12, 14, '#f28ba0'], [12, 14, '#f28ba0'], [0, 15, '#ffc3d0']]) shape(x, curve([[a * 0.3 - w * 0.6, 24], [a - w * 0.5, -2], [a * 1.25, -30], [a + w * 0.5, -2], [a * 0.3 + w * 0.6, 24], [a * 0.3 - w * 0.6, 24]], 5), col);
+    blob(x, 0, 8, 10, 13, '#fff3c4', 3, 0.02);
+  } else if (skin === 'city') {
+    shape(x, [[-23, -24], [23, -24], [20, 25], [-20, 25]], '#6f5196');
+    for (const [a, b] of [[-17, -18], [2, -18], [-16, 3], [2, 3]]) shape(x, [[a, b], [a + 15, b], [a + 14.5, b + 17], [a + 0.5, b + 17]], '#ffe48f');
+  } else if (skin === 'well') {
+    shape(x, curve([[-14, -24], [14, -24], [28, -4], [24, 22], [0, 26], [-24, 22], [-28, -4], [-14, -24]], 5), '#8a4a86');
+    blob(x, 0, 4, 16, 15, '#d9a8ff', 3, 0.03);
+    blob(x, 0, 6, 9, 9, '#fff3d0', 3, 0.02);
   } else {
     blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
     blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
   }
   x.strokeStyle = look.ribs || '#b5641e';
   x.lineWidth = 1.6;
-  for (const y of [-15, -5, 5, 15]) {
+  if (skin !== 'marsh' && skin !== 'city') for (const y of skin === 'well' ? [-10, 14] : [-15, -5, 5, 15]) {
     x.beginPath();
     x.ellipse(0, y, 24 * Math.sqrt(1 - (y / 28) ** 2), 4, 0, 0, Math.PI);
     x.stroke();
@@ -474,7 +492,7 @@ export function lantern(x, lamp, big, skin = '') {
     brush(x, [[0, -22], [1, -32], [5, -40]], 6, look.cap, 5);
     shape(x, curve([[4, -34], [16, -46], [32, -41], [20, -31], [4, -34]], 5), '#4fb089');
   } else {
-    x.fillStyle = '#64294f';
+    x.fillStyle = look.cap || '#64294f';
     x.fillRect(-11, -32, 22, 7);
   }
   x.fillStyle = look.cap || '#64294f';

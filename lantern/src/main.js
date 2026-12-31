@@ -2,7 +2,7 @@ import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, 
 import { createNight, rollCharms, clamp } from './sim.js';
 import { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } from './art.js';
 import { FOLK } from './folk.js';
-import { createVillage, villageSpots } from './village.js';
+import { createVillage, villageSpots, ELBOW_ROOM } from './village.js';
 import { createAudio } from './audio.js';
 import { createStick } from './stick.js';
 import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, bringHome, recordDaily, MAX_RETURNS } from './save.js';
@@ -124,15 +124,14 @@ function coach(step) {
 }
 
 // Home the moment they are free: nothing that happens to you afterwards can take it back
-function welcome({ freed, who }) {
-  const name = FOLK[LANDS[night.land].id]?.moths[who].name;
+function welcome({ who }) {
+  const { name } = FOLK[LANDS[night.land].id].moths[who];
   const first = bringHome(save, night.land, who);
   if (first) {
-    night.rescued.push(name || 'A lost moth');
+    night.rescued.push(name);
     keep();
   }
-  if (name) say(first ? `${name} is free, and flies home to the village.` : `${name} had wandered off again.`, 5);
-  else say(freed < MOTHS_PER_NIGHT ? `One flies home with you: ${freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5);
+  say(first ? `${name} is free, and flies home to the village.` : `${name} had wandered off again.`, 5);
 }
 const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
@@ -142,7 +141,8 @@ let villageFrom = 'title';
 function openVillage() {
   if (screen === 'title' || screen === 'map') villageFrom = screen;
   audio.play('page');
-  $('tale').textContent = mothsHome(save) ? 'Tap a moth to hear what they remember.' : 'Nobody is home yet. Find the moths lost in the dark, and they will build here.';
+  const home = mothsHome(save);
+  $('tale').textContent = home === LANDS.length * MOTHS_PER_NIGHT ? 'Everyone is home. They are whispering about something.' : home ? 'Tap a moth to hear what they remember.' : 'Nobody is home yet. Find the moths lost in the dark, and they will build here.';
   show('village');
   placeFolk();
 }
@@ -153,6 +153,8 @@ function tell(name, text) {
 }
 function placeFolk() {
   const r = view.getBoundingClientRect();
+  // As large as they can be without touching each other
+  $('folk').style.setProperty('--size', `${Math.min(64, ELBOW_ROOM * unit)}px`);
   $('folk').replaceChildren(...villageSpots(save, worldW).map((o) => {
     const b = document.createElement('button');
     b.type = 'button';

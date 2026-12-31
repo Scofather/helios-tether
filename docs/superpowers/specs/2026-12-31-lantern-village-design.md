@@ -20,3 +20,5 @@
 **Approaches.** (1) A shop with currency: fights the simplicity. (2) Charms as rewards: makes the balanced nights easier for those who have them. (3) *Chosen:* looks and story only.
 
 **Order.** The orchard's house first, tried by the player; then the other four and their stories; then the festival. Nothing is merged without the player's word.
+
+**Status.** The orchard's house was tried and liked. All five are built. The last tale asks for somebody to bring the writer her lantern back: that is what the festival has to answer.

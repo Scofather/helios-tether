@@ -448,10 +448,10 @@ body.lefty .round {
 
 #folk button {
   position: absolute;
-  width: 64px;
-  height: 64px;
+  width: var(--size, 56px);
+  height: var(--size, 56px);
   min-height: 0;
-  margin: -32px 0 0 -32px;
+  margin: calc(var(--size, 56px) / -2) 0 0 calc(var(--size, 56px) / -2);
   padding: 0;
   border: 0;
   border-radius: 50%;

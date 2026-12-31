@@ -1,8 +1,9 @@
 # Changelog
-## Lantern: the village, first house
-- Every lost moth has a name, a home and something to remember. The first house, for the Red Orchard, grows as its three moths come home.
+## Lantern: the village
+- Every lost moth has a name, a home and something to remember. Five houses, one for each land, grow as their three moths come home.
 - A freed moth is home at once, even if you are caught afterwards. Moths already rescued have moved in.
-- Bringing all three home earns the apple lantern. It looks different and plays the same.
+- Bringing home all three from a land earns its lantern. The five look different and play the same.
+
 ## Lantern, next
 - The Snow Pines have their own job: keep three campfires lit against the wind. The more that burn, the faster the moon crosses. Ignored, it crawls but never stops. The Long Night is unchanged.
 - The Lotus Marsh has its own job: see a paper boat across, once a watch. It moves by your light, its own lamp carries it on for a moment after, and crawlers drag it back. When it lands, the watch is over.

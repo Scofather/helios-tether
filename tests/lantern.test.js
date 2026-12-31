@@ -7,7 +7,7 @@ import { LANDS, FOES, CHARMS, WATCH_SECONDS, WORLD_H, OMENS, BURNS, MOTHS_PER_NI
 import { createBoss } from '../lantern/src/bosses.js';
 import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, mothsHome, bringHome, recordDaily, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
 import { FOLK } from '../lantern/src/folk.js';
-import { villageSpots } from '../lantern/src/village.js';
+import { villageSpots, ELBOW_ROOM } from '../lantern/src/village.js';
 import { createStick } from '../lantern/src/stick.js';
 import { playNight, charmsFor } from '../scripts/simulate-lantern.js';
 import { buildLantern } from '../scripts/build.js';
@@ -848,11 +848,22 @@ test('village: each moth is lost in their own watch, and is there to talk to onc
   assert.equal(villageSpots(save, 1240).length, 0);
   bringHome(save, 0, 2);
   assert.deepEqual(villageSpots(save, 1240).map((o) => o.moth.name), [FOLK.orchard.moths[2].name]);
-  bringHome(save, 0, 0);
-  bringHome(save, 0, 1);
-  for (const width of [812, 1240, 1288]) {
+  for (const [land] of LANDS.entries()) for (let who = 0; who < MOTHS_PER_NIGHT; who++) bringHome(save, land, who);
+  assert.equal(mothsHome(save), 15);
+  for (const width of [812, 1000, 1240, 1288]) {
     const spots = villageSpots(save, width);
-    assert.deepEqual(spots.map((o) => o.kind), ['moth', 'moth', 'moth', 'lantern']);
-    assert.ok(spots.every((o) => o.x > 14 && o.x < width - 14 && o.y > 100 && o.y < 440), JSON.stringify(spots.map((o) => [o.x, o.y])));
+    assert.equal(spots.length, 20);
+    for (const a of spots) {
+      assert.ok(a.x > 30 && a.x < width - 30 && a.y > 80 && a.y < 440, `${width}: ${a.x} ${a.y}`);
+      for (const b of spots) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > ELBOW_ROOM - 1, `${width}: ${a.moth?.name || a.lantern.name} and ${b.moth?.name || b.lantern.name}`);
+    }
   }
+});
+
+test('village: fifteen different moths and five different lanterns, each with something to say', () => {
+  const all = LANDS.flatMap(({ id }) => FOLK[id].moths);
+  assert.equal(all.length, 15);
+  assert.equal(new Set(all.map((m) => m.name)).size, 15);
+  for (const m of all) assert.ok(m.tale.length > 60 && m.tale.length < 190, `${m.name}: ${m.tale.length}`);
+  assert.deepEqual(LANDS.map(({ id }) => FOLK[id].lantern.id), LANDS.map(({ id }) => id));
 });

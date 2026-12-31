@@ -47,7 +47,7 @@ export function loadSave(storage) {
     d.folk = d.folk.map((_, i) => (num(p.folk?.[i]) & everyone) || (1 << Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i]))) - 1);
     d.moths = d.folk.map(countBits);
     d.met = d.met.map((_, i) => num(p.met?.[i]) & d.folk[i]);
-    d.lantern = LANDS.some(({ id }, i) => FOLK[id]?.lantern.id === p.lantern && d.moths[i] === MOTHS_PER_NIGHT) ? p.lantern : '';
+    d.lantern = LANDS.some(({ id }, i) => FOLK[id].lantern.id === p.lantern && d.moths[i] === MOTHS_PER_NIGHT) ? p.lantern : '';
     d.green = d.green.map((_, i) => p.green?.[i] === true && d.wings[i] > 0);
     d.daily = { day: num(p.daily?.day), best: num(p.daily?.best) };
     d.charms = Array.isArray(p.charms) ? [...new Set(p.charms)].filter((c) => Object.hasOwn(CHARMS, c)).slice(0, LANDS.length) : [];
