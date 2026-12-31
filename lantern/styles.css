@@ -194,6 +194,40 @@ button:focus-visible {
   background: #1c0f1ff0;
 }
 
+/* Worth pulling now */
+#lamp.ripe {
+  box-shadow: 0 0 0 6px #ffd98c55, 0 0 26px 6px #ffb347;
+}
+
+/* The stick, drawn only while a thumb is down */
+#stick {
+  position: fixed;
+  z-index: 1;
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  border: 2px solid #ffe9bd4d;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  background: #ffe9bd66;
+}
+
+/* Left-handed: buttons change sides */
+body.lefty .round {
+  right: auto;
+  left: max(18px, env(safe-area-inset-left));
+}
+
 /* Something is underneath: let it show */
 #lamp.thin {
   opacity: 0.38;

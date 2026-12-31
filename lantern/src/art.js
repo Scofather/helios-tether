@@ -709,8 +709,16 @@ export function createPainter(canvas) {
       g.stroke();
     }
     g.globalAlpha = 1;
+    if (s.down && s.lure() > 0) {
+      // How long it will go on fooling them
+      g.strokeStyle = s.ripe() ? '#ffffff' : '#ffe0a0';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(lamp.x, lamp.y, 48, -Math.PI / 2, -Math.PI / 2 + TAU * s.lure());
+      g.stroke();
+    }
     lantern(g, lamp, s.charms.includes('bigLantern'));
-    const blink = s.inv > 0 && s.mode === 'play' && (opts.calm ? sin(t * 8) > 0.6 : sin(t * 28) > 0.35);
+    const blink = s.inv > 0 && s.time > 1.6 && s.mode === 'play' && (opts.calm ? sin(t * 8) > 0.6 : sin(t * 28) > 0.35);
     if (s.mode !== 'lost' && !blink) {
       g.save();
       g.translate(moth.x, moth.y);

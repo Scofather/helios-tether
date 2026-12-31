@@ -2,6 +2,7 @@ import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } from './data.js';
 import { createNight, rollCharms, clamp } from './sim.js';
 import { createPainter, buildLand, paintVista, drawWing } from './art.js';
 import { createAudio } from './audio.js';
+import { createStick } from './stick.js';
 import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, MAX_RETURNS } from './save.js';
 
 const $ = (id) => document.getElementById(id);
@@ -81,7 +82,10 @@ function report(type, d) {
   else if (type === 'bosshit') { fx.splash(d.x, d.y, 10); fx.shake(0.75); buzz(28); }
   else if (type === 'hurt') { fx.splash(night.moth.x, night.moth.y, 7); fx.shake(1); buzz(70); }
   else if (type === 'ember') fx.ring(night.lamp.x, night.lamp.y, 100);
-  else if (type === 'flare') fx.ring(d.x, d.y, 150, '#ffb347');
+  else if (type === 'practice') {
+    audio.play(d.step > 2 ? 'watch' : 'ember');
+    coach(d.step);
+  } else if (type === 'flare') fx.ring(d.x, d.y, 150, '#ffb347');
   else if (type === 'breath') { fx.ring(d.x, d.y, 280, '#ffffff'); say('Second breath.', 3); }
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
@@ -93,6 +97,18 @@ function report(type, d) {
   else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); returns = 0; writeNight(); show('play'); });
   else if (type === 'won') finish(true, d);
   else if (type === 'lost') finish(false, d);
+}
+
+// The first night opens with three things to try, worded for whatever is in your hands
+const LESSONS = {
+  touch: ['Hold a thumb down and push to fly.', 'Now tap anywhere to set the lantern down.', 'Tap again to pull it back to you.'],
+  drag: ['Drag a thumb to fly.', 'Now tap anywhere to set the lantern down.', 'Tap again to pull it back to you.'],
+  keys: ['Move the mouse to fly, or use WASD.', 'Click, or press Space, to set the lantern down.', 'Again, to pull it back to you.'],
+};
+const byTouch = () => matchMedia('(pointer: coarse)').matches;
+function coach(step) {
+  if (step > 2) say('Swing the lantern into what comes. Its light is all you have.', 7, true);
+  else say(LESSONS[byTouch() ? (save.settings.stick ? 'touch' : 'drag') : 'keys'][step], 60, true);
 }
 
 // ---- screens ----
@@ -113,7 +129,7 @@ function show(name) {
   $('lamp').hidden = $('pause').hidden = !playing;
   if (!playing) {
     $('hint').textContent = '';
-    finger = null;
+    letGo();
     keys.clear();
   }
   const first = { title: save.night ? 'return' : 'begin', map: null, end: 'again', rest: 'resume' }[name];
@@ -149,7 +165,8 @@ function startNight(land, endless = false, from = null) {
   waiting.length = 0;
   $('hint').textContent = '';
   urgent = false;
-  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from });
+  const lesson = !save.hints.includes('fly');
+  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson });
   returns = from ? from.returns + 1 : 0;
   remember = false;
   if (from && returns < MAX_RETURNS) writeNight();
@@ -158,10 +175,10 @@ function startNight(land, endless = false, from = null) {
   show('play');
   syncLamp();
   audio.wake();
-  if (!save.hints.includes('fly')) {
+  if (lesson) {
     save.hints.push('fly');
     keep();
-    say(matchMedia('(pointer: coarse)').matches ? 'Drag anywhere to fly. Swing the lantern into them.' : 'Move the mouse to fly, or use WASD. Swing the lantern into them. Space sets it down.', 9);
+    coach(0);
   } else say(endless ? 'The Long Night' : LANDS[land].name, 4);
 }
 
@@ -298,19 +315,22 @@ const TOGGLES = {
   buzz: ['Vibration', () => buzz(20)],
   calm: ['Calmer motion', () => {}],
   day: ['Daylight: thinner dark', () => {}],
+  stick: ['Steering', () => {}, ['hold and push', 'drag']],
+  lefty: ['Buttons', () => applyHand(), ['on the left', 'on the right']],
 };
+const applyHand = () => document.body.classList.toggle('lefty', save.settings.lefty);
 function openRest(from) {
   restingFrom = from;
   const inNight = from === 'play';
   $('restnote').textContent = inNight ? `${night.endless ? 'The Long Night' : LANDS[night.land].name}. Nothing moves while you rest.` : 'Make yourself comfortable.';
   $('resume').textContent = inNight ? 'Back to the night' : 'Done';
   $('leave').hidden = !inNight;
-  $('toggles').replaceChildren(...Object.entries(TOGGLES).map(([key, [label, apply]]) => {
+  $('toggles').replaceChildren(...Object.entries(TOGGLES).map(([key, [label, apply, words = ['on', 'off']]]) => {
     const b = document.createElement('button');
     b.type = 'button';
     const paint = () => {
       b.setAttribute('aria-pressed', save.settings[key]);
-      b.textContent = `${label}: ${save.settings[key] ? 'on' : 'off'}`;
+      b.textContent = `${label}: ${words[save.settings[key] ? 0 : 1]}`;
     };
     b.addEventListener('click', () => {
       save.settings[key] = !save.settings[key];
@@ -349,15 +369,30 @@ function mableRound(what, score = 0) {
 
 // ---- hands ----
 const keys = new Set();
-let finger = null;
+const stick = createStick();
 let last = [0, 0];
+function letGo() {
+  const tapped = stick.up(performance.now());
+  $('stick').hidden = true;
+  if (night) [night.aim.x, night.aim.y] = [night.moth.x, night.moth.y]; // hands off means hover
+  return tapped;
+}
+function drawStick() {
+  if (!save.settings.stick) return;
+  $('stick').hidden = false;
+  $('stick').style.left = `${stick.centre[0]}px`;
+  $('stick').style.top = `${stick.centre[1]}px`;
+  $('stick').firstElementChild.style.transform = `translate(${stick.knob[0]}px, ${stick.knob[1]}px)`;
+}
 function toggleLamp() {
   if (screen !== 'play' || pending) return;
   night.toggle();
+  buzz(12);
   syncLamp();
 }
 function syncLamp() {
   const { down } = night;
+  $('lamp').classList.toggle('ripe', night.ripe());
   if ($('lamp').classList.contains('on') === down && $('lamp').textContent) return;
   $('lamp').textContent = down ? 'Pull' : 'Set down';
   $('lamp').classList.toggle('on', down);
@@ -373,11 +408,11 @@ $('stage').addEventListener('pointerdown', (e) => {
     toggleLamp();
     return;
   }
-  if (finger !== null) {
+  if (stick.held) {
     toggleLamp(); // a second finger anywhere works like the button
     return;
   }
-  finger = e.pointerId;
+  stick.down(e.pointerId, e.clientX, e.clientY, performance.now());
   last = [e.clientX, e.clientY];
   $('stage').setPointerCapture(e.pointerId);
 });
@@ -387,8 +422,13 @@ $('stage').addEventListener('pointermove', (e) => {
     [night.aim.x, night.aim.y] = toWorld(e);
     return;
   }
-  if (e.pointerId !== finger) return;
-  // The thumb steers by how it moves, not where it is, so it never has to cover the moth
+  if (e.pointerId !== stick.id) return;
+  stick.move(e.clientX, e.clientY);
+  if (save.settings.stick) {
+    drawStick();
+    return;
+  }
+  // Drag steering: the moth copies how the thumb moves
   const { moth, aim } = night;
   aim.x = clamp(aim.x + ((e.clientX - last[0]) / unit) * 1.5, moth.x - 170, moth.x + 170);
   aim.y = clamp(aim.y + ((e.clientY - last[1]) / unit) * 1.5, moth.y - 170, moth.y + 170);
@@ -396,7 +436,9 @@ $('stage').addEventListener('pointermove', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   $('stage').addEventListener(type, (e) => {
-    if (e.pointerId === finger) finger = null;
+    if (e.pointerId !== stick.id) return;
+    // A quick tap with the steering thumb is the lantern too, so one thumb can play it all
+    if (letGo() && type === 'pointerup') toggleLamp();
   });
 }
 $('stage').addEventListener('contextmenu', (e) => e.preventDefault());
@@ -464,7 +506,10 @@ $('back').addEventListener('click', () => show('title'));
 $('long').addEventListener('click', () => startNight(0, true));
 $('tomap').addEventListener('click', () => settled() && openMap());
 $('pause').addEventListener('click', rest);
-$('resume').addEventListener('click', () => show(restingFrom));
+$('resume').addEventListener('click', () => {
+  if (restingFrom === 'play') night.inv = Math.max(night.inv, 1.5); // time to find your thumbs again
+  show(restingFrom);
+});
 $('leave').addEventListener('click', () => {
   if (night.endless) {
     recordLongNight(save, night.score(), night.time);
@@ -553,6 +598,7 @@ function drawHud(s) {
   }
 }
 
+let steering = false;
 let before = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, Math.max(0.001, (now - before) / 1000));
@@ -562,10 +608,17 @@ function frame(now) {
   const s = live || screen === 'charm' || screen === 'end' || (screen === 'rest' && restingFrom === 'play') ? night : null;
   const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
   if (s && live) {
-    const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + px;
-    const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + py;
+    const kx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + px + (save.settings.stick ? stick.vector[0] : 0);
+    const ky = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) + py + (save.settings.stick ? stick.vector[1] : 0);
     for (let i = 0; i < steps; i++) {
-      if (kx || ky) [s.aim.x, s.aim.y] = [s.moth.x + kx * 130, s.moth.y + ky * 130];
+      if (kx || ky) {
+        [s.aim.x, s.aim.y] = [s.moth.x + kx * 130, s.moth.y + ky * 130];
+        steering = true;
+      } else if (steering) {
+        // Let go and you stop here, rather than coasting to where you were pointing
+        [s.aim.x, s.aim.y] = [s.moth.x, s.moth.y];
+        steering = false;
+      }
       s.step(dt / steps);
     }
     if (remember && s.mode === 'play') {
@@ -602,6 +655,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && document.q
 if (matchMedia('(prefers-reduced-motion: reduce)').matches && !save.hints.length) save.settings.calm = true;
 
 window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap }; // for automated checks
+applyHand();
 resize();
 stepDemo(1 / 60);
 show('title');

@@ -5,7 +5,7 @@
 **The world.** Cut-paper lands being eaten by ink. Land is layered paper with shadows that swing away from the lantern. Monsters and darkness are wet black ink. Dawn shows the whole land for the first time.
 
 **Rules that must not be lost**
-- One thumb flies; one button sets the lantern down or pulls it back. Nothing else to learn.
+- One thumb plays everything: hold and push to fly, tap to set the lantern down or pull it back. The button does the same as the tap. Nothing else to learn.
 - You see eyes in the dark before you see what owns them.
 - Light shrinks all night and is refilled only by embers from burned monsters.
 - Only a moving lantern burns. Set down, it lures for six seconds and burns light faster: a move, never a place to hide.

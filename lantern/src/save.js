@@ -6,7 +6,7 @@ export const defaultSave = () => ({
   wings: LANDS.map(() => 0), // most wings left at dawn, per land; 0 means not saved yet
   charms: [], best: 0, bestTime: 0, hints: [],
   night: null, // the watch a closed page was in, see readNight
-  settings: { sound: true, buzz: true, calm: false, day: false },
+  settings: { sound: true, buzz: true, calm: false, day: false, stick: true, lefty: false },
 });
 
 export const MAX_RETURNS = 3; // per watch, so reloading is a safety net and not a strategy

@@ -33,7 +33,7 @@ export function rollCharms(owned, rng, count = 3) {
  * One night. `land` is an index into LANDS; `endless` keeps going past the first boss.
  * `emit(type, detail)` reports what happened, for sound, hints and screens.
  */
-export function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null } = {}) {
+export function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null, practice = false } = {}) {
   const rng = createRng(seed);
   let W = width; // follows the screen: see resize
   const H = WORLD_H;
@@ -43,6 +43,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
     down: false, pull: false, downTime: 0, introduced: 0,
+    practice: practice ? { step: 0, flown: 0, t: 0 } : null, // a quiet minute to learn the moves
     moth: { x: W * 0.58, y: H * 0.45, vx: 0, vy: 0, a: 0 },
     lamp: { x: W * 0.46, y: H * 0.5, vx: 0, vy: 0 },
     aim: { x: W * 0.58, y: H * 0.45 },
@@ -168,6 +169,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     if (!s.down) {
       s.down = true;
       s.downTime = 0;
+      if (s.practice?.step === 1) practiced();
       s.pull = false;
       s.lamp.vx = s.lamp.vy = 0;
       emit('setdown', {});
@@ -175,6 +177,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
       s.down = false;
       s.pull = true;
       emit('pull', {});
+      if (s.practice?.step === 2) practiced();
     }
   };
 
@@ -209,6 +212,26 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     emit('newland', { land: s.land });
     nextWatch();
   };
+
+  // Fly, set down, pull back: each step waits until it has been done
+  function practiced() {
+    s.practice.step += 1;
+    s.practice.t = 0;
+    if (s.practice.step > 2) s.practice = null;
+    emit('practice', { step: s.practice?.step ?? 3 });
+  }
+  function stepPractice(dt) {
+    const p = s.practice;
+    p.t += dt;
+    if (p.step === 0) p.flown += Math.hypot(s.moth.vx, s.moth.vy) * dt;
+    // Nobody is ever stuck here: a step left alone passes by itself
+    if ((p.step === 0 && p.flown > 420) || p.t > 14) practiced();
+  }
+
+  /** How much longer a lantern on the ground will fool them, from 1 to 0. */
+  s.lure = () => (s.down ? clamp(1 - s.downTime / LURE_SECONDS, 0, 1) : 0);
+  /** A good moment to pull: something worth hitting has gathered. */
+  s.ripe = () => s.down && s.foes.filter((f) => Math.hypot(f.x - s.lamp.x, f.y - s.lamp.y) < 105).length >= 2;
 
   function nextWatch() {
     s.watch += 1;
@@ -399,7 +422,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   s.step = (dt) => {
     if (s.mode !== 'play' && s.mode !== 'won') return;
     const { moth, lamp, aim } = s;
-    s.time += s.mode === 'play' ? dt : 0;
+    s.time += s.mode === 'play' && !s.practice ? dt : 0;
     s.inv = Math.max(0, s.inv - dt);
 
     if (LANDS[s.land].wind) {
@@ -469,6 +492,10 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
       }
     }
     if (s.mode === 'won') return;
+    if (s.practice) {
+      stepPractice(dt);
+      return;
+    }
 
     if (s.down) {
       s.downTime += dt;

@@ -6,6 +6,7 @@ import { createNight, rollCharms, createRng } from '../lantern/src/sim.js';
 import { LANDS, FOES, CHARMS, WATCH_SECONDS } from '../lantern/src/data.js';
 import { createBoss } from '../lantern/src/bosses.js';
 import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
+import { createStick } from '../lantern/src/stick.js';
 import { playNight, charmsFor } from '../scripts/simulate-lantern.js';
 import { buildLantern } from '../scripts/build.js';
 
@@ -394,4 +395,71 @@ test('a closed page comes back at the start of its watch, a limited number of ti
     writeSave({ ...save, night: { ...save.night, ...bad } }, storage);
     assert.equal(loadSave(storage).night, null, JSON.stringify(bad));
   }
+});
+
+test('stick: holding a direction keeps flying, and turning back answers at once', () => {
+  const stick = createStick();
+  assert.deepEqual(stick.vector, [0, 0]);
+  stick.down(1, 200, 200, 0);
+  stick.move(204, 200);
+  assert.deepEqual(stick.vector, [0, 0], 'a wobble is not a push');
+  stick.move(260, 200);
+  assert.ok(stick.vector[0] > 0.99);
+  stick.move(500, 200); // the thumb strays far, and the centre follows
+  stick.move(440, 200);
+  assert.ok(stick.vector[0] < 0, `60px back should already reverse, got ${stick.vector[0]}`);
+  stick.move(440, 100);
+  assert.ok(Math.hypot(...stick.vector) <= 1.0001);
+  assert.equal(stick.up(2000), false);
+  assert.deepEqual(stick.vector, [0, 0]);
+});
+
+test('stick: a quick still touch is a tap, a steer or a long rest is not', () => {
+  const touch = (dx, ms, back = false) => {
+    const s = createStick();
+    s.down(1, 100, 100, 1000);
+    if (dx) s.move(100 + dx, 100);
+    if (back) s.move(100, 100);
+    return s.up(1000 + ms);
+  };
+  assert.equal(touch(0, 90), true);
+  assert.equal(touch(6, 90), true);
+  assert.equal(touch(40, 90), false);
+  assert.equal(touch(40, 90, true), false, 'coming back to the start is still a steer');
+  assert.equal(touch(0, 500), false);
+});
+
+test('practice waits for each move, harms nobody, and never traps anyone', () => {
+  const { s, run, events } = night({ practice: true });
+  s.spawnT = 0;
+  const fuel = s.fuel;
+  run(3);
+  assert.equal(s.practice.step, 0);
+  assert.equal(s.foes.length + s.time, 0);
+  assert.equal(s.fuel, fuel);
+  for (const x of [900, 300]) { s.aim.x = x; run(1.5); }
+  assert.equal(s.practice.step, 1);
+  s.toggle();
+  assert.equal(s.practice.step, 2);
+  s.toggle();
+  assert.equal(s.practice, null);
+  assert.deepEqual(events.filter(([t]) => t === 'practice').map(([, d]) => d.step), [1, 2, 3]);
+  run(1);
+  assert.ok(s.time > 0 && s.foes.length > 0);
+
+  const idle = night({ practice: true });
+  idle.run(14 * 3 + 1);
+  assert.equal(idle.s.practice, null);
+});
+
+test('the lure counts down, and says when a pull is worth it', () => {
+  const { s, run } = night();
+  assert.deepEqual([s.lure(), s.ripe()], [0, false]);
+  s.toggle();
+  run(3);
+  assert.ok(Math.abs(s.lure() - 0.5) < 0.05);
+  s.addFoe('crawler', s.lamp.x + 60, s.lamp.y);
+  assert.equal(s.ripe(), false);
+  s.addFoe('crawler', s.lamp.x - 60, s.lamp.y);
+  assert.equal(s.ripe(), true);
 });

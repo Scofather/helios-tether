@@ -3,6 +3,7 @@
 - A separate game built on the same idea of a weapon on a string: the lantern you tow is also all you can see by.
 - Five nights in five paper lands, seven ink monsters, five bosses, twelve charms and an endless Long Night.
 - After a review: light is scarce enough to matter, ink runs faster in the dark, a lantern left alone stops luring after six seconds, a closed page can return to its watch, and the night follows a resized screen.
+- Controls: hold and push to fly with a stick that appears under your thumb, tap anywhere for the lantern, practise on the first night, choose drag steering or left-handed buttons in Settings.
 - Helios Tether is unchanged and stays at its own address.
 ## Unreleased
 ### Added
