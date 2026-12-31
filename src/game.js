@@ -19,6 +19,7 @@ import {
   applyDamageToEnemy,
   stepEnemyAI,
   beamHitsCircle,
+  coreShieldsFromBeam,
   ENEMY_TYPES,
 } from './enemies.js';
 import {
@@ -43,6 +44,7 @@ import {
   loadCheckpoint,
   MAX_WAVE_RETRIES,
 } from './storage.js';
+import { findCompletedContracts } from './contracts.js';
 
 export const ARENA_WIDTH = 1280;
 export const ARENA_HEIGHT = 720;
@@ -86,6 +88,15 @@ export function createGame(options = {}) {
     chain: 0,
     chainTimer: 0,
     bestChain: 0,
+    theme: null,
+    wind: null,
+    rerolls: 0,
+    draftRolls: 0,
+    // Tracked for contracts
+    lockouts: 0,
+    waveHullDamage: 0,
+    waveShots: 0,
+    contractsDone: [],
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -230,9 +241,30 @@ export function createGame(options = {}) {
     for (const e of list) {
       e.damageMult = threat.damageMult;
       e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
-      if (!e.isBoss) e.speed *= threat.speedMult;
+      if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
     }
+  }
+
+  function checkContracts(moment = {}) {
+    const done = findCompletedContracts(save.contracts, {
+      wave: state.wave,
+      bestChain: state.bestChain,
+      cleanSevers: state.cleanSevers,
+      lockouts: state.lockouts,
+      waveHullDamage: state.waveHullDamage,
+      waveShots: state.waveShots,
+      isDaily: state.seed === getDailySeedString(),
+      ...moment,
+    });
+    if (done.length === 0) return;
+    for (const contract of done) {
+      save.contracts |= 1 << contract.bit;
+      save.solarCores += contract.cores;
+      state.contractsDone.push(contract.name);
+      emit('contract', { name: contract.name, cores: contract.cores });
+    }
+    writeSave(save, storage);
   }
 
   function saveCheckpoint(next) {
@@ -256,6 +288,8 @@ export function createGame(options = {}) {
       hp: Math.ceil(state.ship.hp),
       shield: Math.floor(state.ship.shield),
       time: Math.round(state.time),
+      lockouts: state.lockouts,
+      rerolls: state.rerolls,
       upgrades: { ...state.acquiredUpgrades },
       tries,
     };
@@ -271,7 +305,7 @@ export function createGame(options = {}) {
     if (!from) return false;
     checkpoint = null; // it continues, so startRun must not bank it
     startRun(from.chassisId, { seed: from.seed });
-    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time']) {
+    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time', 'lockouts', 'rerolls']) {
       state[key] = from[key];
     }
     state.acquiredUpgrades = { ...from.upgrades };
@@ -293,12 +327,17 @@ export function createGame(options = {}) {
   function loadWave(waveNum, tries = 0) {
     state.wave = waveNum;
     state.waveElapsed = 0;
-    state.waveBannerTimer = 2.0;
+    state.waveBannerTimer = 2.4;
     const waveRng = createSeededRng(`${state.seed}:wave:${waveNum}`);
     const plan = buildWavePlan(waveNum, waveRng);
     state.isBossWave = plan.isBossWave;
+    state.theme = plan.theme;
+    state.wind = plan.wind;
+    state.waveHullDamage = 0;
+    state.waveShots = 0;
     state.pendingSpawns = plan.spawns.map((s) => ({ ...s }));
     if (waveNum >= 2) saveCheckpoint(snapshotRun(tries));
+    checkContracts();
     emit('wave_start', { wave: waveNum, isBossWave: plan.isBossWave, bossType: plan.bossType });
   }
 
@@ -321,6 +360,9 @@ export function createGame(options = {}) {
     state.chainTimer = 0;
     state.bestChain = 0;
     state.level = 1;
+    state.lockouts = 0;
+    state.contractsDone = [];
+    state.draftRolls = 0;
     state.flux = 0;
     state.nextLevelFlux = 55;
     state.acquiredUpgrades = {};
@@ -329,6 +371,7 @@ export function createGame(options = {}) {
     state.lastRunSummary = null;
 
     state.stats = computePlayerStats(chosenId, {}, save.workshop);
+    state.rerolls = state.stats.rerolls;
     state.reactor = createReactor({
       coolRate: state.stats.coolRate,
       overclockMin: state.stats.overclockMin,
@@ -418,8 +461,12 @@ export function createGame(options = {}) {
           addFloatingText(state.ship.x, state.ship.y - 40, `${state.chain} CHAIN! ×${chainMult.toFixed(1)}`, '#facc15', 1.4);
           emit('chain', { chain: state.chain });
         }
+        if (state.chain === 10) checkContracts();
       }
-      if (res.cleanSever) state.cleanSevers += 1;
+      if (res.cleanSever) {
+        state.cleanSevers += 1;
+        checkContracts();
+      }
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
@@ -428,7 +475,7 @@ export function createGame(options = {}) {
 
       const fluxValue = Math.max(
         2,
-        Math.round(enemy.flux * mults.fluxMult * state.stats.fluxGainMult * severMult)
+        Math.round(enemy.flux * mults.fluxMult * state.stats.fluxGainMult * severMult * (state.theme === 'storm' ? 1.6 : 1))
       );
       state.pickups.push({
         x: enemy.x,
@@ -469,6 +516,7 @@ export function createGame(options = {}) {
         spawnBurst(enemy.x, enemy.y, enemy.color, 30, 260);
         addRing(enemy.x, enemy.y, 200, enemy.color, 0.5);
         emit('boss_kill', { x: enemy.x, y: enemy.y });
+        checkContracts({ killedBoss: enemy.type });
       } else if (sourceType === 'slam' || res.cleanSever) {
         addTrauma(0.35);
         triggerHitStop(0.045);
@@ -504,6 +552,7 @@ export function createGame(options = {}) {
     }
 
     state.ship.hp = Math.max(0, state.ship.hp - remaining);
+    state.waveHullDamage += remaining;
     state.ship.invulnTimer = 0.52;
     addTrauma(0.5);
     spawnBurst(state.ship.x, state.ship.y, '#f43f5e', 14, 190);
@@ -563,6 +612,7 @@ export function createGame(options = {}) {
       killedBy: state.killedBy,
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
+      contractsDone: [...state.contractsDone],
       bestScore: save.bestScore,
     };
 
@@ -582,14 +632,24 @@ export function createGame(options = {}) {
     const count = state.stats.projectilesPerShot;
     const spread = 0.11;
     const zoneBefore = getHeatZone(state.reactor);
+    state.waveShots += 1;
+
+    // The Meridian Relay shoots from its Core, so the Core does its own aiming
+    let muzzle = state.ship;
+    let aimAngle = state.ship.angle;
+    if (state.stats.firesFromCore) {
+      muzzle = state.core;
+      const target = state.aimPoint || findNearestEnemy(muzzle.x, muzzle.y);
+      if (target) aimAngle = Math.atan2(target.y - muzzle.y, target.x - muzzle.x);
+    }
 
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) * 0.5) * spread;
-      const a = state.ship.angle + offset;
+      const a = aimAngle + offset;
       const isSlag = state.stats.slagRank > 0 && state.reactor.heat >= 65;
       state.playerBolts.push({
-        x: state.ship.x + Math.cos(a) * (state.ship.radius + 6),
-        y: state.ship.y + Math.sin(a) * (state.ship.radius + 6),
+        x: muzzle.x + Math.cos(a) * (muzzle.radius + 6),
+        y: muzzle.y + Math.sin(a) * (muzzle.radius + 6),
         vx: Math.cos(a) * state.stats.projectileSpeed,
         vy: Math.sin(a) * state.stats.projectileSpeed,
         radius: isSlag ? 6 : 4.5,
@@ -610,6 +670,7 @@ export function createGame(options = {}) {
       emit('overclock_enter', {});
     }
     if (lockedOut) {
+      state.lockouts += 1;
       addFloatingText(state.ship.x, state.ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
       addTrauma(0.45);
       emit('overheat_lockout', {});
@@ -693,6 +754,23 @@ export function createGame(options = {}) {
     if (state.mode !== 'paused' && state.mode !== 'playing') return false;
     state.killedBy = 'Recalled to hangar';
     enterGameOver({ aborted: true });
+    return true;
+  }
+
+  // Seeded per level and roll, so a resumed run drafts the same cards it would have
+  function rollDraft(without = []) {
+    const draftRng = createSeededRng(`${state.seed}:draft:${state.level}:${state.draftRolls}`);
+    const fresh = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3, without);
+    return fresh.length >= Math.min(3, without.length) ? fresh : rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
+  }
+
+  /** Swaps the three offered modules for others. */
+  function rerollDraft() {
+    if (state.mode !== 'levelup' || state.rerolls <= 0) return false;
+    state.rerolls -= 1;
+    state.draftRolls += 1;
+    state.upgradeChoices = rollDraft(state.upgradeChoices.map((u) => u.id));
+    emit('reroll', {});
     return true;
   }
 
@@ -799,9 +877,11 @@ export function createGame(options = {}) {
 
     // 1. Aiming: Pointer when active, otherwise smart Auto-Target Assist toward nearest enemy
     const nearestThreat = findNearestEnemy(ship.x, ship.y);
+    state.aimPoint = null;
     if (input.pointerActive && Number.isFinite(input.aimX) && Number.isFinite(input.aimY)) {
       const dx = input.aimX - ship.x;
       const dy = input.aimY - ship.y;
+      state.aimPoint = { x: input.aimX, y: input.aimY };
       if (dx * dx + dy * dy > 4) {
         ship.angle = Math.atan2(dy, dx);
       }
@@ -846,8 +926,11 @@ export function createGame(options = {}) {
       ship.vy += (desiredVy - ship.vy) * accel;
     }
 
-    ship.x = clamp(ship.x + ship.vx * dt, ship.radius, ARENA_WIDTH - ship.radius);
-    ship.y = clamp(ship.y + ship.vy * dt, ship.radius, ARENA_HEIGHT - ship.radius);
+    // Solar wind pushes the ship, except mid-dash
+    const windX = state.wind && ship.dashTimer <= 0 ? state.wind.x : 0;
+    const windY = state.wind && ship.dashTimer <= 0 ? state.wind.y : 0;
+    ship.x = clamp(ship.x + (ship.vx + windX) * dt, ship.radius, ARENA_WIDTH - ship.radius);
+    ship.y = clamp(ship.y + (ship.vy + windY) * dt, ship.radius, ARENA_HEIGHT - ship.radius);
 
     // 4. Anchor / Recall toggle
     if (input.anchorPressed) {
@@ -1115,6 +1198,7 @@ export function createGame(options = {}) {
         ship.x = clamp(ship.x + pull.x * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_WIDTH - ship.radius);
         ship.y = clamp(ship.y + pull.y * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_HEIGHT - ship.radius);
       }
+      if (coreShieldsFromBeam(e, core, ship.x, ship.y, ship.radius)) checkContracts({ beamBlocked: true });
       if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
         damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
         if (state.mode === 'gameover') return;
@@ -1125,6 +1209,7 @@ export function createGame(options = {}) {
         } else {
           const leechLocked = addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
           if (leechLocked) {
+            state.lockouts += 1;
             addFloatingText(ship.x, ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
             addTrauma(0.45);
             emit('overheat_lockout', {});
@@ -1194,9 +1279,8 @@ export function createGame(options = {}) {
       state.flux -= state.nextLevelFlux;
       state.level += 1;
       state.nextLevelFlux = Math.round(state.nextLevelFlux * 1.28 + 20);
-      // Seeded per level, so a resumed run drafts the same cards it would have
-      const draftRng = createSeededRng(`${state.seed}:draft:${state.level}`);
-      const choices = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
+      state.draftRolls = 0;
+      const choices = rollDraft();
       if (choices.length > 0) {
         state.upgradeChoices = choices;
         state.mode = 'levelup';
@@ -1218,6 +1302,7 @@ export function createGame(options = {}) {
           ship.hp = Math.min(ship.maxHp, ship.hp + state.stats.waveHealBonus);
         }
         emit('wave_clear', { wave: state.wave });
+        checkContracts({ clearedWave: state.wave });
         loadWave(state.wave + 1);
       }
     }
@@ -1231,6 +1316,7 @@ export function createGame(options = {}) {
     getResumable,
     step,
     selectUpgrade,
+    rerollDraft,
     togglePause,
     abandonRun,
     buyWorkshop,

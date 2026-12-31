@@ -1,3 +1,6 @@
+import { CHASSIS } from './chassis.js';
+import { ALL_CONTRACTS_MASK } from './contracts.js';
+
 export const SAVE_KEY = 'mable:helios-tether';
 export const RUN_KEY = 'mable:helios-tether:run';
 export const MAX_WAVE_RETRIES = 3;
@@ -35,12 +38,35 @@ export const WORKSHOP_ITEMS = {
     baseCost: 16,
     costStep: 12,
   },
+  forge: {
+    key: 'forge',
+    name: 'Core Forge',
+    desc: '+5% Tether and Core Slam damage per rank.',
+    maxRank: 5,
+    baseCost: 25,
+    costStep: 20,
+  },
+  reroll: {
+    key: 'reroll',
+    name: 'Module Archive',
+    desc: '+1 draft reroll per run, per rank.',
+    maxRank: 3,
+    baseCost: 30,
+    costStep: 30,
+  },
   bastion: {
     key: 'bastion',
     name: 'Bastion Rig License',
-    desc: 'Unlocks the heavy Bastion Rig chassis immediately.',
+    desc: 'Unlocks the heavy Bastion Rig now (or reach Wave 3).',
     isChassisUnlock: true,
-    cost: 40,
+    cost: CHASSIS.bastion.workshopCost,
+  },
+  meridian: {
+    key: 'meridian',
+    name: 'Meridian Relay License',
+    desc: 'Unlocks the Meridian Relay now (or reach Wave 9).',
+    isChassisUnlock: true,
+    cost: CHASSIS.meridian.workshopCost,
   },
 };
 
@@ -51,6 +77,7 @@ export function createDefaultSave() {
     runs: 0,
     tetherKills: 0,
     solarCores: 0,
+    contracts: 0,
     dailySeed: '',
     dailyBest: 0,
     unlockedChassis: ['vanguard', 'scythe'],
@@ -59,6 +86,8 @@ export function createDefaultSave() {
       heatsink: 0,
       shield: 0,
       flux: 0,
+      forge: 0,
+      reroll: 0,
     },
     settings: {
       reduceShake: false,
@@ -90,7 +119,7 @@ export function loadSave(storageLike = undefined) {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
 
-    const validChassis = new Set(['vanguard', 'scythe', 'bastion']);
+    const validChassis = new Set(Object.keys(CHASSIS));
     const unlocked = new Set(['vanguard', 'scythe']);
     if (Array.isArray(parsed.u)) {
       for (const id of parsed.u) {
@@ -107,6 +136,7 @@ export function loadSave(storageLike = undefined) {
       runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
       tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
       solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      contracts: Number.isInteger(parsed.a) ? parsed.a & ALL_CONTRACTS_MASK : 0,
       dailySeed: typeof parsed.d === 'string' && /^DAILY-\d{4}-\d\d-\d\d$/.test(parsed.d) ? parsed.d : '',
       dailyBest: Number.isFinite(parsed.db) ? Math.max(0, Math.floor(parsed.db)) : 0,
       unlockedChassis: [...unlocked],
@@ -115,6 +145,8 @@ export function loadSave(storageLike = undefined) {
         heatsink: Math.min(4, Math.max(0, Math.floor(w.hs || 0))),
         shield: Math.min(4, Math.max(0, Math.floor(w.sh || 0))),
         flux: Math.min(4, Math.max(0, Math.floor(w.f || 0))),
+        forge: Math.min(5, Math.max(0, Math.floor(w.fo || 0))),
+        reroll: Math.min(3, Math.max(0, Math.floor(w.rr || 0))),
       },
       settings: {
         reduceShake: Boolean(s.rs),
@@ -140,6 +172,7 @@ export function writeSave(saveData, storageLike = undefined) {
       r: Math.floor(saveData.runs || 0),
       tk: Math.floor(saveData.tetherKills || 0),
       sc: Math.floor(saveData.solarCores || 0),
+      a: saveData.contracts || 0,
       d: saveData.dailySeed || '',
       db: Math.floor(saveData.dailyBest || 0),
       u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
@@ -148,6 +181,8 @@ export function writeSave(saveData, storageLike = undefined) {
         hs: saveData.workshop?.heatsink || 0,
         sh: saveData.workshop?.shield || 0,
         f: saveData.workshop?.flux || 0,
+        fo: saveData.workshop?.forge || 0,
+        rr: saveData.workshop?.reroll || 0,
       },
       s: {
         rs: saveData.settings?.reduceShake ? 1 : 0,
@@ -179,7 +214,7 @@ export function getWorkshopCost(saveData, key) {
   const item = WORKSHOP_ITEMS[key];
   if (!item) return Infinity;
   if (item.isChassisUnlock) {
-    return saveData.unlockedChassis.includes('bastion') ? Infinity : item.cost;
+    return saveData.unlockedChassis.includes(key) ? Infinity : item.cost;
   }
   const rank = saveData.workshop?.[key] || 0;
   if (rank >= item.maxRank) return Infinity;
@@ -194,13 +229,18 @@ export function purchaseWorkshopUpgrade(saveData, key) {
   const next = structuredClone(saveData);
   next.solarCores -= cost;
   if (WORKSHOP_ITEMS[key].isChassisUnlock) {
-    if (!next.unlockedChassis.includes('bastion')) {
-      next.unlockedChassis.push('bastion');
+    if (!next.unlockedChassis.includes(key)) {
+      next.unlockedChassis.push(key);
     }
   } else {
     next.workshop[key] = (next.workshop[key] || 0) + 1;
   }
   return { ok: true, save: next };
+}
+
+/** Grows with the square root of score, so early runs pay about as before and one huge run can't buy the shop. */
+export function getCorePayout(score, wave) {
+  return Math.floor(Math.sqrt(Math.max(0, score)) / 2.2) + Math.max(0, wave - 1) * 4;
 }
 
 /**
@@ -210,7 +250,7 @@ export function purchaseWorkshopUpgrade(saveData, key) {
  */
 export function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today = '', aborted = false }) {
   const next = structuredClone(saveData);
-  const earnedCores = Math.max(aborted ? 0 : 4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const earnedCores = Math.max(aborted ? 0 : 4, getCorePayout(score, wave));
   const unlockedNow = [];
 
   next.runs += 1;
@@ -224,9 +264,11 @@ export function recordRunResult(saveData, { score, wave, tetherKills, seed = '',
     next.dailySeed = today;
   }
 
-  if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
-    next.unlockedChassis.push('bastion');
-    unlockedNow.push('Bastion Rig Chassis');
+  for (const ch of Object.values(CHASSIS)) {
+    if (ch.unlockWave && wave >= ch.unlockWave && !next.unlockedChassis.includes(ch.id)) {
+      next.unlockedChassis.push(ch.id);
+      unlockedNow.push(`${ch.name} Chassis`);
+    }
   }
 
   return { save: next, earnedCores, unlockedNow };
@@ -261,13 +303,15 @@ export function loadCheckpoint(maxRanks, storageLike = undefined) {
     if (p?.v !== 1 || !numbers.every((k) => Number.isFinite(p[k]) && p[k] >= 0)) return null;
     if (p.wave < 2 || p.wave > 999 || p.hp <= 0 || p.nextLevelFlux < 1) return null;
     if (typeof p.seed !== 'string' || !/^[A-Z0-9-]{1,24}$/.test(p.seed)) return null;
-    if (!['vanguard', 'scythe', 'bastion'].includes(p.chassisId)) return null;
+    if (typeof p.chassisId !== 'string' || !Object.hasOwn(CHASSIS, p.chassisId)) return null;
     const upgrades = {};
     for (const [id, rank] of Object.entries(p.upgrades || {})) {
       if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
     }
     const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
     for (const k of numbers) clean[k] = p[k];
+    // Added later: runs saved by an older version simply lack them
+    for (const k of ['lockouts', 'rerolls']) clean[k] = Number.isInteger(p[k]) && p[k] >= 0 ? Math.min(99, p[k]) : 0;
     return clean;
   } catch (_) {
     return null;

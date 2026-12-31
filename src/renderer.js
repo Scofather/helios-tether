@@ -1,4 +1,5 @@
 import { ARENA_WIDTH, ARENA_HEIGHT, CHAIN_WINDOW, getChainMultiplier } from './game.js';
+import { WAVE_THEMES } from './director.js';
 import { getReactorMultipliers } from './reactor.js';
 import { getChassis } from './chassis.js';
 import { ENEMY_TYPES, getBeamSegment } from './enemies.js';
@@ -331,6 +332,25 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Streaks along the current show which way Solar Wind will carry you
+  function drawWind(state) {
+    if (!state.wind) return;
+    const { x, y } = state.wind;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(253, 186, 116, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 34; i++) {
+      const speed = 3 + (i % 4);
+      const px = (((i * 197 + x * state.time * speed) % ARENA_WIDTH) + ARENA_WIDTH) % ARENA_WIDTH;
+      const py = (((i * 311 + y * state.time * speed) % ARENA_HEIGHT) + ARENA_HEIGHT) % ARENA_HEIGHT;
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - x * 0.45, py - y * 0.45);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawTetherAndCore(state, mults, settings) {
     const { ship, core } = state;
     const beamWidth = (mults.tetherRadius + state.stats.tetherExtraWidth) * (1 + state.reactor.heat / 160); // thickness grows with heat
@@ -468,6 +488,18 @@ export function createRenderer(canvas) {
     ctx.arc(core.x, core.y, core.radius * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
+    // Gun ring: on the Meridian Relay the Core is what shoots
+    if (state.stats.firesFromCore) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const a = state.time * 1.6 + (Math.PI * 2 * i) / 3;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, core.radius + 9, a, a + 1.2);
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 
@@ -523,6 +555,17 @@ export function createRenderer(canvas) {
       ctx.lineTo(-14, 0);
       ctx.lineTo(-4, 4);
       ctx.lineTo(-10, 16);
+      ctx.closePath();
+    } else if (state.chassisId === 'meridian') {
+      // Relay dart: long spine with swept-forward vanes, since the Core carries the gun
+      ctx.moveTo(18, 0);
+      ctx.lineTo(4, -5);
+      ctx.lineTo(8, -16);
+      ctx.lineTo(-9, -8);
+      ctx.lineTo(-15, 0);
+      ctx.lineTo(-9, 8);
+      ctx.lineTo(8, 16);
+      ctx.lineTo(4, 5);
       ctx.closePath();
     } else if (state.chassisId === 'bastion') {
       // Heavy armored siege rig silhouette
@@ -974,6 +1017,10 @@ export function createRenderer(canvas) {
         ARENA_WIDTH * 0.5,
         touch ? 190 : 166
       );
+      if (state.theme) {
+        const theme = WAVE_THEMES[state.theme];
+        drawHudText(`${theme.name}: ${theme.hint}`, ARENA_WIDTH * 0.5, touch ? 226 : 192, touch ? 26 : 17, '#fdba74', 'center');
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -1069,6 +1116,7 @@ export function createRenderer(canvas) {
     ctx.translate(shakeX, shakeY);
 
     drawGravityGrid(state, settings);
+    drawWind(state);
     drawTetherAndCore(state, mults, settings);
     drawCrowdGlow(state);
     drawProjectilesAndEffects(state);

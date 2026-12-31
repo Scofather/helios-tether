@@ -146,14 +146,14 @@ test('ending a run early banks score and cores once, without the consolation min
   assert.equal(game.abandonRun(), true);
   assert.equal(game.state.mode, 'gameover');
   assert.equal(game.state.lastRunSummary.aborted, true);
-  assert.equal(game.getSave().solarCores, 20);
+  assert.equal(game.getSave().solarCores, 18);
   assert.equal(game.getSave().bestScore, 1700);
   assert.equal(game.abandonRun(), false);
   assert.deepEqual(ends, [1700]);
 
   game.startRun('vanguard');
   game.abandonRun();
-  assert.equal(game.getSave().solarCores, 20, 'starting and quitting pays nothing');
+  assert.equal(game.getSave().solarCores, 18, 'starting and quitting pays nothing');
 });
 
 test('daily best tracks only the current daily seed and survives a reload', () => {
@@ -255,7 +255,7 @@ test('an interrupted run resumes at its wave with its build, a limited number of
   const last = createGame({ storage });
   assert.equal(last.getResumable(), null, 'the same wave cannot be reloaded forever');
   last.startRun('vanguard');
-  assert.ok(last.getSave().solarCores > 40, 'the old run is paid out');
+  assert.ok(last.getSave().solarCores > 30, 'the old run is paid out');
   assert.equal(last.getSave().runs, 1);
   last.abandonRun();
   assert.equal(createGame({ storage }).getResumable(), null);

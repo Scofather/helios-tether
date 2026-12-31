@@ -144,6 +144,13 @@ export function getBeamSegment(enemy, core) {
   return { x1: enemy.x, y1: enemy.y, x2: enemy.x + dx * length, y2: enemy.y + dy * length, blocked };
 }
 
+/** True while the Core's shadow is what keeps a circle out of a live beam. */
+export function coreShieldsFromBeam(enemy, core, x, y, radius) {
+  if (enemy.beamTimer <= 0 || !getBeamSegment(enemy, core).blocked) return false;
+  const nowhere = { x: -1e6, y: -1e6, radius: 0 };
+  return beamHitsCircle(enemy, nowhere, x, y, radius) && !beamHitsCircle(enemy, core, x, y, radius);
+}
+
 export function beamHitsCircle(enemy, core, x, y, radius) {
   if (enemy.beamTimer <= 0) return false;
   const seg = getBeamSegment(enemy, core);

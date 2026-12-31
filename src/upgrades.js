@@ -172,12 +172,12 @@ export const UPGRADES = {
   },
 };
 
-export function rollUpgradeChoices(acquiredMap = {}, rng = Math.random, count = 3) {
+export function rollUpgradeChoices(acquiredMap = {}, rng = Math.random, count = 3, without = []) {
   // Deterministic sorted iteration (never rely on unordered sets, per roguelike skill)
   const eligible = Object.keys(UPGRADES)
     .sort()
     .map((id) => UPGRADES[id])
-    .filter((u) => (acquiredMap[u.id] || 0) < u.maxRanks);
+    .filter((u) => (acquiredMap[u.id] || 0) < u.maxRanks && !without.includes(u.id));
 
   const pool = [...eligible];
   const picked = [];
@@ -215,9 +215,11 @@ export function computePlayerStats(chassisId, acquiredMap = {}, workshopRanks = 
       base.heatPerShot * (1 - ws('heatsink') * 0.07) * Math.pow(0.9, rank('twin_emitter'))
     ),
     coolRate: 14 + ws('heatsink') * 1.8,
-    tetherDps: base.tetherDps * (1 + rank('razor_filament') * 0.3),
+    firesFromCore: Boolean(base.firesFromCore),
+    rerolls: 1 + ws('reroll'),
+    tetherDps: base.tetherDps * (1 + rank('razor_filament') * 0.3) * (1 + ws('forge') * 0.05),
     tetherExtraWidth: rank('razor_filament') * 3,
-    slamDamage: Math.round(base.slamDamage * (1 + rank('hypersonic_recall') * 0.45)),
+    slamDamage: Math.round(base.slamDamage * (1 + rank('hypersonic_recall') * 0.45) * (1 + ws('forge') * 0.05)),
     recallSpeed: 920 * (1 + rank('hypersonic_recall') * 0.3),
     anchorAuraRadius: base.anchorAuraRadius,
     anchorAuraDps: base.anchorAuraDps,
