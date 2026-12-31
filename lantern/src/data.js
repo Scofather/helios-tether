@@ -50,7 +50,7 @@ export const LANDS = [
     decor: ['house', 'grass', 'house', 'stone', 'house', 'grass'],
   },
   {
-    id: 'well', name: 'The Inkwell', boss: 'inkmoth', bossHint: 'It is what you would be with no light at all.', posts: 2,
+    id: 'well', name: 'The Inkwell', boss: 'inkmoth', bossHint: 'It is what you would be with no light at all.', posts: 2, job: 'seals',
     mix: [[['crawler', 4], ['mask', 1], ['blot', 1]], [['crawler', 2], ['crow', 2], ['snuffer', 2], ['angler', 1]], [['crawler', 2], ['mask', 3], ['crow', 2], ['snuffer', 1], ['blot', 1], ['angler', 1]]],
     bands: ['#de7a62', '#c4585a', '#a24452', '#80374c'], edge: '#ffc79a', shade: '#33112b', trunk: '#4d1838', soft: '#7a2b4a', bloom: '#ffb04a', top: '#ffd2a0', night: '#0b0509', tint: '#94394f',
     decor: ['spire', 'grass', 'spire', 'stone', 'grass', 'spire'],
@@ -72,12 +72,12 @@ export const CHARMS = {
   moonEyes: { name: 'Moon eyes', desc: 'You see further in the dark, and what comes near you slows.' },
 };
 
-/** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1. */
-export function layScenery(land, width) {
+/** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1; `depth` is how far down a well. */
+export function layScenery(land, width, depth = 0) {
   const { decor, street } = LANDS[land];
   const items = Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
     i, k: decor[i % decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
-    u: (i * 0.7549 + 0.12 + land * 0.17) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
+    u: (i * 0.7549 + 0.12 + land * 0.17 + depth * 0.37) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
   }));
   if (street) {
     items.filter((o) => o.k === 'house').forEach((o, n) => {

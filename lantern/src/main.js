@@ -96,7 +96,10 @@ function report(type, d) {
   else if (type === 'scorching') { say('Not beside a house! If it burns, it costs you a wing.', 3, true); buzz(30); }
   else if (type === 'landed') { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
-  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
+  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); if (night.job !== 'seals') say('A watch has passed. A wing mends.', 4); remember = true; }
+  else if (type === 'bubble') { fx.splash(d.x, d.y, 6); fx.shake(0.4); buzz(20); }
+  else if (type === 'unsealed') { fx.ring(d.x, d.y, 200, '#ffc79a'); fx.shake(0.6); buzz([15, 40, 15]); }
+  else if (type === 'fall') { fx.fall(); buzz(60); if (d.depth < 3) say(d.depth === 1 ? 'Deeper. A wing mends, but your light shrinks.' : 'Deeper still. The bottom is close.', 5, true); }
   else if (type === 'boss') say(d.text, 7, true);
   else if (type === 'bossdown') { for (const [x, y] of d.bodies) fx.splash(x, y, 7); fx.shake(1); buzz([50, 40, 90]); }
   else if (type === 'newland') { say(LANDS[d.land].name, 5); remember = true; }

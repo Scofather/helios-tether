@@ -86,6 +86,16 @@ export const PLAYERS = {
       s.aim.y = m.y + ((dark.y - 14 - m.y) / d) * 110 + (s.aim.y - m.y) * 0.35;
       return;
     }
+    if (s.job === 'seals') {
+      const o = s.seal;
+      const d = Math.hypot(o.x - m.x, o.y - m.y) || 1;
+      if (s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      if (o.open && s.down) s.toggle();
+      const want = o.open || d > 150 ? 1.2 : d < 80 ? -0.4 : 0.35;
+      s.aim.x += ((o.x - m.x) / d) * 120 * want;
+      s.aim.y += ((o.y - m.y) / d) * 120 * want;
+      return;
+    }
     if (s.job === 'boat') {
       const b = s.boat;
       if (!b || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;

@@ -15,6 +15,8 @@ const CAMPFIRE_SECONDS = 22;
 const CROSSING_SECONDS = 17; // for a boat nobody bothers and the light never leaves
 const STERN_LAMP_SECONDS = 3; // how long a boat's own lamp keeps going once your light has touched it
 const SNUFF_SECONDS = 1.3; // how long one of them needs at a window to put it out
+const SEAL_SECONDS = 9; // of light it takes to burn a seal through
+const DEEPER = [1, 0.86, 0.74]; // how much of your light is left on each level
 const MOON_PACE = [0.4, 0.6, 0.85, 1.15]; // by how many campfires burn
 const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
@@ -47,7 +49,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   const H = WORLD_H;
   const s = {
     W, H, land, endless, omen, charms: [...charms], rng, emit,
-    boat: null, boats: 0, plants: [], scorched: 0, lost: null, freed: 0, flock: [],
+    seal: null, boat: null, boats: 0, plants: [], scorched: 0, lost: null, freed: 0, flock: [],
     mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
@@ -64,7 +66,9 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   s.lives = maxLives();
   s.maxLives = maxLives;
 
-  const lightRadius = () => H * (0.16 + 0.32 * s.fuel);
+  /** How far down the well: three levels, one a watch. The bottom, where the boss waits, gives the light back. */
+  s.depth = () => (s.job === 'seals' ? s.watch % 3 : 0);
+  const lightRadius = () => H * (0.16 + 0.32 * s.fuel) * (s.boss ? 1 : DEEPER[s.depth()]);
   s.lightRadius = lightRadius;
   s.lights = () => [
     { x: s.lamp.x, y: s.lamp.y, r: lightRadius() },
@@ -96,9 +100,40 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
       const lit = s.houses().filter((h) => h.on).length / s.houses().length;
       return 0.4 + lit * 0.65 + (lit === 1 ? 0.15 : 0);
     }
+    if (s.job === 'seals') return s.seal?.hot ? 1.4 : 0.4;
     if (s.job === 'boat') return s.boat?.v > 0 ? 0.4 + s.boat.v : 0.4;
     return MOON_PACE[s.posts.filter((p) => p.lit > 0).length];
   };
+
+  // Ink has sealed the way down. Light burns it through, and it does not go quietly.
+  function layInk() {
+    s.seal = s.job === 'seals' ? { x: W * [0.2, 0.78, 0.24][s.depth()], y: H * [0.3, 0.7, 0.72][s.depth()], burnt: 0, open: false, hot: false, t: 0 } : null;
+  }
+  function stepSeal(dt) {
+    const o = s.seal;
+    if (!o) return;
+    const { moth, lamp } = s;
+    if (o.open) {
+      o.t += dt;
+      if (o.t < 0.8) return; // long enough to see it give way
+      const over = Math.hypot(moth.x - o.x, moth.y - o.y) < 40 || (s.down && Math.hypot(lamp.x - o.x, lamp.y - o.y) < 40);
+      if (over) s.watchTime = WATCH_SECONDS; // down you go
+      return;
+    }
+    o.hot = Math.hypot(lamp.x - o.x, lamp.y - o.y) < Math.min(150, lightRadius() * 0.95);
+    if (!o.hot) return;
+    const was = o.burnt;
+    o.burnt = Math.min(1, o.burnt + dt / SEAL_SECONDS);
+    if (Math.floor(o.burnt * 4) > Math.floor(was * 4) && o.burnt < 1) {
+      emit('bubble', { x: o.x, y: o.y });
+      s.addFoe('blotling', o.x, o.y).cd = 0.45;
+    }
+    if (o.burnt < 1) return;
+    o.open = true;
+    o.hot = false;
+    emit('unsealed', { x: o.x, y: o.y });
+    hint('hole', 'It is open. Fly in.');
+  }
 
   // Every house counts, burned ones too: a burned house is a window that will never shine again
   s.houses = () => s.plants.filter((p) => p.house);
@@ -180,7 +215,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
   function plantLand() {
-    s.plants = layScenery(s.land, W).map((o) => ({ i: o.i, x: o.u * W, y: o.y, burns: BURNS.has(o.k), house: o.k === 'house', on: !!from && s.job === 'windows', snuff: 0, heat: 0, fire: 0, ash: false }));
+    s.plants = layScenery(s.land, W, s.depth()).map((o) => ({ i: o.i, x: o.u * W, y: o.y, burns: BURNS.has(o.k), house: o.k === 'house', on: !!from && s.job === 'windows', snuff: 0, heat: 0, fire: 0, ash: false }));
   }
   plantLand();
 
@@ -194,20 +229,22 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   if (from) {
     // Picks up at the start of the watch the page was closed in
     for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath', 'freed']) s[k] = from[k];
+    if (s.depth()) plantLand();
     for (const i of from.ash) if (s.plants[i]) {
       s.plants[i].ash = true;
       s.plants[i].on = false;
     }
-    s.scorched = from.ash.length;
+    s.scorched = Math.max(from.scorched || 0, from.ash.length);
     s.lives = Math.min(from.lives, maxLives());
     s.inv = 2;
   }
   placePosts();
   if (!practice && !endless) loseMoth();
   launchBoat();
+  layInk();
 
   /** What it takes to come back to this watch later. */
-  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath, freed: s.freed, omen, ash: s.plants.filter((p) => p.ash).map((p) => p.i) });
+  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath, freed: s.freed, scorched: s.scorched, omen, ash: s.plants.filter((p) => p.ash).map((p) => p.i) });
 
   /** The screen changed shape: stretch the whole night to fit it. */
   s.resize = (w) => {
@@ -215,7 +252,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     W = w;
     s.W = w;
     const b = s.boss;
-    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...s.plants, ...s.flock, ...(s.lost ? [s.lost] : []), ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
+    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...s.plants, ...s.flock, ...(s.lost ? [s.lost] : []), ...(s.seal ? [s.seal] : []), ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
     if (b?.pts) for (const p of b.pts) p[0] *= k;
     if (b?.tx) b.tx *= k;
     fromX = s.lamp.x;
@@ -427,8 +464,19 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   function nextWatch() {
     s.watch += 1;
     s.watchTime = 0;
+    if (s.job === 'seals') {
+      // Whatever was chasing you is still up there
+      s.foes = [];
+      s.embers = [];
+      s.spawnT = 1.5;
+      s.inv = Math.max(s.inv, 1.5);
+      placePosts();
+      plantLand();
+      emit('fall', { x: s.moth.x, y: s.moth.y, depth: s.depth() });
+    }
     if (!s.endless) loseMoth();
     launchBoat();
+    layInk();
     if (s.endless) {
       s.charmChoices = rollCharms(s.charms, charmRng);
       if (s.charmChoices.length) {
@@ -467,11 +515,18 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     if (s.job === 'fires' && s.time > 3) hint('fires', 'Light the campfires. The more that burn, the faster the night goes.');
     if (s.job === 'boat' && s.time > 3) hint('boat', 'The paper boat moves only in your light. See it across.');
     if (s.job === 'windows' && s.time > 3) hint('windows', 'Light the windows. The brighter the street, the faster the night.');
+    if (s.job === 'seals' && s.time > 3) hint('seals', 'Hold your light on the ink seal until it burns through.');
     const step = s.watch % 3;
     const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
       if (step === 2) {
         s.boat = null;
+        if (s.seal) {
+          s.seal = null;
+          s.foes = [];
+          s.inv = Math.max(s.inv, 1.5);
+          emit('fall', { x: s.moth.x, y: s.moth.y, depth: 3 });
+        }
         s.boss = createBoss(land.boss, s, s.endless ? 1 + s.bosses * 0.18 : 1);
         s.watchTime = 0;
         s.lives = Math.min(maxLives(), s.lives + 1);
@@ -723,6 +778,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     stepMoths(dt);
     stepBoat(dt);
     stepHouses(dt);
+    stepSeal(dt);
     if (s.mode !== 'play') return;
     for (const f of [...s.foes]) if (!f.dead) stepFoe(f, dt);
     s.foes = s.foes.filter((f) => !f.dead);

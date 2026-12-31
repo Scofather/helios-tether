@@ -19,4 +19,5 @@
 **Order.** Snow Pines first and tried by the player, then marsh, city, well. For each: a scripted player that does the job must win more often than the same player ignoring it, and lands must get steadily harder. Nothing is merged without the player's word.
 
 **Status.** Snow Pines: built, and the player found it fun. Lotus Marsh: built, and the player liked it. First version was unplayable (no boat ever landed, because a swinging light only touches it in bursts), so the boat got a stern lamp that burns for three seconds after your light leaves it.
-Paper City: built. Moon speed follows the share of all eight houses that are lit, burned ones included, so burning them is never a shortcut. Fire in the grass cannot reach a house; only a lantern left there can.
+Paper City: built, and the player liked it. Moon speed follows the share of all eight houses that are lit, burned ones included, so burning them is never a shortcut. Fire in the grass cannot reach a house; only a lantern left there can.
+Inkwell: built. A seal takes nine seconds of light and progress is kept. Falling leaves the monsters behind, and the boss is fought with full light.
