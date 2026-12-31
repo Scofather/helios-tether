@@ -291,6 +291,12 @@ export function createAudioEngine(initialMuted = false) {
         }
         break;
       }
+      case 'training_step':
+        playTone({ freq: 523.25, endFreq: 783.99, type: 'triangle', duration: 0.2, gain: 0.18, pitchJitter: 0 });
+        break;
+      case 'first_sight':
+        playTone({ freq: 440, endFreq: 440, type: 'sine', duration: 0.12, gain: 0.1, pitchJitter: 0 });
+        break;
       case 'contract':
         for (const [i, freq] of [523.25, 659.25, 783.99, 1046.5].entries()) {
           playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.18, gain: 0.16, pitchJitter: 0, when: later(i * 0.09) });

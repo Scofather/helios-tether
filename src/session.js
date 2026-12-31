@@ -40,6 +40,13 @@ const TIPS = [
   ['Swarmer', 'Swarmers chase in a line. Dash past them and let the tether sweep the pack.'],
 ];
 
+/** On every other run after the third, points at a technique the player has not found yet. */
+export function getTechniqueNudge(goals, runs) {
+  const unfound = goals.filter((g) => g.technique && !g.done);
+  if (runs < 3 || runs % 2 === 0 || unfound.length === 0) return '';
+  return unfound[Math.floor(runs / 2) % unfound.length].hint;
+}
+
 export function getDeathTip(killedBy = '') {
   const match = TIPS.find(([key]) => killedBy.includes(key));
   return match ? match[1] : 'Vent at 65% heat or more: it hits everything close and refills your shield.';

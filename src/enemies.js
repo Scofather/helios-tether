@@ -12,7 +12,7 @@ export const ENEMY_TYPES = {
     contactDamage: 12,
     score: 30,
     flux: 10,
-    color: '#f43f5e',
+    color: '#ff5f7e',
   },
   lancer: {
     type: 'lancer',
@@ -124,6 +124,17 @@ export const ENEMY_TYPES = {
     pullDuration: 1.5,
     pullSpeed: 165,
   },
+};
+
+// Shown the first time a player ever meets each type. `bit` is its place in the save: never reorder.
+export const FIRST_SIGHT = {
+  lancer: { bit: 0, tip: 'Its shield stops bolts from the front. Use the tether.' },
+  sniper: { bit: 1, tip: 'It locks its aim just before firing. Sidestep the line.' },
+  leech: { bit: 2, tip: 'It drains your Core. Recall or vent to shake it off.' },
+  splitter: { bit: 3, tip: 'Shot, it bursts into shards. The tether kills it cleanly.' },
+  boss_warden: { bit: 4, tip: 'Hit between its turning shields, or use the tether.' },
+  boss_leviathan: { bit: 5, tip: 'Later it sweeps a beam. Hide behind your Core.' },
+  boss_umbra: { bit: 6, tip: 'Bolts barely scratch it until the tether tears its veil.' },
 };
 
 const WARDEN_LUNGE_WINDUP = 0.5;
