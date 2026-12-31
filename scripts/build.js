@@ -23,6 +23,8 @@ const MODULE_ORDER = [
   'src/main.js',
 ];
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
 // Normalise line endings so every OS builds a byte-identical dist/index.html.
 const readText = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
@@ -45,16 +47,16 @@ const OFFLINE_FILES = [
   ...MODULE_ORDER,
 ];
 
-/** Writes sw.js with a cache version taken from the files themselves, so no release can forget to bump it. */
-export function buildServiceWorker(rootDir = process.cwd()) {
-  const template = readText(path.resolve(rootDir, 'scripts/sw-template.js'));
+/** Writes a sw.js whose cache version comes from the files themselves, so no release can forget to bump it. */
+function writeServiceWorker(dir, prefix, offline) {
+  const template = readText(path.resolve(ROOT, 'scripts/sw-template.js')).replaceAll('__PREFIX__', prefix);
   const hash = createHash('sha256').update(template);
-  for (const file of OFFLINE_FILES) {
-    const full = path.resolve(rootDir, file);
-    hash.update(file).update(file.endsWith('.png') ? fs.readFileSync(full) : readText(full));
+  for (const file of offline) {
+    const full = path.resolve(dir, file);
+    hash.update(file).update(/\.(png|jpg)$/.test(file) ? fs.readFileSync(full) : readText(full));
   }
-  const files = ['./', ...OFFLINE_FILES.map((f) => `./${f}`)];
-  const outPath = path.resolve(rootDir, 'sw.js');
+  const files = ['./', ...offline.map((f) => `./${f}`)];
+  const outPath = path.resolve(dir, 'sw.js');
   fs.writeFileSync(
     outPath,
     template
@@ -62,6 +64,42 @@ export function buildServiceWorker(rootDir = process.cwd()) {
       .replace('__VERSION__', hash.digest('hex').slice(0, 12))
       .replace('__FILES__', JSON.stringify(files, null, 2))
   );
+  return outPath;
+}
+
+export const buildServiceWorker = (rootDir = process.cwd()) => writeServiceWorker(rootDir, 'helios-tether', OFFLINE_FILES);
+
+// --- Lantern lives in its own folder and is built the same way ---
+const LANTERN_MODULES = ['data', 'bosses', 'sim', 'save', 'stick', 'art', 'audio', 'main'].map((m) => `src/${m}.js`);
+const LANTERN_OFFLINE = ['index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', ...LANTERN_MODULES];
+
+export function buildLantern(rootDir = process.cwd()) {
+  const dir = path.resolve(rootDir, 'lantern');
+  writeServiceWorker(dir, 'lantern', LANTERN_OFFLINE);
+  // Modules share helper names, so each keeps its own scope and hands over only what it exports
+  const parts = LANTERN_MODULES.map((file) => {
+    const source = readText(path.join(dir, file));
+    const names = [];
+    const body = source
+      .replace(/^import \{([^}]+)\} from '\.\/(\w+)\.js';$/gm, (_, list, from) => `const {${list}} = __${from};`)
+      .replace(/^export (const|function) (\w+)/gm, (_, kind, name) => {
+        names.push(name);
+        return `${kind} ${name}`;
+      })
+      .replace(/^export \{ ?([^}]+?) ?\};$/gm, (_, list) => {
+        names.push(...list.split(',').map((n) => n.trim()));
+        return '';
+      });
+    return `const __${path.basename(file, '.js')} = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();`;
+  });
+  const js = `(() => {\n'use strict';\n${parts.join('\n\n')}\n})();`.replace(/<\/script/gi, '<\\/script');
+  const html = readText(path.join(dir, 'index.html'))
+    .replace(/\s*<[^>]*data-web-app[^>]*>/gi, '')
+    .replace(/<link rel="stylesheet" href="styles\.css" \/>/, () => `<style>\n${readText(path.join(dir, 'styles.css'))}</style>`)
+    .replace(/<script type="module" src="src\/main\.js"><\/script>/, () => `<script>\n${js}\n</script>`);
+  const outPath = path.resolve(rootDir, 'dist/lantern.html');
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, html);
   return outPath;
 }
 
@@ -112,6 +150,7 @@ const isDirectRun =
 if (isDirectRun) {
   const out = buildSingleFileGame();
   buildServiceWorker();
+  console.log(`Built ${buildLantern()}`);
   const sizeKb = (fs.statSync(out).size / 1024).toFixed(1);
   console.log(`Built ${out} (${sizeKb} KiB)`);
 }

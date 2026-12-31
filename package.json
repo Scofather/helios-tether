@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.js",
-    "simulate": "node scripts/simulate.js"
+    "simulate": "node scripts/simulate.js",
+    "simulate:lantern": "node scripts/simulate-lantern.js"
   },
   "license": "MIT"
 }

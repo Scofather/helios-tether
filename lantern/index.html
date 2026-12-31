@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Lantern</title>
+  <meta name="description" content="Tow a lantern through a paper world being eaten by ink. It is your weapon, and all you can see by." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Lantern" />
+  <meta property="og:description" content="Tow a lantern through a paper world being eaten by ink. It is your weapon, and all you can see by." />
+  <meta property="og:url" content="https://scofather.github.io/helios-tether/lantern/" />
+  <meta property="og:image" content="https://scofather.github.io/helios-tether/lantern/preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#0d090d" />
+  <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
+  <link data-web-app rel="icon" href="icons/icon-192.png" />
+  <link data-web-app rel="manifest" href="manifest.webmanifest" />
+  <link data-web-app rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage"><canvas id="view" aria-label="A moth towing a paper lantern through the dark"></canvas></div>
+  <p id="hint" role="status" aria-live="polite"></p>
+  <div id="stick" hidden aria-hidden="true"><i></i></div>
+  <button id="lamp" class="round" type="button" hidden>Set down</button>
+  <button id="pause" class="round" type="button" hidden aria-label="Pause"><i></i><i></i></button>
+
+  <section id="title" data-screen="title" class="screen">
+    <h1>Lantern</h1>
+    <p>The ink is eating the paper world.<br />Swing your light through it, and last until dawn.</p>
+    <div class="row">
+      <button id="return" type="button" class="main" hidden></button>
+      <button id="begin" type="button" class="main">Begin</button>
+      <button id="options" type="button">Settings</button>
+      <button id="fullscreen" type="button" hidden>Full screen</button>
+    </div>
+  </section>
+
+  <section id="map" class="screen" hidden>
+    <header><h2>The folding screen</h2><button id="back" type="button">Back</button></header>
+    <div id="panels"></div>
+    <footer><p id="held"></p><button id="long" type="button"></button></footer>
+  </section>
+
+  <section id="charm" class="screen" hidden>
+    <h2>Choose a charm</h2>
+    <p id="charmnote"></p>
+    <div id="choices"></div>
+  </section>
+
+  <section id="end" class="screen" hidden>
+    <div class="slab"><h2 id="endtitle"></h2>
+    <p id="endtext"></p></div>
+    <div id="board" hidden></div>
+    <div class="row"><button id="again" type="button" class="main"></button><button id="tomap" type="button">The folding screen</button></div>
+  </section>
+
+  <section id="rest" class="screen" hidden>
+    <h2>Resting</h2>
+    <p id="restnote"></p>
+    <div id="toggles"></div>
+    <div class="row"><button id="resume" type="button" class="main">Back to the night</button><button id="leave" type="button">Leave this night</button></div>
+  </section>
+
+  <div id="turn">Turn your phone sideways</div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

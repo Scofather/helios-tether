@@ -1,0 +1,817 @@
+import { WORLD_H, LANDS } from './data.js';
+
+// Two hands draw this world. Ink is wet and ragged; paper is cut clean.
+const TAU = Math.PI * 2;
+const { sin, cos } = Math;
+export const INK = '#120c12';
+const MARK = '#e8433f';
+const WING = '#fff6e2';
+const GLOW = '255,196,120';
+const SHADOW = '#2a102a80';
+let rough = 0;
+
+const seeded = (s) => {
+  let a = s * 9301 + 49297;
+  return () => ((a = (a * 16807 + 11) % 2147483647) & 65535) / 65536;
+};
+
+function curve(p, n = 6) {
+  const out = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const [a, b, c, d] = [p[i - 1] || p[i], p[i], p[i + 1], p[i + 2] || p[i + 1]];
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t);
+      out.push([f(0), f(1)]);
+    }
+  }
+  out.push(p[p.length - 1]);
+  return out;
+}
+
+/** One stroke of a loaded brush: fat in the middle, dry at the ends. */
+function brush(x, p, w, col, seed = 1) {
+  const c = curve(p);
+  const r = seeded(seed);
+  const left = [];
+  const right = [];
+  c.forEach((q, i) => {
+    const [a, b] = [c[Math.max(0, i - 1)], c[Math.min(c.length - 1, i + 1)]];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const l = Math.hypot(dx, dy) || 1;
+    const t = i / (c.length - 1);
+    const h = w * 0.5 * (Math.pow(sin(Math.PI * Math.min(1, t * 0.86 + 0.14)), 0.7) + 0.06);
+    const n = 1 + (r() - 0.5) * rough * 2.6;
+    const m = 1 + (r() - 0.5) * rough * 2.6;
+    left.push([q[0] - (dy / l) * h * n, q[1] + (dx / l) * h * n]);
+    right.unshift([q[0] + (dy / l) * h * m, q[1] - (dx / l) * h * m]);
+  });
+  shape(x, [...left, ...right], col);
+}
+
+function shape(x, pts, col) {
+  x.fillStyle = col;
+  x.beginPath();
+  pts.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])));
+  x.closePath();
+  x.fill();
+}
+
+function blob(x, cx, cy, rx, ry, col, seed = 1, ragged = rough || 0.02) {
+  const r = seeded(seed);
+  const pts = [];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * TAU;
+    const k = 1 + (r() - 0.5) * ragged * 2;
+    pts.push([cx + cos(a) * rx * k, cy + sin(a) * ry * k]);
+  }
+  shape(x, pts, col);
+}
+
+// ---- scenery. `flat` paints everything one colour, for shadows and lit edges ----
+const SCENERY = {
+  grass(x, p, r, flat, seed) {
+    for (let i = 0; i < 9; i++) {
+      const b = (i - 4) * 7 + r() * 5;
+      const h = 34 + r() * 44;
+      const l = (r() - 0.5) * 46;
+      brush(x, [[b, 0], [b + l * 0.3, -h * 0.55], [b + l, -h]], 6, flat || (i % 3 ? p.soft : p.trunk), seed + i);
+    }
+  },
+  reed(x, p, r, flat, seed) {
+    for (let i = 0; i < 8; i++) {
+      const b = (i - 4) * 9 + r() * 5;
+      const h = 70 + r() * 60;
+      const l = (r() - 0.5) * 30;
+      brush(x, [[b, 0], [b + l * 0.3, -h * 0.5], [b + l, -h]], 5, flat || p.soft, seed + i);
+      if (i % 2) brush(x, [[b + l * 0.8, -h + 14], [b + l, -h - 4], [b + l * 1.1, -h - 20]], 10, flat || p.trunk, seed + i + 9);
+    }
+  },
+  stone(x, p, r, flat, seed) {
+    blob(x, 0, 0, 40, 25, flat || p.trunk, seed);
+    blob(x, -5, -6, 29, 15, flat || p.top, seed + 3);
+  },
+  pool(x, p, r, flat, seed) {
+    blob(x, 0, 0, 74, 30, flat || p.soft, seed);
+    if (!flat) for (let i = 0; i < 3; i++) brush(x, [[-46 + i * 12, -8 + i * 9], [0, -2 + i * 9], [42 - i * 9, -9 + i * 9]], 3.4, p.top, seed + i);
+  },
+  lily(x, p, r, flat, seed) {
+    blob(x, 0, 0, 62, 28, flat || p.soft, seed);
+    for (const [a, b, z] of [[-26, -2, 1], [22, 6, 0.8], [6, -14, 0.7]]) {
+      blob(x, a, b, 20 * z, 10 * z, flat || p.trunk, seed + 2);
+      for (let i = 0; i < 5; i++) blob(x, a + cos(i * 1.26) * 7 * z, b - 7 + sin(i * 1.26) * 4 * z, 7 * z, 6 * z, flat || p.bloom, seed + i);
+      if (!flat) blob(x, a, b - 7, 3 * z, 3 * z, p.top, 1);
+    }
+  },
+  tree(x, p, r, flat, seed) {
+    brush(x, [[0, 70], [8, 18], [-12, -38], [10, -104]], 30, flat || p.trunk, seed);
+    [[-6, -30, -78, -74], [4, -56, 72, -112], [-4, -8, 60, -34], [2, -82, -46, -136]].forEach((b, i) => {
+      brush(x, [[b[0], b[1]], [(b[0] + b[2]) / 2, b[3] + 18], [b[2], b[3]]], 12, flat || p.trunk, seed + i);
+      for (let k = 0; k < 5; k++) blob(x, b[2] + (r() - 0.5) * 46, b[3] + (r() - 0.5) * 34, 11, 8, flat || (k % 2 ? p.bloom : '#f58a5f'), seed + k);
+    });
+  },
+  pine(x, p, r, flat, seed) {
+    brush(x, [[0, 40], [2, 0], [0, -50]], 16, flat || p.trunk, seed);
+    for (let i = 0; i < 4; i++) {
+      const [w, y] = [66 - i * 14, 8 - i * 32];
+      shape(x, [[-w, y], [-w * 0.45, y - 12], [0, y - 50], [w * 0.45, y - 12], [w, y], [w * 0.4, y + 9], [0, y + 4], [-w * 0.4, y + 9]], flat || p.soft);
+      if (!flat) shape(x, [[-w * 0.62, y - 11], [0, y - 50], [w * 0.36, y - 21], [0, y - 27]], p.top);
+    }
+    if (!flat && seed % 2) for (let i = 0; i < 4; i++) blob(x, -20 + i * 13, -6 - (i % 2) * 34, 4, 4, p.bloom, i);
+  },
+  house(x, p, r, flat) {
+    shape(x, [[-44, 40], [-44, -26], [44, -26], [44, 40]], flat || p.soft);
+    shape(x, [[-66, -20], [-42, -38], [-30, -74], [30, -74], [42, -38], [66, -20], [50, -24], [-50, -24]], flat || p.trunk);
+    if (flat) return;
+    shape(x, [[-46, -36], [-30, -72], [30, -72], [46, -36], [0, -44]], '#5f4488');
+    for (const a of [-24, 24]) {
+      shape(x, [[a - 13, 18], [a - 13, -12], [a + 13, -12], [a + 13, 18]], p.bloom);
+      x.fillStyle = p.trunk;
+      x.fillRect(a - 1.5, -12, 3, 30);
+      x.fillRect(a - 13, 1, 26, 3);
+    }
+  },
+  spire(x, p, r, flat, seed) {
+    const lean = (r() - 0.5) * 40;
+    shape(x, [[-36, 44], [-20, -10], [lean - 8, -70], [lean, -128], [lean + 14, -64], [22, -6], [40, 44], [0, 52]], flat || p.trunk);
+    if (!flat) {
+      shape(x, [[-20, 40], [-8, -8], [lean - 2, -108], [-2, -10], [-4, 42]], p.soft);
+      blob(x, 4, 30, 9, 12, p.bloom, seed);
+    }
+  },
+};
+
+const canvasOf = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  return c;
+};
+
+/** The paper itself: torn strips laid over one another. */
+function paintPaper(x, land, W, H) {
+  const p = LANDS[land];
+  const r = seeded(9 + land);
+  x.fillStyle = p.bands[0];
+  x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 11; i++) {
+    const y = (H * i) / 10 - 10;
+    const strip = (off, col) => {
+      const pts = [[0, H + 30], [0, y + off]];
+      for (let a = 0; a <= W + 30; a += 26) pts.push([a, y + off + sin(a * 0.009 + i * 1.9 + land) * 24 + sin(a * 0.023 + i) * 7]);
+      pts.push([W + 30, H + 30]);
+      shape(x, pts, col);
+    };
+    strip(-5, `${p.shade}55`);
+    strip(-1.6, p.edge);
+    strip(0, p.bands[i % 4]);
+  }
+  x.globalAlpha = 0.1;
+  for (let i = 0; i < 500; i++) {
+    x.fillStyle = i % 2 ? '#ffffff' : p.shade;
+    x.fillRect(r() * W, r() * H, 2 + r() * 12, 1);
+  }
+  x.globalAlpha = 1;
+}
+
+const SPRITE = 340; // world units a piece of scenery may cover
+
+/** The smallest box holding everything painted on a canvas, in canvas pixels. */
+function inkBounds(c) {
+  const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  let [x0, y0, x1, y1] = [c.width, c.height, 0, 0];
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (data[(y * c.width + x) * 4 + 3]) {
+    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x + 1), Math.max(y1, y + 1)];
+  }
+  return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+}
+
+/**
+ * Brushwork is far too slow to redo each frame. Scenery stands still, so all of it is painted once
+ * onto one clear sheet; only the shadows move, and those are small trimmed cut-outs.
+ */
+export function buildLand(land, W, scale) {
+  const H = WORLD_H;
+  const p = LANDS[land];
+  const sheet = () => {
+    const c = canvasOf(W * scale, H * scale);
+    c.getContext('2d').scale(scale, scale);
+    return c;
+  };
+  const paper = sheet();
+  paintPaper(paper.getContext('2d'), land, W, H);
+  const front = sheet();
+  const f = front.getContext('2d');
+  const cuts = new Map();
+  const soft = 0.4 * scale; // shadows need little detail
+  const items = Array.from({ length: Math.round((W * H) / 36000) }, (_, i) => ({
+    k: p.decor[i % p.decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
+    x: W * ((i * 0.7549 + 0.12 + land * 0.17) % 1), y: H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
+  })).sort((a, b) => a.y - b.y);
+  const paint = (x, o, dx, dy, flat) => {
+    x.save();
+    x.translate(dx, dy);
+    x.scale(o.size, o.size);
+    rough = 0;
+    SCENERY[o.k](x, p, seeded(o.seed), flat, o.seed);
+    x.restore();
+  };
+  for (const o of items) {
+    paint(f, o, o.x - 2, o.y - 2, p.edge);
+    paint(f, o, o.x, o.y, '');
+    if (!cuts.has(o.n)) {
+      const whole = canvasOf(SPRITE * soft, SPRITE * soft);
+      const x = whole.getContext('2d', { willReadFrequently: true });
+      x.scale(soft, soft);
+      paint(x, o, SPRITE / 2, SPRITE * 0.62, SHADOW);
+      const b = inkBounds(whole);
+      const c = canvasOf(b.w, b.h);
+      c.getContext('2d').drawImage(whole, -b.x, -b.y);
+      cuts.set(o.n, { c, dx: b.x / soft - SPRITE / 2, dy: b.y / soft - SPRITE * 0.62, w: b.w / soft, h: b.h / soft });
+    }
+    o.cut = cuts.get(o.n);
+  }
+  return { land, W, H, p, paper, front, items };
+}
+
+const stampShadow = (g, o, x, y) => g.drawImage(o.cut.c, x + o.cut.dx, y + o.cut.dy, o.cut.w, o.cut.h);
+
+/** A whole land in daylight, for the map. */
+export function paintVista(g, scene) {
+  g.drawImage(scene.paper, 0, 0, scene.W, scene.H);
+  for (const o of scene.items) stampShadow(g, o, o.x + 8, o.y + 8);
+  g.drawImage(scene.front, 0, 0, scene.W, scene.H);
+}
+
+// ---- creatures, facing +x where it matters ----
+const CREATURE = {
+  crow(x, t, k, ink, live, f) {
+    const u = sin(t * 9) * 24;
+    x.rotate(f.a);
+    brush(x, [[4, 0], [-10, -30 - u * 0.3], [-34, -54 - u]], 25, ink, k);
+    brush(x, [[4, 0], [-10, 30 + u * 0.3], [-34, 54 + u]], 25, ink, k + 1);
+    blob(x, 0, 0, 25, 13, ink, k + 2);
+    brush(x, [[-14, 0], [-34, 4], [-52, -3]], 17, ink, k + 3);
+    brush(x, [[18, 0], [32, 2], [43, 0]], 10, live ? MARK : ink, k + 4);
+    if (live) blob(x, 15, -4, 4, 4, WING, 3);
+  },
+  crawler(x, t, k, ink, live) {
+    for (let i = 0; i < 8; i++) {
+      const q = i < 4 ? 1 : -1;
+      const b = ((i % 4) - 1.5) * 0.5;
+      brush(x, [[0, 0], [cos(b) * 30 * q, sin(b) * 30 - 14], [cos(b) * 52 * q, sin(b) * 52 + sin(t * 8 + i * 1.7) * 7]], 7, ink, k + i);
+    }
+    blob(x, 0, 0, 25, 22, ink, k);
+    if (live) for (const q of [-9, 9]) {
+      blob(x, q, -5, 6, 7, WING, 1);
+      blob(x, q + 1, -4, 2.6, 3, INK, 1);
+    }
+  },
+  mask(x, t, k, ink, live) {
+    for (let i = 0; i < 7; i++) {
+      const b = (i - 3) * 8;
+      brush(x, [[b, 14], [b * 1.4 + sin(t * 3 + i) * 7, 48], [b * 1.7 + sin(t * 3 + i + 1) * 13, 86]], 13, ink, k + i);
+    }
+    for (const q of [-1, 1]) brush(x, [[18 * q, -20], [34 * q, -40], [28 * q, -64]], 14, ink, k + 8);
+    blob(x, 0, 0, 37, 42, ink, k);
+    if (!live) return;
+    blob(x, 0, 1, 30, 35, WING, k + 2);
+    for (const q of [-1, 1]) {
+      brush(x, [[22 * q, -12], [12 * q, -15], [3 * q, -4]], 8, INK, 3);
+      blob(x, 12 * q, -1, 5, 4, MARK, 1);
+    }
+    brush(x, [[-15, 18], [0, 12], [15, 18]], 8, MARK, 5);
+  },
+  blot(x, t, k, ink, live) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + k;
+      blob(x, cos(a) * (38 + sin(t * 2 + i) * 8), sin(a) * (28 + cos(t * 2 + i) * 6) + 8, 9, 12, ink, k + i);
+    }
+    blob(x, 0, 0, 42 + sin(t * 3) * 3, 34 - sin(t * 3) * 3, ink, k, 0.16);
+    if (!live) return;
+    brush(x, [[-20, 10], [0, 18], [20, 10]], 11, MARK, 2);
+    for (const q of [-13, 13]) {
+      blob(x, q, -8, 7, 6, WING, 1);
+      blob(x, q, -7, 3, 3, INK, 1);
+    }
+  },
+  snuffer(x, t, k, ink, live) {
+    for (let i = 0; i < 5; i++) brush(x, [[(i - 2) * 6, 4], [(i - 2) * 9 + sin(t * 6 + i) * 7, 30], [(i - 2) * 7 + sin(t * 6 + i + 1) * 12, 56]], 10, ink, k + i);
+    for (const q of [-1, 1]) brush(x, [[12 * q, 2], [30 * q, -10], [34 * q, -28 + sin(t * 7) * 5]], 9, ink, k + 7);
+    blob(x, 0, -4, 21, 24, ink, k);
+    if (!live) return;
+    blob(x, 0, -3, 9, 11, '#7a4fc0', 1);
+    for (const q of [-8, 8]) blob(x, q, -14, 3.5, 4.5, WING, 1);
+  },
+  angler(x, t, k, ink, live, f) {
+    x.rotate(f.a);
+    const jaw = f.dive > 0 ? 0.2 : 0.55 + sin(t * 3) * 0.08;
+    brush(x, [[-20, 0], [-46, -14], [-64, -26]], 20, ink, k);
+    brush(x, [[-20, 0], [-46, 14], [-64, 26]], 20, ink, k + 1);
+    blob(x, -8, 0, 34, 28, ink, k);
+    for (const q of [-1, 1]) {
+      brush(x, [[0, 16 * q], [26, (18 + 20 * jaw) * q], [50, 12 * jaw * q]], 15, ink, k + 2);
+      if (live) for (let i = 0; i < 4; i++) shape(x, [[14 + i * 9, (18 + 12 * jaw) * q], [20 + i * 9, (18 + 12 * jaw) * q], [17 + i * 9, (6 + 8 * jaw) * q]], WING);
+    }
+    brush(x, [[-4, -10], [22, -44], [44, 0]], 4, ink, k + 5);
+    if (live) blob(x, 4, -12, 5, 5, MARK, 1);
+  },
+};
+CREATURE.blotling = CREATURE.blot;
+
+const BOSS = {
+  centipede(x, b, t, ink, live) {
+    for (let i = b.pts.length - 1; i > 0; i--) {
+      const [a, c] = [b.pts[i], b.pts[i - 1]];
+      const an = Math.atan2(c[1] - a[1], c[0] - a[0]);
+      const r = 27 - i * 0.95;
+      const w = sin(t * 7 + i * 0.9) * 0.35;
+      for (const q of [1, -1]) {
+        const d = an + q * (1.75 + w);
+        brush(x, [[a[0], a[1]], [a[0] + cos(d) * r * 1.3, a[1] + sin(d) * r * 1.3], [a[0] + cos(d + q * 0.5) * r * 2.1, a[1] + sin(d + q * 0.5) * r * 2.1]], 7, live && i % 4 === 0 ? MARK : ink, i);
+      }
+      blob(x, a[0], a[1], r, r, ink, i + 9);
+      if (live && i % 2) blob(x, a[0], a[1], r * 0.45, r * 0.45, MARK, i + 20);
+    }
+    x.translate(b.pts[0][0], b.pts[0][1]);
+    x.rotate(b.a);
+    for (const q of [-1, 1]) {
+      brush(x, [[14, 14 * q], [52, 32 * q], [88, 20 * q]], 9, ink, 2);
+      brush(x, [[20, 12 * q], [46, 16 * q], [52, 2 * q]], 13, live ? MARK : ink, 4);
+    }
+    blob(x, 0, 0, 35, 31, ink, 6);
+    if (live) for (const q of [-13, 13]) {
+      blob(x, 13, q, 7, 7, WING, 1);
+      blob(x, 15, q, 3, 3, INK, 1);
+    }
+  },
+  heron(x, b, t, ink, live) {
+    const out = b.state === 'stuck';
+    const [hx, hy] = out ? [b.tx, b.ty] : [b.x + cos(b.a) * 62, b.y - 74 + sin(b.a) * 26];
+    for (const q of [-1, 1]) brush(x, [[b.x + q * 12, b.y + 20], [b.x + q * 20 + sin(t * 5 + q) * 7, b.y + 62], [b.x + q * 14, b.y + 104]], 7, ink, 3 + q);
+    brush(x, [[b.x - cos(b.a) * 20, b.y], [b.x - cos(b.a) * 70, b.y + 14], [b.x - cos(b.a) * 108, b.y + 34]], 34, ink, 8);
+    blob(x, b.x, b.y, 50, 34, ink, 5);
+    brush(x, [[b.x, b.y - 8], [(b.x + hx) / 2 - sin(b.a) * 30, Math.min(b.y, hy) - 40], [hx, hy]], 19, ink, 6);
+    const aim = out ? Math.atan2(hy - b.y, hx - b.x) : Math.atan2((b.ty || hy) - hy, (b.tx || hx) - hx) * (b.state === 'aim' ? 1 : 0) + (b.state === 'aim' ? 0 : b.a);
+    x.translate(hx, hy);
+    x.rotate(aim);
+    blob(x, 0, 0, 21, 15, ink, 7);
+    brush(x, [[-10, -8], [-34, -20], [-58, -16]], 9, live ? MARK : ink, 9);
+    shape(x, out ? [[6, -9], [26, 0], [6, 9]] : [[10, -8], [66, 0], [10, 8]], live ? '#f2a24a' : ink);
+    if (live) {
+      blob(x, 4, -5, 5, 5, WING, 1);
+      blob(x, 5, -5, 2.4, 2.4, INK, 1);
+    }
+  },
+  stag(x, b, t, ink, live) {
+    x.translate(b.x, b.y);
+    x.rotate(b.a);
+    const run = b.state === 'charge' ? sin(t * 26) * 14 : b.state === 'paw' ? sin(t * 20) * 8 : 0;
+    for (const [lx, q] of [[-34, -1], [-34, 1], [26, -1], [26, 1]]) brush(x, [[lx, 14 * q], [lx + 6 + run * q, 30 * q], [lx - 6 + run * q * 1.6, 46 * q]], 12, ink, lx + q * 3 + 50);
+    blob(x, -6, 0, 58, 29, ink, 4);
+    brush(x, [[30, 0], [56, 0], [80, 0]], 34, ink, 5);
+    for (const q of [-1, 1]) {
+      brush(x, [[62, 8 * q], [74, 40 * q], [104, 62 * q]], 11, live ? '#8b3a4c' : ink, 6);
+      for (const [a, c, d, e] of [[70, 28, 98, 24], [78, 44, 108, 40], [66, 22, 50, 48]]) brush(x, [[a, c * q], [(a + d) / 2, ((c + e) / 2 + 4) * q], [d, e * q]], 7, live ? '#8b3a4c' : ink, a);
+      if (live) blob(x, 70, 8 * q, 4.5, 4.5, b.state === 'dazed' ? '#8f97b5' : MARK, 1);
+    }
+    if (b.state === 'dazed' && live) for (let i = 0; i < 4; i++) blob(x, 60 + cos(t * 5 + i * 1.57) * 46, sin(t * 5 + i * 1.57) * 46, 5, 5, '#ffd98c', i);
+  },
+  twins(x, b, t, ink, live) {
+    b.masks.forEach((m, i) => {
+      if (m.hp <= 0) return;
+      x.save();
+      x.translate(m.x, m.y);
+      x.scale(1.45, 1.45);
+      CREATURE.mask(x, t + i * 2, 5 + i * 6, ink, live);
+      if (live && i) brush(x, [[-20, 22], [0, 30], [20, 22]], 9, MARK, 5);
+      x.restore();
+    });
+  },
+  inkmoth(x, b, t, ink, live) {
+    x.strokeStyle = ink;
+    x.lineWidth = 4;
+    x.beginPath();
+    x.moveTo(b.x, b.y);
+    x.quadraticCurveTo((b.x + b.shade.x) / 2, (b.y + b.shade.y) / 2 + 16, b.shade.x, b.shade.y - 26);
+    x.stroke();
+    x.save();
+    x.translate(b.x, b.y);
+    x.rotate(b.a);
+    x.scale(1.5, 1.5);
+    wings(x, t, ink, live ? '#4b2450' : ink, live ? MARK : ink);
+    x.restore();
+    blob(x, b.shade.x, b.shade.y, 27, 31, ink, 3, 0.1);
+    if (live) {
+      x.strokeStyle = '#7a4fc0';
+      x.lineWidth = 2;
+      for (const y of [-14, 0, 14]) {
+        x.beginPath();
+        x.ellipse(b.shade.x, b.shade.y + y, 24 * Math.sqrt(1 - (y / 31) ** 2), 4, 0, 0, Math.PI);
+        x.stroke();
+      }
+    }
+  },
+};
+
+function wings(x, t, wing, under, spot) {
+  const u = 0.55 + 0.45 * sin(t * 17);
+  for (const q of [1, -1]) {
+    brush(x, [[-3, 0], [-16, q * 19 * u], [-32, q * 24 * u]], 20, under, 4);
+    brush(x, [[5, 0], [4, q * 24 * u], [-13, q * 46 * u]], 29, wing, 5);
+    blob(x, -3, q * 27 * u, 5, 5 * u + 1, spot, 6);
+    brush(x, [[13, q * 2], [23, q * 9], [33, q * 10]], 3, wing, 7);
+  }
+  blob(x, 13, 0, 6.5, 6, wing, 9);
+}
+
+function lantern(x, lamp, big) {
+  x.save();
+  x.translate(lamp.x, lamp.y);
+  x.rotate(Math.max(-0.7, Math.min(0.7, lamp.vx * 0.0016)));
+  if (big) x.scale(1.28, 1.28);
+  blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
+  blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
+  x.strokeStyle = '#b5641e';
+  x.lineWidth = 1.6;
+  for (const y of [-15, -5, 5, 15]) {
+    x.beginPath();
+    x.ellipse(0, y, 24 * Math.sqrt(1 - (y / 28) ** 2), 4, 0, 0, Math.PI);
+    x.stroke();
+  }
+  x.fillStyle = '#64294f';
+  x.fillRect(-11, -32, 22, 7);
+  x.fillRect(-10, 25, 20, 6);
+  brush(x, [[0, 30], [2, 42], [-2, 56]], 8, MARK, 4);
+  x.restore();
+}
+
+/** Draws a night. Keeps only what is decoration: splashes, sparks and the light's edge. */
+export function createPainter(canvas) {
+  const g = canvas.getContext('2d');
+  const dark = canvasOf(1, 1);
+  const d = dark.getContext('2d');
+  let scene = null;
+  let scale = 1;
+  let shake = 0;
+  let dawn = 0;
+  let t = 0;
+  const blots = [];
+  const sparks = [];
+  const rings = [];
+  const trail = [];
+  const words = [];
+
+  const fx = {
+    splash(x, y, n) {
+      for (let j = 0; j < n; j++) {
+        const [a, e] = [Math.random() * TAU, Math.random()];
+        blots.push({ x: x + cos(a) * e * 58, y: y + sin(a) * e * 58, r: 3 + 16 * (1 - e), t: 0, seed: j });
+        sparks.push({ x, y, vx: (Math.random() - 0.5) * 460, vy: (Math.random() - 0.5) * 460, t: 0 });
+      }
+      if (blots.length > 240) blots.splice(0, blots.length - 240);
+    },
+    ring: (x, y, r = 100, col = '#ffe0a0') => rings.push({ x, y, r, col, t: 0 }),
+    shake: (v) => { shake = Math.max(shake, v); },
+    clear() {
+      blots.length = sparks.length = rings.length = trail.length = words.length = 0;
+      dawn = shake = 0;
+    },
+  };
+
+  function resize(W, pixelsPerUnit) {
+    scale = pixelsPerUnit;
+    canvas.width = Math.round(W * scale);
+    canvas.height = Math.round(WORLD_H * scale);
+    dark.width = Math.round(W / 2);
+    dark.height = WORLD_H / 2;
+    scene = null;
+  }
+
+  function step(dt, s) {
+    t += dt;
+    shake = Math.max(0, shake - dt * 2.6);
+    if (s.mode === 'won') dawn = Math.min(1, dawn + dt / 2.6);
+    for (const b of blots) b.t += dt;
+    for (const p of sparks) {
+      p.t += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.95;
+      p.vy *= 0.95;
+    }
+    for (const r of rings) r.t += dt;
+    for (const [list, life] of [[blots, 9], [sparks, 0.8], [rings, 0.55]]) for (let i = list.length - 1; i >= 0; i--) if (list[i].t > life) list.splice(i, 1);
+    trail.push([s.lamp.x, s.lamp.y]);
+    if (trail.length > 12) trail.shift();
+  }
+
+  function paintDark(s, opts) {
+    const p = scene.p;
+    d.setTransform(0.5, 0, 0, 0.5, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    d.globalAlpha = 1;
+    d.clearRect(0, 0, s.W, s.H);
+    d.fillStyle = p.night;
+    d.globalAlpha = opts.day ? 0.86 : 1; // daylight setting: the dark lets shapes through
+    d.fillRect(0, 0, s.W, s.H);
+    d.globalCompositeOperation = 'destination-out';
+    const ring = (l, r, al) => {
+      d.globalAlpha = al;
+      d.fillStyle = '#000';
+      d.beginPath();
+      for (let i = 0; i <= 84; i++) {
+        const a = (i / 84) * TAU;
+        const n = 1 + 0.03 * (sin(a * 5 + t * 0.6) + sin(a * 11 - t * 0.9) * 0.6 + sin(a * 23 + t * 0.4) * 0.5 + sin(a * 41) * 0.3);
+        d.lineTo(l.x + cos(a) * r * n, l.y + sin(a) * r * n);
+      }
+      d.fill();
+    };
+    const hole = (x, y, r, al) => {
+      const q = d.createRadialGradient(x, y, 0, x, y, r);
+      q.addColorStop(0, `rgba(0,0,0,${al})`);
+      q.addColorStop(1, 'rgba(0,0,0,0)');
+      d.globalAlpha = 1;
+      d.fillStyle = q;
+      d.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    const flicker = opts.calm ? 1 : 1 + 0.012 * sin(t * 11) + 0.01 * sin(t * 17) + (s.fuel < 0.2 ? 0.05 * sin(t * 31) : 0);
+    s.lights().forEach((l, i) => {
+      const r = l.r * flicker + (i ? 0 : dawn * dawn * Math.hypot(s.W, s.H) * 1.3);
+      for (let k = 0; k < 5; k++) ring(l, r * (1.15 - k * 0.05), 0.26);
+      ring(l, r * 0.93, 1);
+    });
+    hole(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 170 : 88, 0.75);
+    if (s.charms.includes('firefly')) hole(s.firefly.x, s.firefly.y, 66, 0.8);
+    for (const e of s.embers) hole(e.x, e.y, 34, 0.6);
+    for (const f of s.foes) if (f.k === 'angler' && s.litAt(f.x, f.y) < 0.4) hole(f.x, f.y, 34, f.dive > 0 ? 0.85 : 0.35);
+    if (s.boss?.shade) {
+      // The other lantern puts the night back
+      d.globalCompositeOperation = 'source-over';
+      const h = s.boss.shade;
+      const q = d.createRadialGradient(h.x, h.y, h.r * 0.35, h.x, h.y, h.r * 1.15);
+      q.addColorStop(0, p.night);
+      q.addColorStop(1, `${p.night}00`);
+      d.globalAlpha = 0.94;
+      d.fillStyle = q;
+      d.fillRect(h.x - h.r * 1.2, h.y - h.r * 1.2, h.r * 2.4, h.r * 2.4);
+    }
+    g.drawImage(dark, 0, 0, s.W, s.H);
+  }
+
+  function eyes(s, x, y, a, z, col = '#ffe0a0') {
+    const v = (1 - s.litAt(x, y)) * (1 - dawn);
+    if (v <= 0.02) return;
+    g.globalAlpha = v;
+    for (const q of [1, -1]) blob(g, x + cos(a + q * 0.55) * 13 * z, y + sin(a + q * 0.55) * 13 * z, 4 * z, 3.3 * z, col, 2, 0.05);
+    g.globalAlpha = 1;
+  }
+
+  function ember(x, y, z) {
+    g.fillStyle = '#ff9b3d';
+    g.beginPath();
+    g.arc(x, y, z, 0, TAU);
+    g.fill();
+    g.fillStyle = '#fff3c4';
+    g.beginPath();
+    g.arc(x, y, z * 0.5, 0, TAU);
+    g.fill();
+  }
+
+  // Everything outside this box is solid dark, so nothing under it needs painting
+  function visibleBox(s) {
+    let [x0, y0, x1, y1] = [s.W, s.H, 0, 0];
+    const add = (x, y, r) => { [x0, y0, x1, y1] = [Math.min(x0, x - r), Math.min(y0, y - r), Math.max(x1, x + r), Math.max(y1, y + r)]; };
+    for (const l of s.lights()) add(l.x, l.y, l.r * 1.3);
+    add(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 175 : 92);
+    if (s.charms.includes('firefly')) add(s.firefly.x, s.firefly.y, 70);
+    for (const e of s.embers) add(e.x, e.y, 36);
+    for (const f of s.foes) if (f.k === 'angler') add(f.x, f.y, 36);
+    x0 = Math.max(0, Math.floor(x0));
+    y0 = Math.max(0, Math.floor(y0));
+    return { x: x0, y: y0, w: Math.min(s.W, Math.ceil(x1)) - x0, h: Math.min(s.H, Math.ceil(y1)) - y0 };
+  }
+  function drawPart(image, b, s) {
+    const k = image.width / s.W;
+    g.drawImage(image, b.x * k, b.y * k, b.w * k, b.h * k, b.x, b.y, b.w, b.h);
+  }
+
+  function draw(s, opts = {}) {
+    if (!scene || scene.land !== s.land || scene.W !== s.W) scene = buildLand(s.land, s.W, Math.min(1.6, scale));
+    const { p } = scene;
+    const { lamp, moth, boss } = s;
+    const reach = s.lightRadius() * 1.5 + dawn * Math.hypot(s.W, s.H);
+    const lit = (x, y, pad = 0) => dawn > 0 || opts.day || s.lights().some((l, i) => Math.hypot(x - l.x, y - l.y) < (i ? l.r * 1.4 : reach) + pad) || Math.hypot(x - moth.x, y - moth.y) < 240;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    const k = opts.calm ? 0 : shake * shake * 9;
+    g.translate(sin(t * 61) * k, cos(t * 47) * k);
+    const box = dawn > 0 || opts.day ? { x: 0, y: 0, w: s.W, h: s.H } : visibleBox(s);
+    if (box.w < s.W || box.h < s.H) {
+      g.fillStyle = p.night;
+      g.fillRect(-20, -20, s.W + 40, s.H + 40);
+    }
+    drawPart(scene.paper, box, s);
+
+    rough = 0.13;
+    for (const b of blots) {
+      g.globalAlpha = Math.min(1, (9 - b.t) / 3) * (1 - dawn);
+      blob(g, b.x, b.y, b.r, b.r * 0.8, INK, b.seed, 0.3);
+    }
+    g.globalAlpha = 1;
+    const cast = (x, y, h, fn) => {
+      const [a, b] = [x - lamp.x, y - lamp.y];
+      const q = Math.hypot(a, b) || 1;
+      const m = Math.min(30, 7 + q * 0.06) * h;
+      g.save();
+      g.translate((a / q) * m, (b / q) * m);
+      fn();
+      g.restore();
+    };
+    for (const o of scene.items) if (lit(o.x, o.y, 60)) cast(o.x, o.y, 0.8, () => stampShadow(g, o, o.x, o.y));
+    drawPart(scene.front, box, s);
+    for (const o of s.posts) post(o);
+
+    const creature = (f, ink, live) => {
+      g.save();
+      g.translate(f.x, f.y);
+      g.scale(f.z, f.z);
+      CREATURE[f.k](g, t * f.sp + f.id, f.id * 7 + 3, ink, live, f);
+      g.restore();
+    };
+    const seen = s.foes.filter((f) => lit(f.x, f.y));
+    for (const f of seen) cast(f.x, f.y, 1, () => creature(f, SHADOW, false));
+    if (boss) {
+      const at = boss.masks ? boss.masks[0] : boss;
+      cast(at.x, at.y, 1.2, () => { g.save(); BOSS[boss.k](g, boss, t, SHADOW, false); g.restore(); });
+      g.save();
+      BOSS[boss.k](g, boss, t, INK, true);
+      g.restore();
+    }
+    for (const f of seen) creature(f, INK, true);
+    rough = 0;
+
+    if (dawn < 1) {
+      const r = s.lightRadius();
+      const q = g.createRadialGradient(lamp.x, lamp.y, r * 0.08, lamp.x, lamp.y, r * 1.1 + dawn * s.W * 2);
+      q.addColorStop(0, '#ffffff');
+      q.addColorStop(0.5, '#ffe7bd');
+      q.addColorStop(1, dawn > 0.3 ? '#ffe7bd' : p.tint);
+      g.globalCompositeOperation = 'multiply';
+      g.fillStyle = q;
+      g.fillRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40);
+      g.globalCompositeOperation = 'source-over';
+      if (s.wind.on) gusts(s);
+      paintDark(s, opts);
+    }
+
+    // Everything from here on glows, so the dark does not hide it
+    for (const f of s.foes) {
+      if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
+      else if (f.k !== 'angler' || f.dive > 0) eyes(s, f.x, f.y, f.a, f.z * 1.2, f.hot ? '#ff5b45' : undefined);
+    }
+    if (boss) bossGlow(s, boss);
+    g.lineCap = 'round';
+    for (let i = 1; i < trail.length; i++) {
+      g.globalAlpha = (i / trail.length) * 0.4 * (1 - dawn);
+      g.strokeStyle = `rgb(${GLOW})`;
+      g.lineWidth = i * 2.4;
+      g.beginPath();
+      g.moveTo(...trail[i - 1]);
+      g.lineTo(...trail[i]);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = '#ffd58a';
+    g.lineWidth = s.down ? 1.6 : 3;
+    g.setLineDash(s.down ? [5, 8] : []);
+    g.beginPath();
+    g.moveTo(moth.x, moth.y);
+    g.quadraticCurveTo((moth.x + lamp.x) / 2, (moth.y + lamp.y) / 2 + (s.down ? 0 : 16), lamp.x, lamp.y - 30);
+    g.stroke();
+    g.setLineDash([]);
+    const q = g.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, 130);
+    q.addColorStop(0, `rgba(${GLOW},.8)`);
+    q.addColorStop(1, `rgba(${GLOW},0)`);
+    g.globalCompositeOperation = 'lighter';
+    g.globalAlpha = 0.25 + 0.35 * s.fuel;
+    g.fillStyle = q;
+    g.fillRect(lamp.x - 130, lamp.y - 130, 260, 260);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    for (const e of s.embers) ember(e.x, e.y, (6 + sin(t * 7 + e.x) * 1.5) * (e.t > 11 ? 0.7 : 1));
+    if (s.charms.includes('firefly')) ember(s.firefly.x, s.firefly.y, s.firefly.cd > 0 ? 3 : 5);
+    for (const r of rings) {
+      g.globalAlpha = 1 - r.t / 0.55;
+      g.strokeStyle = r.col;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(r.x, r.y, 20 + (r.t / 0.55) * r.r, 0, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+    if (s.down && s.lure() > 0) {
+      // How long it will go on fooling them
+      g.strokeStyle = s.ripe() ? '#ffffff' : '#ffe0a0';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(lamp.x, lamp.y, 48, -Math.PI / 2, -Math.PI / 2 + TAU * s.lure());
+      g.stroke();
+    }
+    lantern(g, lamp, s.charms.includes('bigLantern'));
+    const blink = s.inv > 0 && s.time > 1.6 && s.mode === 'play' && (opts.calm ? sin(t * 8) > 0.6 : sin(t * 28) > 0.35);
+    if (s.mode !== 'lost' && !blink) {
+      g.save();
+      g.translate(moth.x, moth.y);
+      g.rotate(moth.a);
+      wings(g, t, WING, '#2f7f78', MARK);
+      blob(g, 0, 0, 16, 6.5, '#ffdc96', 8);
+      g.restore();
+    }
+    for (const o of sparks) {
+      g.globalAlpha = 1 - o.t / 0.8;
+      g.fillStyle = '#ffd27a';
+      g.fillRect(o.x, o.y, 4, 4);
+    }
+    g.globalAlpha = 1;
+  }
+
+  function post(o) {
+    const p = scene.p;
+    shape(g, [[o.x - 9, o.y + 30], [o.x - 5, o.y - 6], [o.x + 5, o.y - 6], [o.x + 9, o.y + 30]], p.trunk);
+    shape(g, [[o.x - 24, o.y - 30], [o.x, o.y - 48], [o.x + 24, o.y - 30]], p.trunk);
+    shape(g, [[o.x - 15, o.y - 5], [o.x - 17, o.y - 30], [o.x + 17, o.y - 30], [o.x + 15, o.y - 5]], o.lit > 0 ? '#fff0b8' : p.shade);
+  }
+
+  function gusts(s) {
+    g.strokeStyle = '#ffffffb0';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let i = 0; i < 26; i++) {
+      const v = 420 + (i % 5) * 90;
+      const x = (((i * 197 + s.wind.x * t * v) % s.W) + s.W) % s.W;
+      const y = (((i * 131 + s.wind.y * t * v) % s.H) + s.H) % s.H;
+      g.moveTo(x, y);
+      g.lineTo(x - s.wind.x * 54, y - s.wind.y * 54);
+    }
+    g.stroke();
+  }
+
+  function bossGlow(s, b) {
+    const hot = '#ff8a5b';
+    if (b.masks) {
+      for (const m of b.masks) if (m.hp > 0) eyes(s, m.x, m.y, m.a, 2, hot);
+      return;
+    }
+    if (b.k === 'heron') {
+      if (b.state === 'aim') {
+        // Where it will strike, shrinking as the moment comes
+        g.strokeStyle = '#ff5b45';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(b.tx, b.ty, 34 + b.t * 70, 0, TAU);
+        g.stroke();
+      }
+      const out = b.state === 'stuck';
+      eyes(s, out ? b.tx : b.x + cos(b.a) * 62, out ? b.ty : b.y - 74 + sin(b.a) * 26, b.a, 1.4, b.state === 'aim' ? '#ff5b45' : hot);
+      return;
+    }
+    if (b.k === 'stag' && b.state === 'paw') {
+      g.save();
+      g.translate(b.x, b.y);
+      g.rotate(b.a);
+      g.globalAlpha = 0.28;
+      g.fillStyle = '#ff5b45';
+      g.fillRect(60, -40, 1500, 80);
+      g.restore();
+    }
+    if (b.shade) {
+      // Its lantern hurts, so its outline always shows
+      const h = b.shade;
+      g.strokeStyle = '#a77bff';
+      g.globalAlpha = 0.65 + 0.25 * sin(t * 6);
+      g.lineWidth = 3;
+      g.beginPath();
+      g.ellipse(h.x, h.y, 28, 32, 0, 0, TAU);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    eyes(s, b.x + (b.k === 'stag' ? cos(b.a) * 62 : 0), b.y + (b.k === 'stag' ? sin(b.a) * 62 : 0), b.a, 1.7, b.k === 'inkmoth' ? '#c79bff' : hot);
+  }
+
+  return { resize, step, draw, fx, setDawn: (v) => { dawn = v; } };
+}
+
+/** Icons for the wings you have left. */
+export function drawWing(x, cx, cy, full) {
+  x.globalAlpha = full ? 1 : 0.2;
+  x.fillStyle = WING;
+  for (const q of [-1, 1]) {
+    x.beginPath();
+    x.ellipse(cx + q * 7, cy - 3, 8, 6, q * 0.6, 0, TAU);
+    x.fill();
+    x.beginPath();
+    x.ellipse(cx + q * 5, cy + 6, 5, 4, -q * 0.5, 0, TAU);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+}
