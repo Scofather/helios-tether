@@ -1,4 +1,4 @@
-import { WORLD_H, LANDS } from './data.js';
+import { WORLD_H, LANDS, layScenery } from './data.js';
 
 // Two hands draw this world. Ink is wet and ragged; paper is cut clean.
 const TAU = Math.PI * 2;
@@ -204,10 +204,7 @@ export function buildLand(land, W, scale) {
   const f = front.getContext('2d');
   const cuts = new Map();
   const soft = 0.4 * scale; // shadows need little detail
-  const items = Array.from({ length: Math.round((W * H) / 36000) }, (_, i) => ({
-    k: p.decor[i % p.decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
-    x: W * ((i * 0.7549 + 0.12 + land * 0.17) % 1), y: H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
-  })).sort((a, b) => a.y - b.y);
+  const items = layScenery(land, W).map((o) => ({ ...o, x: o.u * W })).sort((a, b) => a.y - b.y);
   const paint = (x, o, dx, dy, flat) => {
     x.save();
     x.translate(dx, dy);
@@ -216,9 +213,23 @@ export function buildLand(land, W, scale) {
     SCENERY[o.k](x, p, seeded(o.seed), flat, o.seed);
     x.restore();
   };
+  /** Paints everything still standing. Done again only when something has burned down. */
+  const stand = (ash) => {
+    f.clearRect(0, 0, W, H);
+    for (const o of items) {
+      if (ash.has(o.i)) {
+        rough = 0.13;
+        blob(f, o.x, o.y, 46 * o.size, 15 * o.size, '#1c1016b0', o.seed, 0.3);
+        blob(f, o.x + 4, o.y - 3, 24 * o.size, 8 * o.size, '#6b5a60a0', o.seed + 1, 0.3);
+        rough = 0;
+        continue;
+      }
+      paint(f, o, o.x - 2, o.y - 2, p.edge);
+      paint(f, o, o.x, o.y, '');
+    }
+  };
+  stand(new Set());
   for (const o of items) {
-    paint(f, o, o.x - 2, o.y - 2, p.edge);
-    paint(f, o, o.x, o.y, '');
     if (!cuts.has(o.n)) {
       const whole = canvasOf(SPRITE * soft, SPRITE * soft);
       const x = whole.getContext('2d', { willReadFrequently: true });
@@ -231,7 +242,7 @@ export function buildLand(land, W, scale) {
     }
     o.cut = cuts.get(o.n);
   }
-  return { land, W, H, p, paper, front, items };
+  return { land, W, H, p, paper, front, items, stand, burnt: 0 };
 }
 
 const stampShadow = (g, o, x, y) => g.drawImage(o.cut.c, x + o.cut.dx, y + o.cut.dy, o.cut.w, o.cut.h);
@@ -414,6 +425,8 @@ const BOSS = {
   },
 };
 
+const FLOCK = ['#8fb6b0', '#d98a9a', '#b79be0', '#e0b46a'];
+
 function wings(x, t, wing, under, spot) {
   const u = 0.55 + 0.45 * sin(t * 17);
   for (const q of [1, -1]) {
@@ -544,6 +557,7 @@ export function createPainter(canvas) {
     hole(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 170 : 88, 0.75);
     if (s.charms.includes('firefly')) hole(s.firefly.x, s.firefly.y, 66, 0.8);
     for (const e of s.embers) hole(e.x, e.y, 34, 0.6);
+    for (const f of s.flock) hole(f.x, f.y, 40, 0.6);
     for (const f of s.foes) if (f.k === 'angler' && s.litAt(f.x, f.y) < 0.4) hole(f.x, f.y, 34, f.dive > 0 ? 0.85 : 0.35);
     if (s.boss?.shade) {
       // The other lantern puts the night back
@@ -560,6 +574,7 @@ export function createPainter(canvas) {
   }
 
   function eyes(s, x, y, a, z, col = '#ffe0a0') {
+    if (s.omen === 'hush') return;
     const v = (1 - s.litAt(x, y)) * (1 - dawn);
     if (v <= 0.02) return;
     g.globalAlpha = v;
@@ -586,6 +601,7 @@ export function createPainter(canvas) {
     add(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 175 : 92);
     if (s.charms.includes('firefly')) add(s.firefly.x, s.firefly.y, 70);
     for (const e of s.embers) add(e.x, e.y, 36);
+    for (const f of s.flock) add(f.x, f.y, 42);
     for (const f of s.foes) if (f.k === 'angler') add(f.x, f.y, 36);
     x0 = Math.max(0, Math.floor(x0));
     y0 = Math.max(0, Math.floor(y0));
@@ -600,6 +616,11 @@ export function createPainter(canvas) {
     if (!scene || scene.land !== s.land || scene.W !== s.W) scene = buildLand(s.land, s.W, Math.min(1.6, scale));
     const { p } = scene;
     const { lamp, moth, boss } = s;
+    const ash = s.plants.filter((o) => o.ash);
+    if (ash.length !== scene.burnt) {
+      scene.burnt = ash.length;
+      scene.stand(new Set(ash.map((o) => o.i)));
+    }
     const reach = s.lightRadius() * 1.5 + dawn * Math.hypot(s.W, s.H);
     const lit = (x, y, pad = 0) => dawn > 0 || opts.day || s.lights().some((l, i) => Math.hypot(x - l.x, y - l.y) < (i ? l.r * 1.4 : reach) + pad) || Math.hypot(x - moth.x, y - moth.y) < 240;
     g.setTransform(scale, 0, 0, scale, 0, 0);
@@ -627,7 +648,7 @@ export function createPainter(canvas) {
       fn();
       g.restore();
     };
-    for (const o of scene.items) if (lit(o.x, o.y, 60)) cast(o.x, o.y, 0.8, () => stampShadow(g, o, o.x, o.y));
+    for (const o of scene.items) if (!s.plants[o.i]?.ash && lit(o.x, o.y, 60)) cast(o.x, o.y, 0.8, () => stampShadow(g, o, o.x, o.y));
     drawPart(scene.front, box, s);
     for (const o of s.posts) post(o);
 
@@ -660,11 +681,24 @@ export function createPainter(canvas) {
       g.fillStyle = q;
       g.fillRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40);
       g.globalCompositeOperation = 'source-over';
+      // Firelight lifts the colours the lantern is too far away to reach
+      for (const l of s.lights().slice(1)) {
+        const w = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
+        w.addColorStop(0, 'rgba(255,176,84,.62)');
+        w.addColorStop(1, 'rgba(255,120,60,0)');
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = w;
+        g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
+        g.globalCompositeOperation = 'source-over';
+      }
       if (s.wind.on) gusts(s);
       paintDark(s, opts);
     }
 
     // Everything from here on glows, so the dark does not hide it
+    for (const o of s.plants) if (o.fire > 0) flames(o);
+      else if (o.heat > 0.05) smoulder(o);
+    if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
       else if (f.k !== 'angler' || f.dive > 0) eyes(s, f.x, f.y, f.a, f.z * 1.2, f.hot ? '#ff5b45' : undefined);
@@ -718,6 +752,14 @@ export function createPainter(canvas) {
       g.stroke();
     }
     lantern(g, lamp, s.charms.includes('bigLantern'));
+    for (const [i, f] of s.flock.entries()) {
+      g.save();
+      g.translate(f.x, f.y);
+      g.rotate(f.a);
+      g.scale(0.5, 0.5);
+      wings(g, t + i * 0.7, WING, FLOCK[i % FLOCK.length], MARK);
+      g.restore();
+    }
     const blink = s.inv > 0 && s.time > 1.6 && s.mode === 'play' && (opts.calm ? sin(t * 8) > 0.6 : sin(t * 28) > 0.35);
     if (s.mode !== 'lost' && !blink) {
       g.save();
@@ -733,6 +775,49 @@ export function createPainter(canvas) {
       g.fillRect(o.x, o.y, 4, 4);
     }
     g.globalAlpha = 1;
+  }
+
+  function flames(o) {
+    const size = Math.min(1, o.fire, (7 - o.fire) * 2 + 0.3);
+    for (const [w, h, col, k] of [[34, 86, '#e8532f', 0], [25, 64, '#ff9b3d', 1], [14, 40, '#fff0b0', 2]]) {
+      for (const q of [-1, 0, 1]) {
+        const x = o.x + q * w * 0.62;
+        const lean = sin(t * 9 + q * 2 + k + o.i) * 9;
+        const top = (h * (q ? 0.72 : 1) + sin(t * 13 + q + o.i) * 8) * size;
+        shape(g, curve([[x - w * 0.42 * size, o.y + 6], [x - w * 0.36 * size, o.y - top * 0.4], [x + lean, o.y + 4 - top], [x + w * 0.36 * size, o.y - top * 0.4], [x + w * 0.42 * size, o.y + 6]], 4), col);
+      }
+    }
+  }
+
+  function smoulder(o) {
+    g.globalAlpha = o.heat * 0.7;
+    for (let i = 0; i < 4; i++) {
+      const u = (t * 0.7 + i / 4) % 1;
+      blob(g, o.x + sin(u * 6 + i) * 9, o.y - 24 - u * 58, 5 + u * 9, 5 + u * 8, i % 2 ? '#ff9b3d' : '#c9a58c', i, 0.1);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // In the dark, a pale flutter every couple of seconds. In the light, a moth bound in ink.
+  function lostMoth(s, m) {
+    const near = s.litAt(m.x, m.y);
+    const flutter = Math.max(0, sin(t * 2.6)) ** 6;
+    g.save();
+    g.translate(m.x, m.y);
+    g.rotate(sin(t * 3) * 0.2 - 1.2);
+    g.scale(0.62, 0.62);
+    g.globalAlpha = Math.max(near, flutter * 0.75);
+    wings(g, near > 0.5 ? t * 0.6 : t, WING, '#8fb6b0', '#c79bff');
+    g.globalAlpha = near * (1 - m.warm);
+    for (const q of [-1, 1]) brush(g, [[-26, -30 * q], [4, 0], [22, 26 * q]], 8, INK, 5 + q);
+    g.restore();
+    g.globalAlpha = 1;
+    if (m.warm <= 0) return;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(m.x, m.y, 36, -Math.PI / 2, -Math.PI / 2 + TAU * m.warm);
+    g.stroke();
   }
 
   function post(o) {
@@ -814,4 +899,21 @@ export function drawWing(x, cx, cy, full) {
     x.fill();
   }
   x.globalAlpha = 1;
+}
+
+/** What a land remembers of you, along the top of its panel. */
+export function drawKeepsakes(x, w, moths, of, green) {
+  x.fillStyle = '#1c0f1fb8';
+  x.fillRect(0, 22, w, 60);
+  for (let i = 0; i < of; i++) {
+    x.save();
+    x.translate(w / 2 + (i - (of - 1) / 2) * 52 - (green ? 24 : 0), 52);
+    x.scale(1.5, 1.5);
+    drawWing(x, 0, 0, i < moths);
+    x.restore();
+  }
+  if (!green) return;
+  const cx = w / 2 + ((of - 1) / 2) * 52 + 30;
+  shape(x, curve([[cx - 13, 64], [cx - 12, 42], [cx + 8, 32], [cx + 12, 52], [cx - 13, 64]], 5), '#4fb089');
+  brush(x, [[cx - 17, 70], [cx - 3, 52], [cx + 7, 39]], 3, '#e6fff2', 1);
 }

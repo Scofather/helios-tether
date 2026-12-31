@@ -73,8 +73,8 @@ const PLAYERS = {
   },
 };
 
-export function playNight(player, { land = 0, charms = [], seed = 1, width = 1240, endless = false, limit = 420, pinFuel } = {}) {
-  const s = createNight({ land, charms, seed, width, endless });
+export function playNight(player, { land = 0, charms = [], seed = 1, width = 1240, endless = false, limit = 420, pinFuel, omen = '' } = {}) {
+  const s = createNight({ land, charms, seed, width, endless, omen });
   const rng = createRng(seed * 77 + 5);
   for (let i = 0; i < limit * 60 && s.mode !== 'won' && s.mode !== 'lost'; i++) {
     if (s.mode === 'charm') s.chooseCharm(s.charmChoices[0]);

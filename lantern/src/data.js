@@ -69,3 +69,27 @@ export const CHARMS = {
   emberCall: { name: 'Ember call', desc: 'Embers come to you from anywhere.' },
   moonEyes: { name: 'Moon eyes', desc: 'You see further in the dark, and what comes near you slows.' },
 };
+
+/** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1. */
+export function layScenery(land, width) {
+  const { decor } = LANDS[land];
+  return Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
+    i, k: decor[i % decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
+    u: (i * 0.7549 + 0.12 + land * 0.17) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
+  }));
+}
+export const BURNS = new Set(['grass', 'reed', 'tree', 'pine', 'house', 'spire']);
+
+export const MOTHS_PER_NIGHT = 3;
+
+// The daily Long Night has one of these. The day picks it, so everyone gets the same.
+export const OMENS = {
+  gale: { name: 'Gale', desc: 'The wind never rests for long.' },
+  drought: { name: 'Drought', desc: 'Everything catches fire, and fire runs.' },
+  lamplight: { name: 'Lamplight', desc: 'Four street lamps in every land.' },
+  swarm: { name: 'Swarm', desc: 'Far more of them, and far more embers.' },
+  hush: { name: 'Hush', desc: 'Their eyes are closed. You will not see them coming.' },
+};
+export const omenOf = (day) => Object.keys(OMENS)[day % Object.keys(OMENS).length];
+/** Days since 1970 in UTC: one number that is the same everywhere. */
+export const dayNumber = (ms = Date.now()) => Math.floor(ms / 86400000);
