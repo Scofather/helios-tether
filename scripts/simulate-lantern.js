@@ -7,6 +7,12 @@ import { rollCharms } from '../lantern/src/sim.js';
 
 const PLAYERS = {
   still: () => {},
+  // Sets the lantern down and hides in the far corner
+  hider: (s) => {
+    if (!s.down) s.toggle();
+    s.aim.x = s.lamp.x > s.W / 2 ? 30 : s.W - 30;
+    s.aim.y = s.H - 30;
+  },
   // Circles with its eyes shut
   circler: (s) => {
     s.aim.x = s.W / 2 + Math.cos(s.time * 2.6) * 150;
@@ -62,17 +68,18 @@ const PLAYERS = {
     s.aim.x = m.x + (ax / l) * 120;
     s.aim.y = m.y + (ay / l) * 120;
     const round = s.foes.filter((f) => Math.hypot(f.x - s.lamp.x, f.y - s.lamp.y) < 90).length;
-    if (!s.down && !b && s.foes.length > 5 && rng() < 0.05) s.toggle();
+    if (!s.down && !b && s.foes.length > 5 && rng() < (s.charms.includes('hotGlass') ? 0.2 : 0.05)) s.toggle();
     else if (s.down && (round >= 3 || best < 90 || b)) s.toggle();
   },
 };
 
-export function playNight(player, { land = 0, charms = [], seed = 1, width = 1240, endless = false, limit = 420 } = {}) {
+export function playNight(player, { land = 0, charms = [], seed = 1, width = 1240, endless = false, limit = 420, pinFuel } = {}) {
   const s = createNight({ land, charms, seed, width, endless });
   const rng = createRng(seed * 77 + 5);
   for (let i = 0; i < limit * 60 && s.mode !== 'won' && s.mode !== 'lost'; i++) {
     if (s.mode === 'charm') s.chooseCharm(s.charmChoices[0]);
     if (i % 9 === 0) PLAYERS[player](s, rng);
+    if (pinFuel !== undefined) s.fuel = pinFuel;
     s.step(1 / 60);
   }
   return s;

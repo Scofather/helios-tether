@@ -5,6 +5,12 @@ export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const SWING_SPEED = 120; // slower than this, the lantern only shines
+const LURE_SECONDS = 6; // how long a lantern left alone stays interesting
+const EMBER_LIGHT = 0.12;
+const DARK_PACE = 1.4; // ink runs in the dark and drags its feet in the light
+const LIT_PACE = 0.85;
+// The first watch of the first land introduces its three creatures by the clock
+const OPENING = [[12, 'crow'], [25, 'mask']];
 
 export function createRng(seed) {
   let s = seed >>> 0 || 1;
@@ -27,16 +33,16 @@ export function rollCharms(owned, rng, count = 3) {
  * One night. `land` is an index into LANDS; `endless` keeps going past the first boss.
  * `emit(type, detail)` reports what happened, for sound, hints and screens.
  */
-export function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {} } = {}) {
+export function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null } = {}) {
   const rng = createRng(seed);
-  const W = width;
+  let W = width; // follows the screen: see resize
   const H = WORLD_H;
   const s = {
     W, H, land, endless, charms: [...charms], rng, emit,
     mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
-    down: false, pull: false,
+    down: false, pull: false, downTime: 0, introduced: 0,
     moth: { x: W * 0.58, y: H * 0.45, vx: 0, vy: 0, a: 0 },
     lamp: { x: W * 0.46, y: H * 0.5, vx: 0, vy: 0 },
     aim: { x: W * 0.58, y: H * 0.45 },
@@ -48,7 +54,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   s.lives = maxLives();
   s.maxLives = maxLives;
 
-  const lightRadius = () => H * (0.24 + 0.24 * s.fuel);
+  const lightRadius = () => H * (0.16 + 0.32 * s.fuel);
   s.lightRadius = lightRadius;
   s.lights = () => [{ x: s.lamp.x, y: s.lamp.y, r: lightRadius() }, ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) }))];
 
@@ -71,7 +77,28 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     const n = LANDS[s.land].posts || 0;
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
+  if (from) {
+    // Picks up at the start of the watch the page was closed in
+    for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath']) s[k] = from[k];
+    s.lives = Math.min(from.lives, maxLives());
+    s.inv = 2;
+  }
   placePosts();
+
+  /** What it takes to come back to this watch later. */
+  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath });
+
+  /** The screen changed shape: stretch the whole night to fit it. */
+  s.resize = (w) => {
+    const k = w / W;
+    W = w;
+    s.W = w;
+    const b = s.boss;
+    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
+    if (b?.pts) for (const p of b.pts) p[0] *= k;
+    if (b?.tx) b.tx *= k;
+    fromX = s.lamp.x;
+  };
 
   s.addFoe = (k, x, y) => {
     if (x === undefined) {
@@ -111,7 +138,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   s.hurt = (by) => {
     if (s.inv > 0 || s.mode !== 'play') return;
     s.lives -= 1;
-    s.inv = 1.7;
+    s.inv = has('quickWings') ? 2.7 : 1.7;
     emit('hurt', { by, lives: s.lives });
     for (const f of s.foes) {
       const q = Math.hypot(f.x - s.moth.x, f.y - s.moth.y) || 1;
@@ -140,6 +167,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     s.hinted.add('drop');
     if (!s.down) {
       s.down = true;
+      s.downTime = 0;
       s.pull = false;
       s.lamp.vx = s.lamp.vy = 0;
       emit('setdown', {});
@@ -158,7 +186,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     const ux = s.lamp.x - fromX;
     const uy = s.lamp.y - fromY;
     const m = clamp(((x - fromX) * ux + (y - fromY) * uy) / (ux * ux + uy * uy || 1), 0, 1);
-    return Math.hypot(x - fromX - ux * m, y - fromY - uy * m) < r + (has('bigLantern') ? 34 : 24);
+    return Math.hypot(x - fromX - ux * m, y - fromY - uy * m) < r + (has('bigLantern') ? 33 : has('longString') ? 30 : 24);
   };
   s.lampStrikes = (x, y, r) => s.lampSpeed() > SWING_SPEED && s.lampTouches(x, y, r);
 
@@ -210,7 +238,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     s.spawnT -= dt;
     if (s.boss) {
       if (s.spawnT <= 0 && s.foes.length < 2 && s.boss.k !== 'twins') {
-        s.spawnT = 4.2;
+        s.spawnT = 5;
         s.addFoe('crawler'); // keeps embers coming, so the light can be won back mid-fight
       }
       if (s.boss.k === 'twins' && s.spawnT <= 0 && s.foes.length < 2) {
@@ -221,20 +249,23 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     }
     s.watchTime += dt;
     const step = s.watch % 3;
-    const depth = s.endless ? s.watch : s.land * 0.6 + step * 1.8;
+    const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
       if (step === 2) {
         s.boss = createBoss(land.boss, s, s.endless ? 1 + s.bosses * 0.18 : 1);
         s.watchTime = 0;
         s.lives = Math.min(maxLives(), s.lives + 1);
         emit('boss', { k: land.boss, text: land.bossHint });
-        if (s.endless) s.watch += 0;
         return;
       }
       s.lives = Math.min(maxLives(), s.lives + 1);
       emit('watch', { watch: s.watch + 1 });
       nextWatch();
       return;
+    }
+    if (s.land === 0 && s.watch === 0 && s.watchTime > (OPENING[s.introduced]?.[0] ?? Infinity)) {
+      s.addFoe(OPENING[s.introduced][1]);
+      s.introduced += 1;
     }
     const cap = Math.min(12, 5 + depth * 0.8);
     if (s.spawnT > 0 || s.foes.length >= cap) return;
@@ -252,13 +283,14 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     const def = FOES[f.k];
     f.t += dt;
     f.cd -= dt;
-    const pace = def.speed * (1 + Math.min(0.5, (s.endless ? s.watch * 0.025 : s.land * 0.05)));
-    const lured = s.down && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
+    const lit = s.litAt(f.x, f.y);
+    const nerve = f.k === 'mask' || f.k === 'snuffer' ? 1 : lit > 0.4 || (has('moonEyes') && Math.hypot(f.x - moth.x, f.y - moth.y) < 170) ? LIT_PACE : DARK_PACE;
+    const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.9 + s.land * 0.03);
+    const lured = s.down && s.downTime < LURE_SECONDS && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
     const target = lured || f.k === 'snuffer' ? lamp : moth;
     const ax = target.x - f.x;
     const ay = target.y - f.y;
     const d = Math.hypot(ax, ay) || 1;
-    const lit = s.litAt(f.x, f.y);
     let vx = 0;
     let vy = 0;
     f.a = Math.atan2(moth.y - f.y, moth.x - f.x);
@@ -354,7 +386,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
     else if (s.down && has('hotGlass') && Math.hypot(f.x - lamp.x, f.y - lamp.y) < 84) {
       f.burn += dt;
-      if (f.burn > 2.2) {
+      if (f.burn > 1.2) {
         f.burn = 0;
         s.hitFoe(f);
       }
@@ -416,10 +448,10 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
         }
       }
     } else if (!s.down) {
-      const slack = Math.max(0, q - (has('longString') ? 150 : 112));
+      const slack = Math.max(0, q - (has('longString') ? 136 : 112));
       lamp.vx += ((x / q) * slack * 30 - (y / q) * 50 + s.wind.on * s.wind.x * 420) * dt;
       lamp.vy += ((y / q) * slack * 30 + (x / q) * 50 + s.wind.on * s.wind.y * 420) * dt;
-      const drag = Math.pow(0.24, dt);
+      const drag = Math.pow(has('longString') ? 0.36 : 0.24, dt);
       lamp.vx *= drag;
       lamp.vy *= drag;
     }
@@ -438,8 +470,16 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     }
     if (s.mode === 'won') return;
 
-    s.fuel = Math.max(0, s.fuel - dt / (has('slowWick') ? 48 : 34));
-    if (s.fuel < 0.28) hint('dim', 'Your light is dying. Gather the embers they leave.');
+    if (s.down) {
+      s.downTime += dt;
+      if (s.downTime >= LURE_SECONDS && s.downTime - dt < LURE_SECONDS) {
+        emit('bored', {});
+        hint('bored', 'A lantern left alone stops fooling them. Pull it back.');
+      }
+    }
+    // Left on the ground it burns faster, so the lure is a move and not a home
+    s.fuel = Math.max(0, s.fuel - ((s.down && !has('hotGlass') ? 1.6 : 1) * (s.endless ? 1 + s.watch * 0.05 : 1) * dt) / (has('slowWick') ? 25 : 18));
+    if (s.fuel < 0.35) hint('dim', 'Your light is dying. Gather the embers they leave.');
     if (s.kills >= 3 && s.time > 9) hint('drop', 'Set the lantern down. They gather round it. Then pull it back through them.');
 
     direct(dt);
@@ -458,7 +498,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
       if (b.cd <= 0) {
         const f = s.foes.find((o) => Math.hypot(o.x - moth.x, o.y - moth.y) < 105);
         if (f) {
-          b.cd = 4;
+          b.cd = 7;
           emit('zap', { x: f.x, y: f.y });
           s.hitFoe(f);
           s.foes = s.foes.filter((o) => !o.dead);
@@ -476,7 +516,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
         e.y += (b / d) * 330 * dt;
       }
       if (d < 26 && e.t < 90) {
-        s.fuel = Math.min(1, s.fuel + 0.15 * (has('richEmbers') ? 1.5 : 1));
+        s.fuel = Math.min(1, s.fuel + EMBER_LIGHT * (has('richEmbers') ? 1.8 : 1));
         e.t = 99;
         emit('ember', {});
       }

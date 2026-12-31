@@ -28,6 +28,7 @@
     <h1>Lantern</h1>
     <p>The ink is eating the paper world.<br />Swing your light through it, and last until dawn.</p>
     <div class="row">
+      <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
       <button id="options" type="button">Settings</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
@@ -47,8 +48,8 @@
   </section>
 
   <section id="end" class="screen" hidden>
-    <h2 id="endtitle"></h2>
-    <p id="endtext"></p>
+    <div class="slab"><h2 id="endtitle"></h2>
+    <p id="endtext"></p></div>
     <div id="board" hidden></div>
     <div class="row"><button id="again" type="button" class="main"></button><button id="tomap" type="button">The folding screen</button></div>
   </section>

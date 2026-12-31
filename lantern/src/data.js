@@ -30,16 +30,16 @@ export const LANDS = [
     decor: ['grass', 'stone', 'grass', 'tree', 'grass', 'pool'],
   },
   {
-    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
-    mix: [[['crawler', 3], ['blot', 1]], [['crawler', 2], ['crow', 2], ['blot', 2]], [['crow', 2], ['blot', 2], ['mask', 2]]],
-    bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
-    decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
-  },
-  {
     id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true,
     mix: [[['crawler', 3], ['snuffer', 1]], [['crow', 2], ['snuffer', 2], ['mask', 1]], [['crow', 2], ['snuffer', 2], ['mask', 2], ['blot', 1]]],
     bands: ['#eef2f3', '#d6e2ea', '#bfd1df', '#a9c0d4'], edge: '#ffffff', shade: '#4a5f86', trunk: '#4a587c', soft: '#5d86a6', bloom: '#dc4a5c', top: '#ffffff', night: '#080a12', tint: '#6f84ab',
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],
+  },
+  {
+    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
+    mix: [[['crawler', 5], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1], ['mask', 1]]],
+    bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
+    decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
   },
   {
     id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4,
@@ -49,23 +49,23 @@ export const LANDS = [
   },
   {
     id: 'well', name: 'The Inkwell', boss: 'inkmoth', bossHint: 'It is what you would be with no light at all.', posts: 2,
-    mix: [[['crawler', 3], ['mask', 2], ['blot', 2]], [['crawler', 2], ['crow', 2], ['snuffer', 2], ['angler', 1]], [['crawler', 2], ['mask', 3], ['crow', 2], ['snuffer', 1], ['blot', 1], ['angler', 1]]],
+    mix: [[['crawler', 4], ['mask', 1], ['blot', 1]], [['crawler', 2], ['crow', 2], ['snuffer', 2], ['angler', 1]], [['crawler', 2], ['mask', 3], ['crow', 2], ['snuffer', 1], ['blot', 1], ['angler', 1]]],
     bands: ['#de7a62', '#c4585a', '#a24452', '#80374c'], edge: '#ffc79a', shade: '#33112b', trunk: '#4d1838', soft: '#7a2b4a', bloom: '#ffb04a', top: '#ffd2a0', night: '#0b0509', tint: '#94394f',
     decor: ['spire', 'grass', 'spire', 'stone', 'grass', 'spire'],
   },
 ];
 
 export const CHARMS = {
-  longString: { name: 'Long string', desc: 'The lantern swings a third wider.' },
+  longString: { name: 'Long string', desc: 'The lantern swings wider, and catches what it nearly missed.' },
   bigLantern: { name: 'Great lantern', desc: 'It hits a third more around it.' },
-  richEmbers: { name: 'Rich embers', desc: 'Every ember gives half as much light again.' },
+  richEmbers: { name: 'Rich embers', desc: 'Every ember gives nearly twice the light.' },
   extraWing: { name: 'Fourth wing', desc: 'You can be caught once more.' },
   slowWick: { name: 'Slow wick', desc: 'The light fades a third slower.' },
   firefly: { name: 'Firefly', desc: 'A friend circles you and burns what comes close.' },
   flare: { name: 'Homecoming flare', desc: 'A pulled lantern bursts when it reaches you.' },
-  hotGlass: { name: 'Hot glass', desc: 'Set down, the lantern slowly burns what gathers.' },
-  quickWings: { name: 'Quick wings', desc: 'You fly a fifth faster.' },
+  hotGlass: { name: 'Hot glass', desc: 'Set down, the lantern burns what gathers, and wastes no light.' },
+  quickWings: { name: 'Quick wings', desc: 'You fly a fifth faster, and slip away for longer when caught.' },
   secondBreath: { name: 'Second breath', desc: 'Once a night, being caught for the last time is not the end.' },
   emberCall: { name: 'Ember call', desc: 'Embers come to you from anywhere.' },
-  moonEyes: { name: 'Moon eyes', desc: 'You see further around yourself in the dark.' },
+  moonEyes: { name: 'Moon eyes', desc: 'You see further in the dark, and what comes near you slows.' },
 };

@@ -8,7 +8,8 @@
 - One thumb flies; one button sets the lantern down or pulls it back. Nothing else to learn.
 - You see eyes in the dark before you see what owns them.
 - Light shrinks all night and is refilled only by embers from burned monsters.
-- Only a moving lantern burns. Set down, it lures.
+- Only a moving lantern burns. Set down, it lures for six seconds and burns light faster: a move, never a place to hide.
+- Ink runs in the dark and drags in the light, so where the light is always matters.
 
 **Shape.** Five nights, each with its own land, one new creature or feature, three watches and a boss. A charm (one of three) after each first clear. The Long Night is endless, with a charm each watch and a boss every third.
 

@@ -2,7 +2,7 @@ import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } from './data.js';
 import { createNight, rollCharms, clamp } from './sim.js';
 import { createPainter, buildLand, paintVista, drawWing } from './art.js';
 import { createAudio } from './audio.js';
-import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed } from './save.js';
+import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, MAX_RETURNS } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -40,17 +40,29 @@ function resize() {
   view.style.width = `${worldW * unit}px`;
   view.style.height = `${WORLD_H * unit}px`;
   painter.resize(worldW, Math.min(1.6, unit * Math.min(2, window.devicePixelRatio || 1)));
-  if (!night) return;
-  // A turned phone changes the world's width; keep everyone inside it
-  const k = worldW / night.W;
-  night.W = worldW;
-  for (const o of [night.moth, night.lamp, night.aim, ...night.foes, ...night.embers, ...night.posts]) o.x *= k;
+  if (night && night.W !== worldW) night.resize(worldW);
 }
 
 // ---- telling the player things ----
-function say(text, seconds = 6) {
+// One thing at a time. Tips wait their turn; news of a boss goes to the front and cannot be talked over.
+const waiting = [];
+let urgent = false;
+function say(text, seconds = 6, first = false) {
+  if (first) waiting.length = 0;
+  else if ($('hint').textContent && (urgent || waiting.length || hintTime > 0.6)) {
+    if (waiting.length < 3) waiting.push([text, seconds]);
+    return;
+  }
+  urgent = first;
   $('hint').textContent = text;
   hintTime = seconds;
+}
+function stepHint(dt) {
+  hintTime -= dt;
+  if (hintTime > 0 || !$('hint').textContent) return;
+  urgent = false;
+  $('hint').textContent = '';
+  if (waiting.length) say(...waiting.shift());
 }
 function buzz(pattern) {
   if (save.settings.buzz && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
@@ -74,11 +86,11 @@ function report(type, d) {
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
-  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); }
-  else if (type === 'boss') say(d.text, 7);
+  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
+  else if (type === 'boss') say(d.text, 7, true);
   else if (type === 'bossdown') { for (const [x, y] of d.bodies) fx.splash(x, y, 7); fx.shake(1); buzz([50, 40, 90]); }
-  else if (type === 'newland') say(LANDS[d.land].name, 5);
-  else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); show('play'); });
+  else if (type === 'newland') { say(LANDS[d.land].name, 5); remember = true; }
+  else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); returns = 0; writeNight(); show('play'); });
   else if (type === 'won') finish(true, d);
   else if (type === 'lost') finish(false, d);
 }
@@ -87,6 +99,13 @@ function report(type, d) {
 const SCREENS = ['title', 'map', 'charm', 'end', 'rest'];
 let shownAt = 0;
 function show(name) {
+  if (name === 'title') {
+    const n = save.night;
+    $('return').hidden = !n;
+    if (n) $('return').textContent = n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
+    $('begin').classList.toggle('main', !n);
+    $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
+  }
   screen = name;
   shownAt = performance.now();
   for (const id of SCREENS) $(id).hidden = id !== name;
@@ -97,17 +116,44 @@ function show(name) {
     finger = null;
     keys.clear();
   }
-  const first = { title: 'begin', map: null, end: 'again', rest: 'resume' }[name];
+  const first = { title: save.night ? 'return' : 'begin', map: null, end: 'again', rest: 'resume' }[name];
   if (first) $(first).focus({ preventScroll: true });
   else document.activeElement?.blur?.();
 }
 // Taps meant for the fight must not press what appears under the thumb
 const settled = () => performance.now() - shownAt > 350;
 
-function startNight(land, endless = false) {
+let remember = false; // write the night down once the step that ended a watch is over
+let returns = 0;
+function writeNight() {
+  save.night = { ...night.snapshot(), returns };
+  keep();
+}
+function forgetNight() {
+  save.night = null;
+  keep();
+}
+
+/** Keeps the button from hiding what it sits on. */
+function thinLamp() {
+  const r = $('lamp').getBoundingClientRect();
+  const v = view.getBoundingClientRect();
+  const [x, y, reach] = [(r.left + r.width / 2 - v.left) / unit, (r.top + r.height / 2 - v.top) / unit, r.width / 2 / unit + 34];
+  const under = (o) => Math.hypot(o.x - x, o.y - y) < reach;
+  $('lamp').classList.toggle('thin', under(night.moth) || under(night.lamp) || night.foes.some(under) || night.embers.some(under));
+}
+
+function startNight(land, endless = false, from = null) {
   painter.fx.clear();
   pending = null;
-  night = createNight({ land, endless, charms: endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report });
+  waiting.length = 0;
+  $('hint').textContent = '';
+  urgent = false;
+  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from });
+  returns = from ? from.returns + 1 : 0;
+  remember = false;
+  if (from && returns < MAX_RETURNS) writeNight();
+  else forgetNight();
   mableRound('start');
   show('play');
   syncLamp();
@@ -123,6 +169,7 @@ const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStar
 
 function finish(won, d) {
   const n = night;
+  forgetNight();
   $('lamp').hidden = $('pause').hidden = true;
   $('hint').textContent = '';
   let title = won ? 'Dawn' : 'The ink took you';
@@ -404,8 +451,13 @@ function readPad() {
 $('begin').addEventListener('click', () => {
   audio.wake();
   // A first-time player goes straight into the first night
-  if (save.wings[0] === 0) startNight(0);
+  if (save.wings[0] === 0 && !save.night) startNight(0);
   else openMap();
+});
+$('return').addEventListener('click', () => {
+  audio.wake();
+  const n = save.night;
+  startNight(n.land, n.endless, n);
 });
 $('options').addEventListener('click', () => openRest('title'));
 $('back').addEventListener('click', () => show('title'));
@@ -418,6 +470,7 @@ $('leave').addEventListener('click', () => {
     recordLongNight(save, night.score(), night.time);
     keep();
   }
+  forgetNight();
   mableRound('end', night.score());
   night.mode = 'left';
   openMap();
@@ -515,9 +568,14 @@ function frame(now) {
       if (kx || ky) [s.aim.x, s.aim.y] = [s.moth.x + kx * 130, s.moth.y + ky * 130];
       s.step(dt / steps);
     }
+    if (remember && s.mode === 'play') {
+      remember = false;
+      returns = 0;
+      writeNight();
+    }
     syncLamp();
-    hintTime -= dt;
-    if (hintTime <= 0 && $('hint').textContent) $('hint').textContent = '';
+    stepHint(dt);
+    thinLamp();
   }
   if (screen === 'title' || (screen === 'rest' && restingFrom === 'title')) for (let i = 0; i < steps; i++) stepDemo(dt / steps);
   if (pending) {

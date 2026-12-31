@@ -174,8 +174,29 @@ button:focus-visible {
   max-width: min(540px, 56vw);
   font-size: 18px;
   text-align: center;
-  text-shadow: 0 0 8px #000, 0 0 3px #000, 0 1px 2px #000;
   pointer-events: none;
+}
+
+#hint:not(:empty) {
+  padding: 5px 16px;
+  border-radius: 2px;
+  background: #0d090dc9;
+}
+
+/* Words over a sunlit land need their own dark paper */
+.slab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 600px;
+  padding: 16px 28px 18px;
+  border-radius: 2px;
+  background: #1c0f1ff0;
+}
+
+/* Something is underneath: let it show */
+#lamp.thin {
+  opacity: 0.38;
 }
 
 /* --- the folding screen --- */

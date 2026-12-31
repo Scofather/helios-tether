@@ -190,8 +190,29 @@ button:focus-visible {
   max-width: min(540px, 56vw);
   font-size: 18px;
   text-align: center;
-  text-shadow: 0 0 8px #000, 0 0 3px #000, 0 1px 2px #000;
   pointer-events: none;
+}
+
+#hint:not(:empty) {
+  padding: 5px 16px;
+  border-radius: 2px;
+  background: #0d090dc9;
+}
+
+/* Words over a sunlit land need their own dark paper */
+.slab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 600px;
+  padding: 16px 28px 18px;
+  border-radius: 2px;
+  background: #1c0f1ff0;
+}
+
+/* Something is underneath: let it show */
+#lamp.thin {
+  opacity: 0.38;
 }
 
 /* --- the folding screen --- */
@@ -371,6 +392,7 @@ button:focus-visible {
     <h1>Lantern</h1>
     <p>The ink is eating the paper world.<br />Swing your light through it, and last until dawn.</p>
     <div class="row">
+      <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
       <button id="options" type="button">Settings</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
@@ -390,8 +412,8 @@ button:focus-visible {
   </section>
 
   <section id="end" class="screen" hidden>
-    <h2 id="endtitle"></h2>
-    <p id="endtext"></p>
+    <div class="slab"><h2 id="endtitle"></h2>
+    <p id="endtext"></p></div>
     <div id="board" hidden></div>
     <div class="row"><button id="again" type="button" class="main"></button><button id="tomap" type="button">The folding screen</button></div>
   </section>
@@ -440,16 +462,16 @@ const LANDS = [
     decor: ['grass', 'stone', 'grass', 'tree', 'grass', 'pool'],
   },
   {
-    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
-    mix: [[['crawler', 3], ['blot', 1]], [['crawler', 2], ['crow', 2], ['blot', 2]], [['crow', 2], ['blot', 2], ['mask', 2]]],
-    bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
-    decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
-  },
-  {
     id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true,
     mix: [[['crawler', 3], ['snuffer', 1]], [['crow', 2], ['snuffer', 2], ['mask', 1]], [['crow', 2], ['snuffer', 2], ['mask', 2], ['blot', 1]]],
     bands: ['#eef2f3', '#d6e2ea', '#bfd1df', '#a9c0d4'], edge: '#ffffff', shade: '#4a5f86', trunk: '#4a587c', soft: '#5d86a6', bloom: '#dc4a5c', top: '#ffffff', night: '#080a12', tint: '#6f84ab',
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],
+  },
+  {
+    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
+    mix: [[['crawler', 5], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1], ['mask', 1]]],
+    bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
+    decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
   },
   {
     id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4,
@@ -459,25 +481,25 @@ const LANDS = [
   },
   {
     id: 'well', name: 'The Inkwell', boss: 'inkmoth', bossHint: 'It is what you would be with no light at all.', posts: 2,
-    mix: [[['crawler', 3], ['mask', 2], ['blot', 2]], [['crawler', 2], ['crow', 2], ['snuffer', 2], ['angler', 1]], [['crawler', 2], ['mask', 3], ['crow', 2], ['snuffer', 1], ['blot', 1], ['angler', 1]]],
+    mix: [[['crawler', 4], ['mask', 1], ['blot', 1]], [['crawler', 2], ['crow', 2], ['snuffer', 2], ['angler', 1]], [['crawler', 2], ['mask', 3], ['crow', 2], ['snuffer', 1], ['blot', 1], ['angler', 1]]],
     bands: ['#de7a62', '#c4585a', '#a24452', '#80374c'], edge: '#ffc79a', shade: '#33112b', trunk: '#4d1838', soft: '#7a2b4a', bloom: '#ffb04a', top: '#ffd2a0', night: '#0b0509', tint: '#94394f',
     decor: ['spire', 'grass', 'spire', 'stone', 'grass', 'spire'],
   },
 ];
 
 const CHARMS = {
-  longString: { name: 'Long string', desc: 'The lantern swings a third wider.' },
+  longString: { name: 'Long string', desc: 'The lantern swings wider, and catches what it nearly missed.' },
   bigLantern: { name: 'Great lantern', desc: 'It hits a third more around it.' },
-  richEmbers: { name: 'Rich embers', desc: 'Every ember gives half as much light again.' },
+  richEmbers: { name: 'Rich embers', desc: 'Every ember gives nearly twice the light.' },
   extraWing: { name: 'Fourth wing', desc: 'You can be caught once more.' },
   slowWick: { name: 'Slow wick', desc: 'The light fades a third slower.' },
   firefly: { name: 'Firefly', desc: 'A friend circles you and burns what comes close.' },
   flare: { name: 'Homecoming flare', desc: 'A pulled lantern bursts when it reaches you.' },
-  hotGlass: { name: 'Hot glass', desc: 'Set down, the lantern slowly burns what gathers.' },
-  quickWings: { name: 'Quick wings', desc: 'You fly a fifth faster.' },
+  hotGlass: { name: 'Hot glass', desc: 'Set down, the lantern burns what gathers, and wastes no light.' },
+  quickWings: { name: 'Quick wings', desc: 'You fly a fifth faster, and slip away for longer when caught.' },
   secondBreath: { name: 'Second breath', desc: 'Once a night, being caught for the last time is not the end.' },
   emberCall: { name: 'Ember call', desc: 'Embers come to you from anywhere.' },
-  moonEyes: { name: 'Moon eyes', desc: 'You see further around yourself in the dark.' },
+  moonEyes: { name: 'Moon eyes', desc: 'You see further in the dark, and what comes near you slows.' },
 };
 
 return { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS };
@@ -489,7 +511,7 @@ const TAU = Math.PI * 2;
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const HEALTH = { centipede: 9, heron: 6, stag: 7, twins: 8, inkmoth: 8 };
+const HEALTH = { centipede: 9, heron: 5, stag: 8, twins: 8, inkmoth: 6 };
 
 function createBoss(k, s, tough = 1) {
   const hp = Math.round(HEALTH[k] * tough);
@@ -560,13 +582,13 @@ const STEP = {
       b.y += ((goal.y - b.y) / d) * v * dt;
       b.a = Math.atan2(goal.y - b.y, goal.x - b.x);
       if (b.t <= 0 && d < 330) {
-        Object.assign(b, { state: 'aim', t: b.hp <= b.max * 0.45 ? 0.75 : 0.95, tx: goal.x, ty: goal.y, baited: s.down });
+        Object.assign(b, { state: 'aim', t: b.hp <= b.max * 0.45 ? 0.85 : 1.1, tx: goal.x, ty: goal.y, baited: s.down });
         s.emit('warn', { k: 'heron' });
       }
     } else if (b.state === 'aim' && b.t <= 0) {
       Object.assign(b, { state: 'stuck', t: b.baited ? 3.4 : 2.4, hits: 0 });
       s.emit('stab', { x: b.tx, y: b.ty });
-      if (Math.hypot(s.moth.x - b.tx, s.moth.y - b.ty) < 34) s.hurt('heron');
+      if (Math.hypot(s.moth.x - b.tx, s.moth.y - b.ty) < 30) s.hurt('heron');
     } else if (b.state === 'stuck') {
       if (b.cd <= 0 && s.lampStrikes(b.tx, b.ty, 36)) {
         b.hits += 1;
@@ -605,7 +627,7 @@ const STEP = {
       if ((out && leaving) || b.t <= 0) {
         b.x = Math.max(40, Math.min(s.W - 40, b.x));
         b.y = Math.max(44, Math.min(s.H - 44, b.y));
-        Object.assign(b, { state: 'dazed', t: 3.2, hits: 0 });
+        Object.assign(b, { state: 'dazed', t: 2.7, hits: 0 });
         s.emit('crash', { x: b.x, y: b.y });
       }
     } else if (b.state === 'dazed') {
@@ -669,7 +691,7 @@ const STEP = {
       b.t = angry ? 2.6 : 4.2;
     }
     const q = Math.hypot(gx - b.x, gy - b.y) || 1;
-    const v = Math.min((angry ? 235 : 185) * (b.cd > 0 ? 0.5 : 1), q * 5);
+    const v = Math.min((angry ? 220 : 175) * (b.cd > 0 ? 0.5 : 1), q * 5);
     b.vx += (((gx - b.x) / q) * v - b.vx) * Math.min(1, dt * 6);
     b.vy += (((gy - b.y) / q) * v - b.vy) * Math.min(1, dt * 6);
     b.x += b.vx * dt;
@@ -715,6 +737,12 @@ const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const SWING_SPEED = 120; // slower than this, the lantern only shines
+const LURE_SECONDS = 6; // how long a lantern left alone stays interesting
+const EMBER_LIGHT = 0.12;
+const DARK_PACE = 1.4; // ink runs in the dark and drags its feet in the light
+const LIT_PACE = 0.85;
+// The first watch of the first land introduces its three creatures by the clock
+const OPENING = [[12, 'crow'], [25, 'mask']];
 
 function createRng(seed) {
   let s = seed >>> 0 || 1;
@@ -737,16 +765,16 @@ function rollCharms(owned, rng, count = 3) {
  * One night. `land` is an index into LANDS; `endless` keeps going past the first boss.
  * `emit(type, detail)` reports what happened, for sound, hints and screens.
  */
-function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {} } = {}) {
+function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null } = {}) {
   const rng = createRng(seed);
-  const W = width;
+  let W = width; // follows the screen: see resize
   const H = WORLD_H;
   const s = {
     W, H, land, endless, charms: [...charms], rng, emit,
     mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
-    down: false, pull: false,
+    down: false, pull: false, downTime: 0, introduced: 0,
     moth: { x: W * 0.58, y: H * 0.45, vx: 0, vy: 0, a: 0 },
     lamp: { x: W * 0.46, y: H * 0.5, vx: 0, vy: 0 },
     aim: { x: W * 0.58, y: H * 0.45 },
@@ -758,7 +786,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.lives = maxLives();
   s.maxLives = maxLives;
 
-  const lightRadius = () => H * (0.24 + 0.24 * s.fuel);
+  const lightRadius = () => H * (0.16 + 0.32 * s.fuel);
   s.lightRadius = lightRadius;
   s.lights = () => [{ x: s.lamp.x, y: s.lamp.y, r: lightRadius() }, ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) }))];
 
@@ -781,7 +809,28 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     const n = LANDS[s.land].posts || 0;
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
+  if (from) {
+    // Picks up at the start of the watch the page was closed in
+    for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath']) s[k] = from[k];
+    s.lives = Math.min(from.lives, maxLives());
+    s.inv = 2;
+  }
   placePosts();
+
+  /** What it takes to come back to this watch later. */
+  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath });
+
+  /** The screen changed shape: stretch the whole night to fit it. */
+  s.resize = (w) => {
+    const k = w / W;
+    W = w;
+    s.W = w;
+    const b = s.boss;
+    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
+    if (b?.pts) for (const p of b.pts) p[0] *= k;
+    if (b?.tx) b.tx *= k;
+    fromX = s.lamp.x;
+  };
 
   s.addFoe = (k, x, y) => {
     if (x === undefined) {
@@ -821,7 +870,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.hurt = (by) => {
     if (s.inv > 0 || s.mode !== 'play') return;
     s.lives -= 1;
-    s.inv = 1.7;
+    s.inv = has('quickWings') ? 2.7 : 1.7;
     emit('hurt', { by, lives: s.lives });
     for (const f of s.foes) {
       const q = Math.hypot(f.x - s.moth.x, f.y - s.moth.y) || 1;
@@ -850,6 +899,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.hinted.add('drop');
     if (!s.down) {
       s.down = true;
+      s.downTime = 0;
       s.pull = false;
       s.lamp.vx = s.lamp.vy = 0;
       emit('setdown', {});
@@ -868,7 +918,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     const ux = s.lamp.x - fromX;
     const uy = s.lamp.y - fromY;
     const m = clamp(((x - fromX) * ux + (y - fromY) * uy) / (ux * ux + uy * uy || 1), 0, 1);
-    return Math.hypot(x - fromX - ux * m, y - fromY - uy * m) < r + (has('bigLantern') ? 34 : 24);
+    return Math.hypot(x - fromX - ux * m, y - fromY - uy * m) < r + (has('bigLantern') ? 33 : has('longString') ? 30 : 24);
   };
   s.lampStrikes = (x, y, r) => s.lampSpeed() > SWING_SPEED && s.lampTouches(x, y, r);
 
@@ -920,7 +970,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.spawnT -= dt;
     if (s.boss) {
       if (s.spawnT <= 0 && s.foes.length < 2 && s.boss.k !== 'twins') {
-        s.spawnT = 4.2;
+        s.spawnT = 5;
         s.addFoe('crawler'); // keeps embers coming, so the light can be won back mid-fight
       }
       if (s.boss.k === 'twins' && s.spawnT <= 0 && s.foes.length < 2) {
@@ -931,20 +981,23 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     }
     s.watchTime += dt;
     const step = s.watch % 3;
-    const depth = s.endless ? s.watch : s.land * 0.6 + step * 1.8;
+    const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
       if (step === 2) {
         s.boss = createBoss(land.boss, s, s.endless ? 1 + s.bosses * 0.18 : 1);
         s.watchTime = 0;
         s.lives = Math.min(maxLives(), s.lives + 1);
         emit('boss', { k: land.boss, text: land.bossHint });
-        if (s.endless) s.watch += 0;
         return;
       }
       s.lives = Math.min(maxLives(), s.lives + 1);
       emit('watch', { watch: s.watch + 1 });
       nextWatch();
       return;
+    }
+    if (s.land === 0 && s.watch === 0 && s.watchTime > (OPENING[s.introduced]?.[0] ?? Infinity)) {
+      s.addFoe(OPENING[s.introduced][1]);
+      s.introduced += 1;
     }
     const cap = Math.min(12, 5 + depth * 0.8);
     if (s.spawnT > 0 || s.foes.length >= cap) return;
@@ -962,13 +1015,14 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     const def = FOES[f.k];
     f.t += dt;
     f.cd -= dt;
-    const pace = def.speed * (1 + Math.min(0.5, (s.endless ? s.watch * 0.025 : s.land * 0.05)));
-    const lured = s.down && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
+    const lit = s.litAt(f.x, f.y);
+    const nerve = f.k === 'mask' || f.k === 'snuffer' ? 1 : lit > 0.4 || (has('moonEyes') && Math.hypot(f.x - moth.x, f.y - moth.y) < 170) ? LIT_PACE : DARK_PACE;
+    const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.9 + s.land * 0.03);
+    const lured = s.down && s.downTime < LURE_SECONDS && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
     const target = lured || f.k === 'snuffer' ? lamp : moth;
     const ax = target.x - f.x;
     const ay = target.y - f.y;
     const d = Math.hypot(ax, ay) || 1;
-    const lit = s.litAt(f.x, f.y);
     let vx = 0;
     let vy = 0;
     f.a = Math.atan2(moth.y - f.y, moth.x - f.x);
@@ -1064,7 +1118,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
     else if (s.down && has('hotGlass') && Math.hypot(f.x - lamp.x, f.y - lamp.y) < 84) {
       f.burn += dt;
-      if (f.burn > 2.2) {
+      if (f.burn > 1.2) {
         f.burn = 0;
         s.hitFoe(f);
       }
@@ -1126,10 +1180,10 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
         }
       }
     } else if (!s.down) {
-      const slack = Math.max(0, q - (has('longString') ? 150 : 112));
+      const slack = Math.max(0, q - (has('longString') ? 136 : 112));
       lamp.vx += ((x / q) * slack * 30 - (y / q) * 50 + s.wind.on * s.wind.x * 420) * dt;
       lamp.vy += ((y / q) * slack * 30 + (x / q) * 50 + s.wind.on * s.wind.y * 420) * dt;
-      const drag = Math.pow(0.24, dt);
+      const drag = Math.pow(has('longString') ? 0.36 : 0.24, dt);
       lamp.vx *= drag;
       lamp.vy *= drag;
     }
@@ -1148,8 +1202,16 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     }
     if (s.mode === 'won') return;
 
-    s.fuel = Math.max(0, s.fuel - dt / (has('slowWick') ? 48 : 34));
-    if (s.fuel < 0.28) hint('dim', 'Your light is dying. Gather the embers they leave.');
+    if (s.down) {
+      s.downTime += dt;
+      if (s.downTime >= LURE_SECONDS && s.downTime - dt < LURE_SECONDS) {
+        emit('bored', {});
+        hint('bored', 'A lantern left alone stops fooling them. Pull it back.');
+      }
+    }
+    // Left on the ground it burns faster, so the lure is a move and not a home
+    s.fuel = Math.max(0, s.fuel - ((s.down && !has('hotGlass') ? 1.6 : 1) * (s.endless ? 1 + s.watch * 0.05 : 1) * dt) / (has('slowWick') ? 25 : 18));
+    if (s.fuel < 0.35) hint('dim', 'Your light is dying. Gather the embers they leave.');
     if (s.kills >= 3 && s.time > 9) hint('drop', 'Set the lantern down. They gather round it. Then pull it back through them.');
 
     direct(dt);
@@ -1168,7 +1230,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       if (b.cd <= 0) {
         const f = s.foes.find((o) => Math.hypot(o.x - moth.x, o.y - moth.y) < 105);
         if (f) {
-          b.cd = 4;
+          b.cd = 7;
           emit('zap', { x: f.x, y: f.y });
           s.hitFoe(f);
           s.foes = s.foes.filter((o) => !o.dead);
@@ -1186,7 +1248,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
         e.y += (b / d) * 330 * dt;
       }
       if (d < 26 && e.t < 90) {
-        s.fuel = Math.min(1, s.fuel + 0.15 * (has('richEmbers') ? 1.5 : 1));
+        s.fuel = Math.min(1, s.fuel + EMBER_LIGHT * (has('richEmbers') ? 1.8 : 1));
         e.t = 99;
         emit('ember', {});
       }
@@ -1209,8 +1271,23 @@ const SAVE_KEY = 'lantern:save';
 const defaultSave = () => ({
   wings: LANDS.map(() => 0), // most wings left at dawn, per land; 0 means not saved yet
   charms: [], best: 0, bestTime: 0, hints: [],
+  night: null, // the watch a closed page was in, see readNight
   settings: { sound: true, buzz: true, calm: false, day: false },
 });
+
+const MAX_RETURNS = 3; // per watch, so reloading is a safety net and not a strategy
+
+function readNight(n) {
+  if (!n || typeof n !== 'object') return null;
+  const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  if (!whole(n.land, LANDS.length - 1) || !whole(n.watch, 999) || !whole(n.kills, 1e6) || !whole(n.bosses, 999)) return null;
+  if (!whole(n.lives, 4) || n.lives < 1 || !(n.time >= 0 && n.time < 1e6) || !(n.fuel > 0 && n.fuel <= 1)) return null;
+  if (!whole(n.returns, MAX_RETURNS - 1) || !Array.isArray(n.charms)) return null;
+  return {
+    land: n.land, endless: n.endless === true, watch: n.watch, kills: n.kills, bosses: n.bosses, lives: n.lives, time: n.time,
+    fuel: n.fuel, breath: n.breath === true, returns: n.returns, charms: [...new Set(n.charms)].filter((c) => Object.hasOwn(CHARMS, c)),
+  };
+}
 
 function loadSave(storage) {
   const d = defaultSave();
@@ -1223,6 +1300,7 @@ function loadSave(storage) {
     for (let i = 1; i < d.wings.length; i++) if (!d.wings[i - 1]) d.wings[i] = 0;
     d.charms = Array.isArray(p.charms) ? [...new Set(p.charms)].filter((c) => Object.hasOwn(CHARMS, c)).slice(0, LANDS.length) : [];
     d.hints = Array.isArray(p.hints) ? p.hints.filter((h) => typeof h === 'string' && h.length < 20).slice(0, 30) : [];
+    d.night = readNight(p.night);
     d.best = num(p.best);
     d.bestTime = num(p.bestTime);
     for (const k of Object.keys(d.settings)) if (typeof p.settings?.[k] === 'boolean') d.settings[k] = p.settings[k];
@@ -1261,7 +1339,7 @@ function recordLongNight(save, score, time) {
   return better;
 }
 
-return { SAVE_KEY, defaultSave, loadSave, writeSave, isOpen, allSaved, charmsOwed, recordDawn, recordLongNight };
+return { SAVE_KEY, defaultSave, MAX_RETURNS, loadSave, writeSave, isOpen, allSaved, charmsOwed, recordDawn, recordLongNight };
 })();
 
 const __art = (() => {
@@ -2167,6 +2245,7 @@ function createAudio() {
     charge: () => tone(60, 120, 0.7, 0.3, 'sawtooth'),
     crash: () => { hiss(400, 90, 0.6, 0.45); tone(70, 30, 0.5, 0.4); },
     snap: () => { hiss(3000, 1200, 0.09, 0.3); tone(500, 160, 0.1, 0.2, 'square'); },
+    bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
@@ -2223,7 +2302,7 @@ const { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } = __data;
 const { createNight, rollCharms, clamp } = __sim;
 const { createPainter, buildLand, paintVista, drawWing } = __art;
 const { createAudio } = __audio;
-const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed } = __save;
+const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, MAX_RETURNS } = __save;
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -2261,17 +2340,29 @@ function resize() {
   view.style.width = `${worldW * unit}px`;
   view.style.height = `${WORLD_H * unit}px`;
   painter.resize(worldW, Math.min(1.6, unit * Math.min(2, window.devicePixelRatio || 1)));
-  if (!night) return;
-  // A turned phone changes the world's width; keep everyone inside it
-  const k = worldW / night.W;
-  night.W = worldW;
-  for (const o of [night.moth, night.lamp, night.aim, ...night.foes, ...night.embers, ...night.posts]) o.x *= k;
+  if (night && night.W !== worldW) night.resize(worldW);
 }
 
 // ---- telling the player things ----
-function say(text, seconds = 6) {
+// One thing at a time. Tips wait their turn; news of a boss goes to the front and cannot be talked over.
+const waiting = [];
+let urgent = false;
+function say(text, seconds = 6, first = false) {
+  if (first) waiting.length = 0;
+  else if ($('hint').textContent && (urgent || waiting.length || hintTime > 0.6)) {
+    if (waiting.length < 3) waiting.push([text, seconds]);
+    return;
+  }
+  urgent = first;
   $('hint').textContent = text;
   hintTime = seconds;
+}
+function stepHint(dt) {
+  hintTime -= dt;
+  if (hintTime > 0 || !$('hint').textContent) return;
+  urgent = false;
+  $('hint').textContent = '';
+  if (waiting.length) say(...waiting.shift());
 }
 function buzz(pattern) {
   if (save.settings.buzz && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
@@ -2295,11 +2386,11 @@ function report(type, d) {
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
-  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); }
-  else if (type === 'boss') say(d.text, 7);
+  else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
+  else if (type === 'boss') say(d.text, 7, true);
   else if (type === 'bossdown') { for (const [x, y] of d.bodies) fx.splash(x, y, 7); fx.shake(1); buzz([50, 40, 90]); }
-  else if (type === 'newland') say(LANDS[d.land].name, 5);
-  else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); show('play'); });
+  else if (type === 'newland') { say(LANDS[d.land].name, 5); remember = true; }
+  else if (type === 'charm') openCharm(d.choices, 'The night goes on. Take something with you.', (id) => { night.chooseCharm(id); returns = 0; writeNight(); show('play'); });
   else if (type === 'won') finish(true, d);
   else if (type === 'lost') finish(false, d);
 }
@@ -2308,6 +2399,13 @@ function report(type, d) {
 const SCREENS = ['title', 'map', 'charm', 'end', 'rest'];
 let shownAt = 0;
 function show(name) {
+  if (name === 'title') {
+    const n = save.night;
+    $('return').hidden = !n;
+    if (n) $('return').textContent = n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
+    $('begin').classList.toggle('main', !n);
+    $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
+  }
   screen = name;
   shownAt = performance.now();
   for (const id of SCREENS) $(id).hidden = id !== name;
@@ -2318,17 +2416,44 @@ function show(name) {
     finger = null;
     keys.clear();
   }
-  const first = { title: 'begin', map: null, end: 'again', rest: 'resume' }[name];
+  const first = { title: save.night ? 'return' : 'begin', map: null, end: 'again', rest: 'resume' }[name];
   if (first) $(first).focus({ preventScroll: true });
   else document.activeElement?.blur?.();
 }
 // Taps meant for the fight must not press what appears under the thumb
 const settled = () => performance.now() - shownAt > 350;
 
-function startNight(land, endless = false) {
+let remember = false; // write the night down once the step that ended a watch is over
+let returns = 0;
+function writeNight() {
+  save.night = { ...night.snapshot(), returns };
+  keep();
+}
+function forgetNight() {
+  save.night = null;
+  keep();
+}
+
+/** Keeps the button from hiding what it sits on. */
+function thinLamp() {
+  const r = $('lamp').getBoundingClientRect();
+  const v = view.getBoundingClientRect();
+  const [x, y, reach] = [(r.left + r.width / 2 - v.left) / unit, (r.top + r.height / 2 - v.top) / unit, r.width / 2 / unit + 34];
+  const under = (o) => Math.hypot(o.x - x, o.y - y) < reach;
+  $('lamp').classList.toggle('thin', under(night.moth) || under(night.lamp) || night.foes.some(under) || night.embers.some(under));
+}
+
+function startNight(land, endless = false, from = null) {
   painter.fx.clear();
   pending = null;
-  night = createNight({ land, endless, charms: endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report });
+  waiting.length = 0;
+  $('hint').textContent = '';
+  urgent = false;
+  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from });
+  returns = from ? from.returns + 1 : 0;
+  remember = false;
+  if (from && returns < MAX_RETURNS) writeNight();
+  else forgetNight();
   mableRound('start');
   show('play');
   syncLamp();
@@ -2344,6 +2469,7 @@ const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStar
 
 function finish(won, d) {
   const n = night;
+  forgetNight();
   $('lamp').hidden = $('pause').hidden = true;
   $('hint').textContent = '';
   let title = won ? 'Dawn' : 'The ink took you';
@@ -2625,8 +2751,13 @@ function readPad() {
 $('begin').addEventListener('click', () => {
   audio.wake();
   // A first-time player goes straight into the first night
-  if (save.wings[0] === 0) startNight(0);
+  if (save.wings[0] === 0 && !save.night) startNight(0);
   else openMap();
+});
+$('return').addEventListener('click', () => {
+  audio.wake();
+  const n = save.night;
+  startNight(n.land, n.endless, n);
 });
 $('options').addEventListener('click', () => openRest('title'));
 $('back').addEventListener('click', () => show('title'));
@@ -2639,6 +2770,7 @@ $('leave').addEventListener('click', () => {
     recordLongNight(save, night.score(), night.time);
     keep();
   }
+  forgetNight();
   mableRound('end', night.score());
   night.mode = 'left';
   openMap();
@@ -2736,9 +2868,14 @@ function frame(now) {
       if (kx || ky) [s.aim.x, s.aim.y] = [s.moth.x + kx * 130, s.moth.y + ky * 130];
       s.step(dt / steps);
     }
+    if (remember && s.mode === 'play') {
+      remember = false;
+      returns = 0;
+      writeNight();
+    }
     syncLamp();
-    hintTime -= dt;
-    if (hintTime <= 0 && $('hint').textContent) $('hint').textContent = '';
+    stepHint(dt);
+    thinLamp();
   }
   if (screen === 'title' || (screen === 'rest' && restingFrom === 'title')) for (let i = 0; i < steps; i++) stepDemo(dt / steps);
   if (pending) {

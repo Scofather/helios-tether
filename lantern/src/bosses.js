@@ -3,7 +3,7 @@ const TAU = Math.PI * 2;
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const HEALTH = { centipede: 9, heron: 6, stag: 7, twins: 8, inkmoth: 8 };
+const HEALTH = { centipede: 9, heron: 5, stag: 8, twins: 8, inkmoth: 6 };
 
 export function createBoss(k, s, tough = 1) {
   const hp = Math.round(HEALTH[k] * tough);
@@ -74,13 +74,13 @@ const STEP = {
       b.y += ((goal.y - b.y) / d) * v * dt;
       b.a = Math.atan2(goal.y - b.y, goal.x - b.x);
       if (b.t <= 0 && d < 330) {
-        Object.assign(b, { state: 'aim', t: b.hp <= b.max * 0.45 ? 0.75 : 0.95, tx: goal.x, ty: goal.y, baited: s.down });
+        Object.assign(b, { state: 'aim', t: b.hp <= b.max * 0.45 ? 0.85 : 1.1, tx: goal.x, ty: goal.y, baited: s.down });
         s.emit('warn', { k: 'heron' });
       }
     } else if (b.state === 'aim' && b.t <= 0) {
       Object.assign(b, { state: 'stuck', t: b.baited ? 3.4 : 2.4, hits: 0 });
       s.emit('stab', { x: b.tx, y: b.ty });
-      if (Math.hypot(s.moth.x - b.tx, s.moth.y - b.ty) < 34) s.hurt('heron');
+      if (Math.hypot(s.moth.x - b.tx, s.moth.y - b.ty) < 30) s.hurt('heron');
     } else if (b.state === 'stuck') {
       if (b.cd <= 0 && s.lampStrikes(b.tx, b.ty, 36)) {
         b.hits += 1;
@@ -119,7 +119,7 @@ const STEP = {
       if ((out && leaving) || b.t <= 0) {
         b.x = Math.max(40, Math.min(s.W - 40, b.x));
         b.y = Math.max(44, Math.min(s.H - 44, b.y));
-        Object.assign(b, { state: 'dazed', t: 3.2, hits: 0 });
+        Object.assign(b, { state: 'dazed', t: 2.7, hits: 0 });
         s.emit('crash', { x: b.x, y: b.y });
       }
     } else if (b.state === 'dazed') {
@@ -183,7 +183,7 @@ const STEP = {
       b.t = angry ? 2.6 : 4.2;
     }
     const q = Math.hypot(gx - b.x, gy - b.y) || 1;
-    const v = Math.min((angry ? 235 : 185) * (b.cd > 0 ? 0.5 : 1), q * 5);
+    const v = Math.min((angry ? 220 : 175) * (b.cd > 0 ? 0.5 : 1), q * 5);
     b.vx += (((gx - b.x) / q) * v - b.vx) * Math.min(1, dt * 6);
     b.vy += (((gy - b.y) / q) * v - b.vy) * Math.min(1, dt * 6);
     b.x += b.vx * dt;

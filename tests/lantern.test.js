@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { createNight, rollCharms, createRng } from '../lantern/src/sim.js';
 import { LANDS, FOES, CHARMS, WATCH_SECONDS } from '../lantern/src/data.js';
 import { createBoss } from '../lantern/src/bosses.js';
-import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, SAVE_KEY } from '../lantern/src/save.js';
+import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
 import { playNight, charmsFor } from '../scripts/simulate-lantern.js';
 import { buildLantern } from '../scripts/build.js';
 
@@ -53,7 +53,7 @@ test('light fades all night, embers bring it back, and the lit circle follows it
   run(0.1);
   assert.ok(s.fuel > low + 0.1);
   s.fuel = 0;
-  assert.ok(s.lightRadius() > 100, 'never total darkness');
+  assert.ok(s.lightRadius() > 80, 'never total darkness');
 });
 
 test('set down, the lantern stays put and lures; pulled, it comes home through them', () => {
@@ -62,8 +62,8 @@ test('set down, the lantern stays put and lures; pulled, it comes home through t
   s.lamp.x = 500;
   s.toggle();
   s.inv = 1e9;
-  const bugs = [60, 110, 140].map((x) => s.addFoe('crawler', x, 280));
-  run(8);
+  const bugs = [160, 210, 250].map((x) => s.addFoe('crawler', x, 280));
+  run(5.5);
   assert.equal(s.lamp.x, 500);
   assert.ok(bugs.every((b) => Math.hypot(b.x - 500, b.y - 280) < 110), 'they gather round it, not round the moth');
   s.toggle();
@@ -195,13 +195,13 @@ test('charms change what they say they change', () => {
   assert.equal(breath.s.mode, 'lost', 'only once');
 
   const fades = (charms) => { const n = night({ charms }); const f = n.s.fuel; n.run(5); return f - n.s.fuel; };
-  assert.ok(fades(['slowWick']) < fades([]) * 0.75);
+  assert.ok(fades(['slowWick']) < fades([]) * 0.8);
 
   const glass = night({ charms: ['hotGlass'] });
   glass.s.toggle();
   glass.s.inv = 1e9;
   const bug = glass.s.addFoe('crawler', glass.s.lamp.x + 40, glass.s.lamp.y);
-  glass.run(4);
+  glass.run(3);
   assert.equal(bug.dead, true);
 
   const friend = night({ charms: ['firefly'] });
@@ -239,6 +239,7 @@ test('the Long Night offers charms, changes land after a boss and never dawns', 
 test('balance: idling loses at once, blind circling rarely wins, playing well wins some of every land', () => {
   for (const [land] of LANDS.entries()) {
     const nights = (player, n) => Array.from({ length: n }, (_, i) => playNight(player, { land, seed: i + 1, charms: charmsFor(land, i + 1) }));
+    assert.ok(nights('hider', 6).every((n) => n.mode === 'lost'), 'hiding must not work');
     assert.ok(nights('still', 4).every((n) => n.mode === 'lost' && n.time < 30));
     assert.ok(nights('circler', 10).filter((n) => n.mode === 'won').length <= 2);
     assert.ok(nights('keen', 30).some((n) => n.mode === 'won'), LANDS[land].name);
@@ -312,4 +313,85 @@ test('built Lantern is one self-contained file that parses, and its offline list
   const files = JSON.parse(fs.readFileSync('lantern/sw.js', 'utf8').match(/const FILES = (\[[\s\S]*?\]);/)[1]);
   for (const f of files) assert.ok(fs.existsSync(`lantern/${f}`), f);
   for (const f of fs.readdirSync('lantern/src')) assert.ok(files.includes(`./src/${f}`), f);
+});
+
+test('a lantern left alone stops luring, and burns faster on the ground', () => {
+  const { s, run, settle, seen } = night();
+  settle(1000, 280);
+  s.lamp.x = 400;
+  s.toggle();
+  s.inv = 1e9;
+  const bug = s.addFoe('crawler', 330, 280);
+  run(5.5);
+  assert.ok(Math.hypot(bug.x - 400, bug.y - 280) < 110);
+  run(4);
+  assert.equal(seen('bored'), 1);
+  assert.ok(bug.x > 520, 'it comes for you instead');
+
+  const burn = (down) => { const n = night(); if (down) n.s.toggle(); const f = n.s.fuel; n.run(3); return f - n.s.fuel; };
+  assert.ok(burn(true) > burn(false) * 1.5);
+});
+
+test('ink runs in the dark and drags in the light', () => {
+  const pace = (x, y) => {
+    const { s, run } = night();
+    s.toggle();
+    s.downTime = 99;
+    s.inv = 1e9;
+    const f = s.addFoe('blot', x, y);
+    run(0.5);
+    return Math.hypot(f.x - x, f.y - y);
+  };
+  const { s } = night();
+  assert.ok(pace(1200, 540) > pace(s.lamp.x - 60, s.lamp.y) * 1.5);
+});
+
+test('light is worth having: pinned empty, a good player wins far less', () => {
+  const wins = (empty) => Array.from({ length: 40 }, (_, i) => playNight('keen', { land: 0, seed: i + 1, pinFuel: empty ? 0 : undefined })).filter((n) => n.mode === 'won').length;
+  assert.ok(wins(true) < wins(false) * 0.7);
+});
+
+test('the first night introduces a crow, then a mask, in its first watch', () => {
+  const { s, run } = night();
+  s.inv = 1e9;
+  run(11);
+  assert.equal(s.foes.length, 0);
+  run(2);
+  assert.deepEqual(s.foes.map((f) => f.k), ['crow']);
+  run(13);
+  assert.ok(s.foes.some((f) => f.k === 'mask'));
+});
+
+test('a changed screen carries everything along, and its edges move with it', () => {
+  const { s, run } = night({ width: 870 });
+  s.inv = 1e9;
+  s.boss = createBoss('centipede', s);
+  const share = s.moth.x / s.W;
+  s.resize(1244);
+  assert.ok(Math.abs(s.moth.x / s.W - share) < 1e-9);
+  s.boss = null;
+  Object.assign(s.aim, { x: 5000 });
+  run(4);
+  assert.ok(s.moth.x > 1200, `reached ${s.moth.x}`);
+});
+
+test('a closed page comes back at the start of its watch, a limited number of times', () => {
+  const map = new Map();
+  const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  const { s, run } = night({ land: 2, charms: ['firefly', 'extraWing'] });
+  s.inv = 1e9;
+  run(WATCH_SECONDS + 1);
+  s.lives = 2;
+  const save = loadSave(storage);
+  save.night = { ...s.snapshot(), returns: 0 };
+  writeSave(save, storage);
+  const from = loadSave(storage).night;
+  const again = createNight({ width: 900, land: from.land, charms: from.charms, from });
+  assert.deepEqual([again.land, again.watch, again.lives, again.charms.length, again.watchTime], [2, 1, 2, 2, 0]);
+  assert.ok(again.fuel >= 0.5);
+
+  for (const bad of [{ returns: MAX_RETURNS }, { lives: 0 }, { land: 9 }, { fuel: 'x' }, { time: -1 }]) {
+    writeSave({ ...save, night: { ...save.night, ...bad } }, storage);
+    assert.equal(loadSave(storage).night, null, JSON.stringify(bad));
+  }
 });

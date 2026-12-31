@@ -86,6 +86,7 @@ export function createAudio() {
     charge: () => tone(60, 120, 0.7, 0.3, 'sawtooth'),
     crash: () => { hiss(400, 90, 0.6, 0.45); tone(70, 30, 0.5, 0.4); },
     snap: () => { hiss(3000, 1200, 0.09, 0.3); tone(500, 160, 0.1, 0.2, 'square'); },
+    bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
