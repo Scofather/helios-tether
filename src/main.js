@@ -1,4 +1,4 @@
-import { createGame, ARENA_WIDTH, ARENA_HEIGHT } from './game.js';
+import { createGame, ARENA_WIDTH, ARENA_HEIGHT, SUPERNOVA_HEAT } from './game.js';
 import { createRenderer } from './renderer.js';
 import { createAudioEngine } from './audio.js';
 import { CHASSIS, getChassis } from './chassis.js';
@@ -81,6 +81,7 @@ let selectedChassis = 'vanguard';
 const challengeSeed = parseSeedParam(window.location.search);
 let seedMode = challengeSeed ? 'challenge' : 'random';
 let titlePanel = ''; // '' | 'workshop' | 'contracts'
+let showTechniques = false; // which half of the goals page is open
 let lastOverlayKey = '';
 let overlayOpenedAt = 0;
 
@@ -115,7 +116,7 @@ const game = createGame({
     audio.handleGameEvent(type, detail);
     vibrate(type);
     if (type === 'run_start') startMableRound();
-    if (type === 'contract') showToast(`🏅 ${detail.name}`, `Contract complete: +${detail.cores} ☀`);
+    if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
@@ -195,7 +196,7 @@ window.addEventListener('pointerup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- TOUCH CONTROLS: left-thumb joystick, right-thumb verbs, auto-aim/auto-fire ---
-const touch = { active: false, joyId: null, moveX: 0, moveY: 0 };
+const touch = { active: false, joyId: null, moveX: 0, moveY: 0, overcharge: false };
 const touchUi = document.getElementById('touch-ui');
 const joyZone = document.getElementById('joy-zone');
 const joyBase = document.getElementById('joy-base');
@@ -264,7 +265,7 @@ const touchButtons = {
 const touchActions = {
   dash: () => { oneShot.dashPressed = true; },
   anchor: () => { oneShot.anchorPressed = true; },
-  vent: () => { oneShot.ventPressed = true; },
+  vent: () => { touch.overcharge = true; },
   pause: () => togglePause(),
 };
 for (const [name, button] of Object.entries(touchButtons)) {
@@ -277,13 +278,26 @@ for (const [name, button] of Object.entries(touchButtons)) {
   });
 }
 
+// VENT goes off on release. Holding it keeps the cannon firing past the auto-fire limit, toward a Supernova.
+for (const type of ['pointerup', 'pointercancel']) {
+  window.addEventListener(type, () => {
+    if (!touch.overcharge) return;
+    touch.overcharge = false;
+    if (type === 'pointerup') oneShot.ventPressed = true;
+  });
+}
+
 // The buttons carry the cooldown/ready state that the desktop HUD shows in its bottom bar
 function syncTouchUi() {
   const { state } = game;
   const visible = touch.active && state.mode === 'playing';
   if (touchUi.hidden === visible) {
     touchUi.hidden = !visible;
-    if (!visible) releaseJoystick(); // otherwise the ship drifts after a level-up steals the thumb
+    if (!visible) {
+      // otherwise the ship drifts, or keeps firing, after a level-up steals the thumbs
+      releaseJoystick();
+      touch.overcharge = false;
+    }
   }
   if (!visible) return;
   const ready = {
@@ -292,6 +306,8 @@ function syncTouchUi() {
     vent: !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat,
   };
   for (const [name, isReady] of Object.entries(ready)) touchButtons[name].classList.toggle('ready', isReady);
+  const ventLabel = ready.vent && state.reactor.heat >= SUPERNOVA_HEAT ? 'NOVA!' : touch.overcharge ? 'HOLD' : 'VENT';
+  if (touchButtons.vent.textContent !== ventLabel) touchButtons.vent.textContent = ventLabel;
   const label = state.core.mode === 'orbit' ? 'ANCHOR' : 'RECALL';
   if (touchButtons.anchor.textContent !== label) touchButtons.anchor.textContent = label;
 }
@@ -679,19 +695,26 @@ function renderWorkshopPanel() {
 
 function renderContractsPanel() {
   const save = game.getSave();
-  const done = CONTRACTS.filter((c) => isContractDone(save.contracts, c)).length;
-  document.getElementById('contracts-count').textContent = `${done} / ${CONTRACTS.length}`;
+  const goals = CONTRACTS.filter((c) => Boolean(c.technique) === showTechniques);
+  const done = goals.filter((c) => isContractDone(save.contracts, c)).length;
+  document.getElementById('contracts-count').textContent = `${done} / ${goals.length}`;
+  document.getElementById('contracts-heading').textContent = showTechniques ? 'TECHNIQUES' : 'CONTRACTS';
+  document.getElementById('contracts-subtitle').textContent = showTechniques
+    ? 'Your ship, Core and enemies affect each other in ways nobody tells you. Each discovery pays once.'
+    : 'One-time goals. Each pays Solar Cores the moment you meet it.';
+  document.getElementById('btn-goals-tab').textContent = showTechniques ? '🏅 CONTRACTS' : '🔬 TECHNIQUES';
   document.getElementById('career-line').textContent =
     `Career: ${save.runs.toLocaleString()} runs • best wave ${save.bestWave} • ${save.tetherKills.toLocaleString()} tether kills`;
   const container = document.getElementById('contract-cards');
   container.innerHTML = '';
-  for (const contract of CONTRACTS) {
+  for (const contract of goals) {
     const complete = isContractDone(save.contracts, contract);
+    const secret = contract.technique && !complete;
     const card = document.createElement('div');
     card.className = `contract${complete ? ' done' : ''}`;
     card.innerHTML = `
-      <div class="card-title"><span>${contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
-      <p class="card-desc">${contract.desc}</p>
+      <div class="card-title"><span>${secret ? '? ? ?' : contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
+      <p class="card-desc">${secret ? contract.hint : contract.desc}</p>
     `;
     container.appendChild(card);
   }
@@ -770,7 +793,7 @@ function renderGameOverPanel() {
   const banner = document.getElementById('go-unlock-banner');
   const news = [];
   if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
-  if (sum.contractsDone.length > 0) news.push(`🏅 CONTRACTS PAID: ${sum.contractsDone.join(', ')}`);
+  if (sum.contractsDone.length > 0) news.push(`🏅 GOALS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
     news.length > 0
       ? news.join('  •  ')
@@ -827,6 +850,10 @@ document.getElementById('btn-open-workshop').addEventListener('click', () => {
   openTitlePanel('workshop');
 });
 document.getElementById('btn-open-contracts').addEventListener('click', () => openTitlePanel('contracts'));
+document.getElementById('btn-goals-tab').addEventListener('click', () => {
+  showTechniques = !showTechniques;
+  renderContractsPanel();
+});
 document.getElementById('btn-close-contracts').addEventListener('click', () => openTitlePanel(''));
 document.getElementById('btn-reroll').addEventListener('click', rerollDraft);
 document.getElementById('btn-close-workshop').addEventListener('click', () => {
@@ -1004,7 +1031,7 @@ function frame(now) {
   const input = {
     moveX: (right ? 1 : 0) - (left ? 1 : 0) + touch.moveX + (pad?.moveX || 0),
     moveY: (down ? 1 : 0) - (up ? 1 : 0) + touch.moveY + (pad?.moveY || 0),
-    fire: pointer.down || keys.has('Space') || Boolean(pad?.fire),
+    fire: touch.overcharge || pointer.down || keys.has('Space') || Boolean(pad?.fire),
     assistFire: touch.active,
     pointerActive: padAiming || (pointer.active && !touch.active && !pad?.active),
     aimX: padAiming ? game.state.ship.x + pad.aimX * 200 : pointer.x,

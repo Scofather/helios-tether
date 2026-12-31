@@ -1,4 +1,4 @@
-import { ARENA_WIDTH, ARENA_HEIGHT, CHAIN_WINDOW, getChainMultiplier } from './game.js';
+import { ARENA_WIDTH, ARENA_HEIGHT, CHAIN_WINDOW, SUPERNOVA_HEAT, getChainMultiplier } from './game.js';
 import { WAVE_THEMES } from './director.js';
 import { getReactorMultipliers } from './reactor.js';
 import { getChassis } from './chassis.js';
@@ -488,6 +488,27 @@ export function createRenderer(canvas) {
     ctx.arc(core.x, core.y, core.radius * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
+    if (core.mode === 'anchored') {
+      // Stored charge: one lit pip per enemy shot soaked up
+      const { maxCharge } = state.stats;
+      for (let i = 0; i < maxCharge; i++) {
+        const a = -Math.PI / 2 + (Math.PI * 2 * i) / maxCharge;
+        ctx.fillStyle = i < core.charge ? '#c4b5fd' : 'rgba(196, 181, 253, 0.18)';
+        ctx.beginPath();
+        ctx.arc(core.x + Math.cos(a) * (core.radius + 17), core.y + Math.sin(a) * (core.radius + 17), i < core.charge ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Solar Loop progress: appears once the turn is clearly deliberate
+      const progress = Math.abs(core.loopAngle) / state.stats.loopTurn;
+      if (progress > 0.2) {
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.25 + progress * 0.6})`;
+        ctx.lineWidth = 3 + progress * 4;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, core.loopRadius, core.loopFrom - core.loopAngle, core.loopFrom, core.loopAngle < 0);
+        ctx.stroke();
+      }
+    }
+
     // Gun ring: on the Meridian Relay the Core is what shoots
     if (state.stats.firesFromCore) {
       ctx.strokeStyle = '#34d399';
@@ -785,6 +806,13 @@ export function createRenderer(canvas) {
       ctx.translate(b.x, b.y);
       ctx.rotate(ang);
       ctx.fillStyle = b.color;
+      if (b.isWreck) {
+        ctx.rotate(state.time * 18);
+        polygon(ringOf(5, b.radius));
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.beginPath();
       ctx.roundRect(-9, -b.radius * 0.65, 16, b.radius * 1.3, 3);
       ctx.fill();
@@ -952,7 +980,9 @@ export function createRenderer(canvas) {
       mults.zone === 'overheated'
         ? `🔥 LOCKOUT ${reactor.lockoutTimer.toFixed(1)}s`
         : mults.zone === 'critical'
-        ? `⚠ CRITICAL — VENT NOW${key}`
+        ? reactor.heat >= SUPERNOVA_HEAT
+          ? `🌟 SUPERNOVA READY${key}`
+          : `⚠ CRITICAL — VENT NOW${key}`
         : mults.zone === 'overclock'
         ? touch
           ? ventReady ? '⚡ VENT READY' : '⚡ OVERCLOCK'
@@ -1043,7 +1073,7 @@ export function createRenderer(canvas) {
         accent: '#f59e0b',
       },
       {
-        label: ventReady ? '🔥 NOVA VENT [R / V]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
+        label: ventReady ? (reactor.heat >= SUPERNOVA_HEAT ? '🌟 SUPERNOVA [R / V]' : '🔥 NOVA VENT [R / V]') : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
         ready: ventReady,
         accent: '#fb923c',
       },

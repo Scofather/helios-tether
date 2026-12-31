@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createGame, ARENA_WIDTH, ARENA_HEIGHT } from '../src/game.js';
 import { createSeededRng } from '../src/director.js';
 import { CHASSIS } from '../src/chassis.js';
+import { distToSegment } from '../src/math.js';
 
 const DT = 1 / 60;
 const MAX_SECONDS = 1200;
@@ -74,6 +75,11 @@ function towardFlux(state) {
   return { x: best.x - state.ship.x, y: best.y - state.ship.y, scale: 0.6 / Math.max(1, bestDist) };
 }
 
+// How many enemies a recalled Core would run through on its way back.
+function countInSlamPath({ ship, core, enemies }) {
+  return enemies.filter((e) => distToSegment(e.x, e.y, ship.x, ship.y, core.x, core.y).dist < core.radius + e.radius + 4).length;
+}
+
 const PILOTS = {
   // Stands still and holds fire: the floor.
   idle: () => ({ fire: true }),
@@ -104,6 +110,34 @@ const PILOTS = {
   },
   // The tether pilot below with the reactions of someone still learning.
   casual: (state) => PILOTS.tether(state),
+  // Plays for the techniques: circles an anchored Core, shoots through it, banks charge, vents late.
+  trickster: (state) => {
+    const { ship, core, reactor } = state;
+    const base = PILOTS.tether(state);
+    const { dist } = nearest(state);
+    const input = { ...base, fire: reactor.heat < 95, ventPressed: reactor.heat >= 90 || (reactor.heat >= 65 && dist < 55) };
+    if (core.mode !== 'anchored') {
+      input.anchorPressed = core.mode === 'orbit' && state.enemies.length >= 3;
+      return input;
+    }
+    const dx = ship.x - core.x;
+    const dy = ship.y - core.y;
+    const span = Math.hypot(dx, dy) || 1;
+    const side = core.loopAngle < 0 ? -1 : 1;
+    const pull = (150 - span) / 60;
+    const a = avoidance(state, 70);
+    input.moveX = (-dy / span) * side + (dx / span) * pull + a.x;
+    input.moveY = (dx / span) * side + (dy / span) * pull + a.y;
+    const behindCore = state.enemies.some((e) => {
+      const ex = e.x - core.x;
+      const ey = e.y - core.y;
+      return (-dx * ex - dy * ey) / (span * (Math.hypot(ex, ey) || 1)) > 0.85;
+    });
+    if (behindCore) Object.assign(input, { pointerActive: true, aimX: core.x, aimY: core.y });
+    const near = state.enemies.filter((e) => Math.hypot(e.x - core.x, e.y - core.y) < 160).length;
+    input.anchorPressed = core.charge >= state.stats.maxCharge || (core.charge >= 3 && near >= 2) || countInSlamPath(state) >= 2 || state.enemies.length === 0;
+    return input;
+  },
   // Uses everything: keeps the core between itself and the pack, dashes, anchors, slams and vents.
   tether: (state) => {
     const { ship, core, reactor } = state;
@@ -124,7 +158,7 @@ const PILOTS = {
     const nearCore = state.enemies.filter((e) => Math.hypot(e.x - core.x, e.y - core.y) < 170).length;
     let anchorPressed = false;
     if (core.mode === 'orbit') anchorPressed = nearCore >= 2;
-    else if (core.mode === 'anchored') anchorPressed = span > 330 || nearCore === 0;
+    else if (core.mode === 'anchored') anchorPressed = span > 330 || nearCore === 0 || (span > 110 && countInSlamPath(state) >= 1);
     const incoming = state.enemyProjectiles.some((p) => Math.hypot(p.x - ship.x, p.y - ship.y) < 80);
     return {
       moveX,
@@ -175,6 +209,7 @@ export function simulateRun(pilotName, seed, chassis = 'vanguard') {
     level: state.level,
     tetherShare: state.kills ? state.tetherKills / state.kills : 0,
     killedBy: state.killedBy,
+    techniques: { ...state.techniques },
     hits,
   };
 }
@@ -191,6 +226,8 @@ function report(runs, chassisList) {
       const damage = {};
       for (const r of results) for (const [k, v] of Object.entries(r.hits)) damage[k] = (damage[k] || 0) + v;
       const total = Object.values(damage).reduce((s, v) => s + v, 0) || 1;
+      const used = {};
+      for (const r of results) for (const [k, v] of Object.entries(r.techniques)) used[k] = (used[k] || 0) + v / runs;
       const top = Object.entries(damage).sort((a, b) => b[1] - a[1]).slice(0, 3)
         .map(([k, v]) => `${k} ${Math.round((v / total) * 100)}%`).join(', ');
       console.log(
@@ -198,6 +235,8 @@ function report(runs, chassisList) {
         `${(col('seconds', 0.5) / 60).toFixed(1).padEnd(13)} ${String(col('score', 0.5)).padEnd(11)} ` +
         `${String(col('level', 0.5)).padEnd(7)} ${`${Math.round(col('tetherShare', 0.5) * 100)}%`.padEnd(14)} ${top}`
       );
+      const techniques = Object.entries(used).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(1)}`);
+      if (techniques.length > 0) console.log(`         per run: ${techniques.join(', ')}`);
     }
   }
 }

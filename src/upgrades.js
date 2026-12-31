@@ -1,7 +1,7 @@
 import { getChassis } from './chassis.js';
 
 export const UPGRADES = {
-  // --- TETHER MASTERY (5) ---
+  // --- TETHER MASTERY (7) ---
   razor_filament: {
     id: 'razor_filament',
     name: 'Razor Filament',
@@ -48,6 +48,25 @@ export const UPGRADES = {
     desc: '[KEYSTONE] Spawns a secondary mini-core orbiting your Helios Core that sears enemies on contact.',
   },
 
+  storm_capacitor: {
+    id: 'storm_capacitor',
+    name: 'Storm Capacitor',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🔋',
+    desc: 'Anchored Core stores +3 more charge from enemy fire and Discharge hits 40% harder per rank.',
+  },
+  orbital_momentum: {
+    id: 'orbital_momentum',
+    name: 'Orbital Momentum',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🪐',
+    desc: 'Flung enemies hit 60% harder, and a Solar Loop closes 15% sooner per rank.',
+  },
+
   // --- THERMAL REACTOR (4) ---
   overclock_stabilizer: {
     id: 'overclock_stabilizer',
@@ -86,7 +105,7 @@ export const UPGRADES = {
     desc: 'Cannon shots fired above 65% Heat pierce +1 target and inflict Thermal Burn.',
   },
 
-  // --- BALLISTICS (4) ---
+  // --- BALLISTICS (5) ---
   twin_emitter: {
     id: 'twin_emitter',
     name: 'Twin Emitter',
@@ -122,6 +141,16 @@ export const UPGRADES = {
     isKeystone: false,
     icon: '🎯',
     desc: '+35% damage from all sources against Bosses and enemies below 40% HP per rank.',
+  },
+
+  prism_lens: {
+    id: 'prism_lens',
+    name: 'Prism Lens',
+    tree: 'ballistics',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🔺',
+    desc: 'Bolts refracted through your anchored Core split into 2 more, +15% damage per rank.',
   },
 
   // --- HULL & MOBILITY (5) ---
@@ -224,6 +253,12 @@ export function computePlayerStats(chassisId, acquiredMap = {}, workshopRanks = 
     anchorAuraRadius: base.anchorAuraRadius,
     anchorAuraDps: base.anchorAuraDps,
     gravityWellRank: rank('gravity_well'),
+    maxCharge: 6 + rank('storm_capacitor') * 3,
+    dischargeMult: 1 + rank('storm_capacitor') * 0.4,
+    flingMult: 1 + rank('orbital_momentum') * 0.6,
+    loopTurn: Math.PI * 2 * (1 - rank('orbital_momentum') * 0.15),
+    refractBolts: 3 + rank('prism_lens') * 2,
+    refractDamageMult: 1.2 + rank('prism_lens') * 0.15,
     kineticHarvesterRank: rank('kinetic_harvester'),
     hasBinaryStar: rank('binary_star') > 0,
     hasPlasmaArc: rank('plasma_arc') > 0,

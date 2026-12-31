@@ -210,6 +210,7 @@ export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     slamHitCooldown: 0,
     freezeTimer: 0,
     stunTimer: 0,
+    flingTimer: 0, // knocked loose by a slam: slides far and hurts what it hits
     burnTimer: 0,
     burnDps: 0,
     hitFlash: 0,
@@ -319,8 +320,10 @@ export function stepEnemyAI(enemy, context, dt) {
     enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
-    enemy.vx *= perFrame(0.88, dt);
-    enemy.vy *= perFrame(0.88, dt);
+    enemy.flingTimer = Math.max(0, enemy.flingTimer - dt);
+    const slide = perFrame(enemy.flingTimer > 0 ? 0.97 : 0.88, dt);
+    enemy.vx *= slide;
+    enemy.vy *= slide;
     return { projectiles, leechDrain: 0, spawned, cues };
   }
 

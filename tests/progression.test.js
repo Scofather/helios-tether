@@ -18,9 +18,9 @@ import {
   purchaseWorkshopUpgrade,
 } from '../src/storage.js';
 
-test('UPGRADES defines 18 distinct modules across 4 trees including keystones', () => {
+test('UPGRADES defines 21 distinct modules across 4 trees including keystones', () => {
   const list = Object.values(UPGRADES);
-  assert.equal(list.length, 18);
+  assert.equal(list.length, 21);
   const keystones = list.filter((u) => u.isKeystone);
   assert.ok(keystones.length >= 3);
 });

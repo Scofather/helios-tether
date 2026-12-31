@@ -137,6 +137,27 @@ export function createAudioEngine(initialMuted = false) {
 
   const later = (delay) => (ctx ? ctx.currentTime + delay : 0);
 
+  let lastRefractAt = 0;
+  function playTechnique(name) {
+    if (!ensureContext()) return;
+    if (name === 'refraction') {
+      // Fires with nearly every shot, so keep it to a light glint now and then
+      if (ctx.currentTime - lastRefractAt < 0.12) return;
+      lastRefractAt = ctx.currentTime;
+      playTone({ freq: 1320, endFreq: 1760, type: 'sine', duration: 0.06, gain: 0.06, pitchJitter: 0.04 });
+    } else if (name === 'billiards' || name === 'crossfire') {
+      playTone({ freq: 520, endFreq: 190, type: 'square', duration: 0.09, gain: 0.14, pitchJitter: 0.08 });
+    } else if (name === 'shatter') {
+      playNoise({ duration: 0.25, gain: 0.22, filterFreq: 4200 });
+      playTone({ freq: 1800, endFreq: 700, type: 'triangle', duration: 0.18, gain: 0.14, pitchJitter: 0.05 });
+    } else {
+      // discharge, loop, supernova, flashover: a deep swell
+      duckMusic(-8, 0.5);
+      playTone({ freq: name === 'supernova' ? 110 : 170, endFreq: 44, type: 'sawtooth', duration: 0.45, gain: 0.28, pitchJitter: 0.02 });
+      playNoise({ duration: 0.35, gain: 0.2, filterFreq: name === 'discharge' ? 2200 : 800 });
+    }
+  }
+
   function handleGameEvent(type, detail = {}) {
     if (muted) return;
     switch (type) {
@@ -170,6 +191,12 @@ export function createAudioEngine(initialMuted = false) {
         break;
       case 'lunge_windup':
         playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'core_absorb':
+        playTone({ freq: 300 + detail.charge * 60, endFreq: 380 + detail.charge * 60, type: 'sine', duration: 0.08, gain: 0.13, pitchJitter: 0 });
+        break;
+      case 'technique':
+        playTechnique(detail.name);
         break;
       case 'pull_windup':
         duckMusic(-8, 0.6);

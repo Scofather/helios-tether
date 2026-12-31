@@ -12,6 +12,20 @@ export const CONTRACTS = [
   { bit: 9, name: 'Cold Fusion', desc: 'Clear Wave 2 or later without firing.', cores: 35, met: (c) => c.clearedWave >= 2 && c.waveShots === 0 },
   { bit: 10, name: 'Cool Head', desc: 'Reach Wave 9 without an overheat lockout.', cores: 40, met: (c) => c.wave >= 9 && c.lockouts === 0 },
   { bit: 11, name: 'Deep Orbit', desc: 'Reach Wave 15.', cores: 100, met: (c) => c.wave >= 15 },
+
+  // Techniques: ways the ship, Core and enemies affect each other. `hint` shows until one is found.
+  ...[
+    [12, 'refraction', 'Refraction', 'Shoot through your anchored Core: the bolt splits.', 'What if your own Core were a lens?'],
+    [13, 'discharge', 'Discharge', 'An anchored Core soaks up enemy fire. Recall it to release the charge.', 'Let the Core take the hits for once.'],
+    [14, 'loop', 'Solar Loop', 'Fly a full circle around the anchored Core to scorch everything inside.', 'Draw a circle. Finish it.'],
+    [15, 'billiards', 'Billiards', 'A slammed enemy flies off and wrecks whatever it hits.', 'Slam one into its friends.'],
+    [16, 'supernova', 'Supernova', 'Vent at 90% heat or more for a far bigger blast.', 'Hold your nerve before you vent.'],
+    [17, 'crossfire', 'Friendly Fire', 'Sniper rails hurt anything in their way, including each other.', 'Snipers do not check their line of fire.'],
+    [18, 'shatter', 'Shatter', 'Slam a frozen enemy: double damage, and the ice spreads.', 'Ice is brittle.'],
+    [19, 'flashover', 'Flashover', 'Nova Vent sets off every burning enemy it touches.', 'Fire, then pressure.'],
+  ].map(([bit, technique, name, desc, hint]) => ({
+    bit, technique, name, desc, hint, cores: 15, met: (c) => c.technique === technique,
+  })),
 ];
 
 export const ALL_CONTRACTS_MASK = CONTRACTS.reduce((mask, c) => mask | (1 << c.bit), 0);
