@@ -10,6 +10,7 @@ import {
   getHeatZone,
   getReactorMultipliers,
   addReactorHeat,
+  canAssistFire,
   tryControlledVent,
   stepReactor,
 } from './reactor.js';
@@ -17,6 +18,8 @@ import {
   createEnemy,
   applyDamageToEnemy,
   stepEnemyAI,
+  beamHitsCircle,
+  ENEMY_TYPES,
 } from './enemies.js';
 import {
   UPGRADES,
@@ -26,6 +29,8 @@ import {
 import {
   createSeededRng,
   generateRandomSeedLabel,
+  getDailySeedString,
+  getThreatLevel,
   buildWavePlan,
   pickSafePerimeterSpawn,
 } from './director.js';
@@ -50,6 +55,8 @@ export function createGame(options = {}) {
   let save = loadSave(storage);
   let roundEndSent = false;
   let draftRng = Math.random;
+  let lootRng = Math.random;
+  let lastHeatZone = 'cold';
   let lastTuningKey = '';
 
   const state = {
@@ -203,6 +210,17 @@ export function createGame(options = {}) {
     state.reactor.minVentHeat = next.minVentHeat;
   }
 
+  // Every enemy joins the fight through here so splitter shards and boss pods scale like the rest
+  function addEnemies(list) {
+    const threat = getThreatLevel(state.wave);
+    for (const e of list) {
+      e.damageMult = threat.damageMult;
+      e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
+      if (!e.isBoss) e.speed *= threat.speedMult;
+      state.enemies.push(e);
+    }
+  }
+
   function loadWave(waveNum) {
     state.wave = waveNum;
     state.waveElapsed = 0;
@@ -219,6 +237,8 @@ export function createGame(options = {}) {
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
     draftRng = createSeededRng(`${state.seed}:draft`);
+    lootRng = createSeededRng(`${state.seed}:loot`);
+    lastHeatZone = 'cold';
     roundEndSent = false;
 
     state.mode = 'playing';
@@ -329,13 +349,13 @@ export function createGame(options = {}) {
       state.pickups.push({
         x: enemy.x,
         y: enemy.y,
-        vx: (Math.random() - 0.5) * 50,
-        vy: (Math.random() - 0.5) * 50,
+        vx: (lootRng() - 0.5) * 50,
+        vy: (lootRng() - 0.5) * 50,
         value: fluxValue,
       });
 
       if (res.spawned.length > 0) {
-        state.enemies.push(...res.spawned);
+        addEnemies(res.spawned);
       }
 
       // Volatile elite explodes outward into a 95px chain-blast damaging nearby enemies
@@ -427,7 +447,7 @@ export function createGame(options = {}) {
     }
   }
 
-  function enterGameOver() {
+  function enterGameOver({ aborted = false } = {}) {
     if (state.mode === 'gameover') return;
     state.mode = 'gameover';
 
@@ -435,7 +455,11 @@ export function createGame(options = {}) {
       score: state.score,
       wave: state.wave,
       tetherKills: state.tetherKills,
+      seed: state.seed,
+      today: getDailySeedString(),
+      aborted,
     });
+    const isNewBest = Math.floor(state.score) > save.bestScore;
     save = recorded.save;
     writeSave(save, storage);
 
@@ -446,6 +470,10 @@ export function createGame(options = {}) {
       tetherKills: state.tetherKills,
       cleanSevers: state.cleanSevers,
       seed: state.seed,
+      chassisId: state.chassisId,
+      seconds: state.time,
+      aborted,
+      isNewBest,
       killedBy: state.killedBy,
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
@@ -574,6 +602,14 @@ export function createGame(options = {}) {
     return true;
   }
 
+  /** Ends a run early but banks its score and Solar Cores. */
+  function abandonRun() {
+    if (state.mode !== 'paused' && state.mode !== 'playing') return false;
+    state.killedBy = 'Recalled to hangar';
+    enterGameOver({ aborted: true });
+    return true;
+  }
+
   function togglePause() {
     if (state.mode === 'playing') {
       state.mode = 'paused';
@@ -608,13 +644,14 @@ export function createGame(options = {}) {
       state.shakeTime += unscaledDt * 32;
     }
 
+    const particleDrag = Math.pow(0.94, unscaledDt * 60);
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.ttl -= unscaledDt;
       p.x += p.vx * unscaledDt;
       p.y += p.vy * unscaledDt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      p.vx *= particleDrag;
+      p.vy *= particleDrag;
       if (p.ttl <= 0) state.particles.splice(i, 1);
     }
     for (let i = state.rings.length - 1; i >= 0; i--) {
@@ -781,26 +818,34 @@ export function createGame(options = {}) {
     const isSlamActive = wasRecalling || core.mode === 'recalling';
 
     // 7. Firing Pulse Cannon + Reactor step
-    const wantsFire = Boolean(input.fire || ship.autoFire);
+    const assistFire =
+      Boolean(input.assistFire || ship.autoFire) &&
+      state.enemies.length > 0 &&
+      canAssistFire(state.reactor, state.stats.heatPerShot);
+    const wantsFire = Boolean(input.fire) || assistFire;
     if (wantsFire && ship.fireTimer <= 0 && !state.reactor.overheated) {
       const interval = state.stats.fireInterval / Math.max(0.5, mults.fireRateMult);
       ship.fireTimer = interval;
       firePulseCannon();
     }
     stepReactor(state.reactor, dt);
+    const heatZone = getHeatZone(state.reactor);
+    if (heatZone === 'critical' && lastHeatZone !== 'critical') emit('heat_critical', {});
+    lastHeatZone = heatZone;
 
     // 8. Wave Director spawns
     state.waveElapsed += dt;
-    const spawnRng = createSeededRng(`${state.seed}:spawn:${state.wave}:${Math.floor(state.waveElapsed * 100)}`);
     for (let i = state.pendingSpawns.length - 1; i >= 0; i--) {
       if (state.waveElapsed >= state.pendingSpawns[i].delay) {
         const sp = state.pendingSpawns[i];
         state.pendingSpawns.splice(i, 1);
+        // Seeded per spawn, not per moment, so every frame rate gets the same entry points
+        const spawnRng = createSeededRng(`${state.seed}:spawn:${state.wave}:${state.pendingSpawns.length}`);
         const pos = sp.type.startsWith('boss_')
-          ? { x: ARENA_WIDTH * 0.5, y: 92 }
+          ? { x: ARENA_WIDTH * 0.5, y: ship.y < ARENA_HEIGHT * 0.45 ? ARENA_HEIGHT - 150 : 180 } // clear of the HUD and the player
           : pickSafePerimeterSpawn(ship, ARENA_WIDTH, ARENA_HEIGHT, spawnRng);
         const enemy = createEnemy(sp.type, pos.x, pos.y, sp.scale || 1, sp.elite);
-        state.enemies.push(enemy);
+        addEnemies([enemy]);
         addRing(pos.x, pos.y, enemy.isBoss ? 110 : 38, enemy.color, 0.3);
       }
     }
@@ -972,10 +1017,14 @@ export function createGame(options = {}) {
         dt
       );
       if (aiOut.projectiles.length > 0) {
+        for (const p of aiOut.projectiles) p.damage = Math.round(p.damage * (e.damageMult || 1));
         state.enemyProjectiles.push(...aiOut.projectiles);
       }
-      if (aiOut.spawned && aiOut.spawned.length > 0) {
-        state.enemies.push(...aiOut.spawned);
+      addEnemies(aiOut.spawned);
+      for (const cue of aiOut.cues) emit(cue, {});
+      if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
+        damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
+        if (state.mode === 'gameover') return;
       }
       if (aiOut.leechDrain > 0) {
         if (ship.shield > 0) {
@@ -1033,8 +1082,9 @@ export function createGame(options = {}) {
           pk.vy = toCore.y * 210;
         }
       } else {
-        pk.vx = (pk.vx || 0) * 0.92;
-        pk.vy = (pk.vy || 0) * 0.92;
+        const drag = Math.pow(0.92, dt * 60);
+        pk.vx = (pk.vx || 0) * drag;
+        pk.vy = (pk.vy || 0) * drag;
       }
       pk.x = clamp(pk.x + (pk.vx || 0) * dt, 16, ARENA_WIDTH - 16);
       pk.y = clamp(pk.y + (pk.vy || 0) * dt, 16, ARENA_HEIGHT - 16);
@@ -1072,6 +1122,7 @@ export function createGame(options = {}) {
         if (state.stats.waveHealBonus > 0) {
           ship.hp = Math.min(ship.maxHp, ship.hp + state.stats.waveHealBonus);
         }
+        emit('wave_clear', { wave: state.wave });
         loadWave(state.wave + 1);
       }
     }
@@ -1084,6 +1135,7 @@ export function createGame(options = {}) {
     step,
     selectUpgrade,
     togglePause,
+    abandonRun,
     buyWorkshop,
     updateSettings,
     recomputeStats,

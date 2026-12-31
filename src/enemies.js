@@ -1,4 +1,4 @@
-import { normalize, angleDiff, clamp } from './math.js';
+import { normalize, angleDiff, clamp, distToSegment } from './math.js';
 
 let nextEnemyId = 1;
 
@@ -100,8 +100,37 @@ export const ENEMY_TYPES = {
     score: 1200,
     flux: 200,
     color: '#f97316',
+    beamTelegraph: 0.95,
+    beamDuration: 1.6,
+    beamSweep: 1.0,
+    beamCooldown: 6.5,
+    beamDamage: 22,
   },
 };
+
+const WARDEN_LUNGE_WINDUP = 0.5;
+const BEAM_LENGTH = 1500;
+const BEAM_HALF_WIDTH = 9;
+
+// Per-frame smoothing factors are tuned at 60 FPS; this makes them hold at any refresh rate.
+const perFrame = (factor, dt) => Math.pow(factor, dt * 60);
+
+/** The Leviathan's beam as a line segment. The Helios Core blocks it, so the Core doubles as cover. */
+export function getBeamSegment(enemy, core) {
+  const dx = Math.cos(enemy.beamAngle);
+  const dy = Math.sin(enemy.beamAngle);
+  const along = (core.x - enemy.x) * dx + (core.y - enemy.y) * dy;
+  const side = Math.abs((core.x - enemy.x) * -dy + (core.y - enemy.y) * dx);
+  const blocked = along > 0 && side <= core.radius + 4;
+  const length = blocked ? along : BEAM_LENGTH;
+  return { x1: enemy.x, y1: enemy.y, x2: enemy.x + dx * length, y2: enemy.y + dy * length, blocked };
+}
+
+export function beamHitsCircle(enemy, core, x, y, radius) {
+  if (enemy.beamTimer <= 0) return false;
+  const seg = getBeamSegment(enemy, core);
+  return distToSegment(x, y, seg.x1, seg.y1, seg.x2, seg.y2).dist <= radius + BEAM_HALF_WIDTH;
+}
 
 export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
   const def = ENEMY_TYPES[type] || ENEMY_TYPES.swarmer;
@@ -141,6 +170,13 @@ export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     volleyCount: 0,
     shieldRot: 0,
     lungeTimer: 0,
+    lungeWindup: 0,
+    lungeAngle: 0,
+    beamCooldown: 1.2,
+    beamTelegraph: 0,
+    beamTimer: 0,
+    beamAngle: 0,
+    beamDir: 1,
     tetherHitCooldown: 0,
     auraHitCooldown: 0,
     slamHitCooldown: 0,
@@ -211,9 +247,10 @@ export function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFro
 export function stepEnemyAI(enemy, context, dt) {
   const projectiles = [];
   const spawned = [];
+  const cues = []; // attack warnings, for sound
   let leechDrain = 0;
   if (enemy.hp <= 0 || dt <= 0) {
-    return { projectiles, leechDrain, spawned };
+    return { projectiles, leechDrain, spawned, cues };
   }
 
   const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
@@ -240,16 +277,16 @@ export function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.freezeTimer > 0) {
     enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
-    return { projectiles, leechDrain: 0, spawned };
+    return { projectiles, leechDrain: 0, spawned, cues };
   }
 
   if (enemy.stunTimer > 0) {
     enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
-    enemy.vx *= 0.88;
-    enemy.vy *= 0.88;
-    return { projectiles, leechDrain: 0, spawned };
+    enemy.vx *= perFrame(0.88, dt);
+    enemy.vy *= perFrame(0.88, dt);
+    return { projectiles, leechDrain: 0, spawned, cues };
   }
 
   const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
@@ -257,8 +294,9 @@ export function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.type === 'swarmer' || enemy.type === 'shard' || enemy.type === 'splitter') {
     enemy.facing = targetAngle;
-    enemy.vx = enemy.vx * 0.82 + toShip.x * enemy.speed * 0.18;
-    enemy.vy = enemy.vy * 0.82 + toShip.y * enemy.speed * 0.18;
+    const keep = perFrame(0.82, dt);
+    enemy.vx = enemy.vx * keep + toShip.x * enemy.speed * (1 - keep);
+    enemy.vy = enemy.vy * keep + toShip.y * enemy.speed * (1 - keep);
     enemy.x += enemy.vx * dt;
     enemy.y += enemy.vy * dt;
   } else if (enemy.type === 'lancer') {
@@ -273,8 +311,8 @@ export function stepEnemyAI(enemy, context, dt) {
   } else if (enemy.type === 'sniper') {
     const def = ENEMY_TYPES.sniper;
     if (enemy.telegraphing) {
-      enemy.vx *= 0.8;
-      enemy.vy *= 0.8;
+      enemy.vx *= perFrame(0.8, dt);
+      enemy.vy *= perFrame(0.8, dt);
       enemy.telegraphTimer -= dt;
       // Track player slightly during first half of telegraph, lock angle for last 0.45s so dash dodges cleanly
       if (enemy.telegraphTimer > 0.45) {
@@ -320,6 +358,7 @@ export function stepEnemyAI(enemy, context, dt) {
         enemy.telegraphing = true;
         enemy.telegraphTimer = def.telegraphDuration;
         enemy.aimAngle = targetAngle;
+        cues.push('sniper_charge');
       }
     }
   } else if (enemy.type === 'leech') {
@@ -355,7 +394,17 @@ export function stepEnemyAI(enemy, context, dt) {
     enemy.shieldRot += (enemy.phase === 2 ? 1.85 : 1.2) * dt;
     enemy.facing = targetAngle;
 
-    if (enemy.lungeTimer > 0) {
+    if (enemy.lungeWindup > 0) {
+      // Hold still and show the line of attack before charging down it
+      enemy.lungeWindup -= dt;
+      enemy.vx = 0;
+      enemy.vy = 0;
+      if (enemy.lungeWindup <= 0) {
+        enemy.lungeTimer = 0.38;
+        enemy.vx = Math.cos(enemy.lungeAngle) * 520;
+        enemy.vy = Math.sin(enemy.lungeAngle) * 520;
+      }
+    } else if (enemy.lungeTimer > 0) {
       enemy.lungeTimer -= dt;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
@@ -387,17 +436,48 @@ export function stepEnemyAI(enemy, context, dt) {
           ttl: 3.5,
         });
       }
-      // Every alternate volley in phase 2 includes a short lunge burst
-      if (enemy.phase === 2) {
-        enemy.lungeTimer = 0.38;
-        enemy.vx = toShip.x * 310;
-        enemy.vy = toShip.y * 310;
+      // Every second volley in phase 2 is followed by a telegraphed lunge
+      enemy.volleyCount += 1;
+      if (enemy.phase === 2 && enemy.volleyCount % 2 === 0) {
+        enemy.lungeWindup = WARDEN_LUNGE_WINDUP;
+        enemy.lungeAngle = targetAngle;
+        cues.push('lunge_windup');
       }
     }
   } else if (enemy.type === 'boss_leviathan') {
     if (enemy.hp < enemy.maxHp * 0.45) enemy.phase = 2;
     enemy.shieldRot -= (enemy.phase === 2 ? 1.4 : 0.9) * dt;
     enemy.facing = targetAngle;
+
+    // Overdrive: hold position and sweep a beam through where the player was standing.
+    // Dash through it, outrun it, or keep the Helios Core in between.
+    const def = ENEMY_TYPES.boss_leviathan;
+    if (enemy.beamTelegraph > 0 || enemy.beamTimer > 0) {
+      if (enemy.beamTelegraph > 0) {
+        enemy.beamTelegraph -= dt;
+        if (enemy.beamTelegraph <= 0) {
+          enemy.beamTelegraph = 0;
+          enemy.beamTimer = def.beamDuration;
+          cues.push('beam_fire');
+        }
+      } else {
+        enemy.beamTimer = Math.max(0, enemy.beamTimer - dt);
+        enemy.beamAngle += (enemy.beamDir * def.beamSweep * dt) / def.beamDuration;
+      }
+      enemy.facing = enemy.beamAngle;
+      return { projectiles, leechDrain, spawned, cues };
+    }
+    if (enemy.phase === 2) {
+      enemy.beamCooldown -= dt;
+      if (enemy.beamCooldown <= 0) {
+        enemy.beamCooldown = def.beamCooldown;
+        enemy.beamTelegraph = def.beamTelegraph;
+        enemy.beamDir = -enemy.beamDir;
+        enemy.beamAngle = targetAngle - (enemy.beamDir * def.beamSweep) / 2;
+        cues.push('beam_charge');
+        return { projectiles, leechDrain, spawned, cues };
+      }
+    }
 
     enemy.vx = (toShip.x * 0.7 + Math.cos(enemy.shieldRot) * 0.6) * enemy.speed;
     enemy.vy = (toShip.y * 0.7 + Math.sin(enemy.shieldRot) * 0.6) * enemy.speed;
@@ -455,5 +535,5 @@ export function stepEnemyAI(enemy, context, dt) {
   enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
   enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
 
-  return { projectiles, leechDrain, spawned };
+  return { projectiles, leechDrain, spawned, cues };
 }

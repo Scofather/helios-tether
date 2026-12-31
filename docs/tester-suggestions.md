@@ -18,4 +18,5 @@ Canonical project: Helios Tether by Scofather (Scofather/helios-tether, main). N
 | Low-end perf pass (canvas scaling, particle caps, audio unlock, resize) | Shipped in code (fixed 1280×720, cap 220, dvh, gesture unlock); device verification pending |
 | Feedback/playtest-capture path | Shipped: title feedback button + issue template + this log |
 | Name collision | Mitigated: "Helios Tether by Scofather" + canonical repo URL in README/meta |
+| Second phone pass: menus that fit, larger HUD, button cooldowns, floating stick, no auto-fire lockout | Shipped; checked in an emulated phone browser, real-device check pending |
 | Cold test with 3–5 players, screenshots/video | Later — requires real players and a real phone; cannot be done in code |

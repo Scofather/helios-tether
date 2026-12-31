@@ -13,6 +13,8 @@ const MODULE_ORDER = [
   'src/game.js',
   'src/audio.js',
   'src/renderer.js',
+  'src/gamepad.js',
+  'src/session.js',
   'src/main.js',
 ];
 

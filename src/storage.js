@@ -49,6 +49,8 @@ export function createDefaultSave() {
     runs: 0,
     tetherKills: 0,
     solarCores: 0,
+    dailySeed: '',
+    dailyBest: 0,
     unlockedChassis: ['vanguard', 'scythe'],
     workshop: {
       hull: 0,
@@ -60,6 +62,7 @@ export function createDefaultSave() {
       reduceShake: false,
       reduceFlash: false,
       muted: false,
+      musicOff: false,
     },
   };
 }
@@ -101,6 +104,8 @@ export function loadSave(storageLike = undefined) {
       runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
       tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
       solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      dailySeed: typeof parsed.d === 'string' && /^DAILY-\d{4}-\d\d-\d\d$/.test(parsed.d) ? parsed.d : '',
+      dailyBest: Number.isFinite(parsed.db) ? Math.max(0, Math.floor(parsed.db)) : 0,
       unlockedChassis: [...unlocked],
       workshop: {
         hull: Math.min(4, Math.max(0, Math.floor(w.h || 0))),
@@ -112,6 +117,7 @@ export function loadSave(storageLike = undefined) {
         reduceShake: Boolean(s.rs),
         reduceFlash: Boolean(s.rf),
         muted: Boolean(s.m),
+        musicOff: Boolean(s.mo),
       },
     };
   } catch (_) {
@@ -130,6 +136,8 @@ export function writeSave(saveData, storageLike = undefined) {
       r: Math.floor(saveData.runs || 0),
       tk: Math.floor(saveData.tetherKills || 0),
       sc: Math.floor(saveData.solarCores || 0),
+      d: saveData.dailySeed || '',
+      db: Math.floor(saveData.dailyBest || 0),
       u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
       w: {
         h: saveData.workshop?.hull || 0,
@@ -141,6 +149,7 @@ export function writeSave(saveData, storageLike = undefined) {
         rs: saveData.settings?.reduceShake ? 1 : 0,
         rf: saveData.settings?.reduceFlash ? 1 : 0,
         m: saveData.settings?.muted ? 1 : 0,
+        mo: saveData.settings?.musicOff ? 1 : 0,
       },
     };
     const serialized = JSON.stringify(compact);
@@ -189,9 +198,14 @@ export function purchaseWorkshopUpgrade(saveData, key) {
   return { ok: true, save: next };
 }
 
-export function recordRunResult(saveData, { score, wave, tetherKills }) {
+/**
+ * Banks a finished run. `aborted` runs keep what they earned but get no consolation minimum, so
+ * starting and quitting in a loop pays nothing. `today` is the current daily seed: only runs on
+ * that seed count toward the daily best.
+ */
+export function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today = '', aborted = false }) {
   const next = structuredClone(saveData);
-  const earnedCores = Math.max(4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const earnedCores = Math.max(aborted ? 0 : 4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
   const unlockedNow = [];
 
   next.runs += 1;
@@ -199,6 +213,11 @@ export function recordRunResult(saveData, { score, wave, tetherKills }) {
   next.bestWave = Math.max(next.bestWave, Math.floor(wave));
   next.tetherKills += Math.floor(tetherKills || 0);
   next.solarCores += earnedCores;
+
+  if (seed && seed === today) {
+    next.dailyBest = next.dailySeed === today ? Math.max(next.dailyBest, Math.floor(score)) : Math.floor(score);
+    next.dailySeed = today;
+  }
 
   if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
     next.unlockedChassis.push('bastion');
