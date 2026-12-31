@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Helios Transit</title>
+  <meta name="description" content="Plan a real space mission and fly it. True planet positions, real launch windows, gravity assists and a view from the ship." />
+  <meta name="theme-color" content="#0a0f0f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0f0f'/%3E%3Ccircle cx='12' cy='19' r='4' fill='%23fff2cf'/%3E%3Cpath d='M4 25C10 4 22 4 28 9' fill='none' stroke='%23ffb52e' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+:root { color-scheme: dark; --bg: #0a0f0f; --panel: rgba(15, 22, 23, .93); --line: #29383a; --ink: #ece6d6; --muted: #96a29f; --ship: #ffb52e; --route: #58b8a8; --bad: #ff8a6b;
+  --side: 324px; --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--ink); }
+body, button, select, input { font: 500 15px/1.4 "DIN Alternate", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif; font-variant-numeric: tabular-nums; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -3px; }
+#view:active { cursor: grabbing; }
+button, select, input[type=date] { min-height: 36px; padding: 6px 12px; color: var(--ink); background: #182325; border: 1px solid var(--line); border-radius: 4px; }
+button, select { cursor: pointer; }
+button:hover, select:hover { border-color: var(--muted); }
+button.main { color: #1b1200; background: var(--ship); border-color: var(--ship); font-weight: 700; }
+button.main:hover { background: #ffc861; }
+button.quiet { background: none; border-color: transparent; color: var(--route); padding-left: 0; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 21px; font-weight: 700; }
+h2 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+h3 { font-size: 15px; margin-top: 14px; }
+
+#top { position: fixed; top: 0; left: 0; right: 0; height: calc(52px + var(--t)); padding: var(--t) calc(14px + var(--r)) 0 calc(14px + var(--l)); display: flex; align-items: center; gap: 14px; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#top h1 { width: calc(var(--side) - 14px); }
+.tools { margin-left: auto; display: flex; gap: 6px; }
+.switch { display: flex; flex-wrap: wrap; gap: 0; }
+.switch button { border-radius: 0; margin-left: -1px; }
+.switch button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.switch button:last-child { border-radius: 0 4px 4px 0; }
+.switch button:only-child { border-radius: 4px; }
+.switch button[aria-pressed=true] { background: #2b3d3f; border-color: var(--muted); position: relative; }
+#tabs { display: none; }
+
+aside { position: fixed; top: calc(52px + var(--t)); bottom: calc(150px + var(--b)); width: var(--side); overflow-y: auto; overscroll-behavior: contain; background: var(--panel); border: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#plan { left: 0; border-left: 0; border-radius: 0 6px 6px 0; padding-left: var(--l); }
+#facts { right: 0; border-right: 0; border-radius: 6px 0 0 6px; padding-right: var(--r); }
+aside section { padding: 14px; border-bottom: 1px solid var(--line); }
+aside section:last-child { border: 0; }
+#famous { display: grid; }
+#famous button, #results button { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 6px; }
+#famous button:hover, #results button:hover { background: #1b282a; }
+#famous button[aria-pressed=true], #results button[aria-pressed=true] { background: #22302f; box-shadow: inset 3px 0 var(--ship); }
+#famous small, #results small { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+#results b { font-weight: 700; }
+.stop { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); }
+.stop span { width: 44px; }
+.stop select { flex: 1; }
+.stop button { min-width: 36px; padding: 0; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; color: var(--muted); }
+.row select, .row input { width: 164px; }
+#find { width: 100%; margin: 8px 0 6px; }
+#compare { width: 100%; }
+progress { width: 100%; height: 4px; margin-top: 10px; appearance: none; border: 0; background: var(--line); }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--ship); }
+progress::-moz-progress-bar { background: var(--ship); }
+#status { color: var(--muted); margin: 8px 0 4px; min-height: 1.4em; }
+
+#mnote, .small, #fuel { color: var(--muted); }
+.small { font-size: 13px; }
+.hero { margin: 8px 0 2px; }
+.hero b { font-size: 40px; line-height: 1; }
+.hero span { color: var(--muted); }
+#verdict.bad { color: var(--bad); }
+.chart { position: relative; margin-top: 8px; }
+.chart canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; border: 1px solid var(--line); }
+#map { height: 190px; }
+#speed { height: 150px; }
+.tip { position: absolute; z-index: 3; pointer-events: none; white-space: nowrap; background: #060a0a; border: 1px solid var(--muted); border-radius: 3px; padding: 3px 7px; font-size: 13px; }
+.key { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; color: var(--muted); }
+.key > i { flex: 1; height: 8px; background: linear-gradient(90deg, #ffe29e 12.5%, #f5c468 0 25%, #dea23e 0 37.5%, #bc8228 0 50%, #96661e 0 62.5%, #704c18 0 75%, #4e3614 0 87.5%, #302412 0); }
+.lines { flex-wrap: wrap; gap: 4px 16px; }
+.lines i { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid #c98500; }
+.lines i.dash { border-top: 2px dashed var(--muted); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); }
+th { font-weight: 700; }
+td:last-child { text-align: right; white-space: nowrap; padding-right: 0; }
+td small { display: block; color: var(--muted); font-size: 13px; }
+#log { list-style: none; margin: 0 0 12px; padding: 0; }
+#log button { display: grid; grid-template-columns: 96px 1fr; gap: 8px; width: 100%; min-height: 32px; padding: 4px 0; text-align: left; background: none; border: 0; color: var(--ink); }
+#log button span:first-child { color: var(--muted); }
+#log .ahead { opacity: .55; }
+#log button:hover { opacity: 1; color: var(--ship); }
+.pair { display: flex; flex-wrap: wrap; gap: 8px; }
+
+#bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px calc(14px + var(--r)) calc(8px + var(--b)) calc(14px + var(--l)); background: linear-gradient(rgba(8, 12, 13, 0), rgba(8, 12, 13, .8) 14px, rgba(8, 12, 13, .94) 50%); }
+#readouts { display: flex; justify-content: center; gap: 30px; margin: 0 0 8px; }
+#readouts div { min-width: 82px; }
+dt { font-size: 13px; color: var(--muted); }
+dd { margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; }
+#controls { display: flex; align-items: center; gap: 8px; }
+#play { min-width: 76px; }
+#clock { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; }
+#date { font-size: 21px; white-space: nowrap; }
+#event { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#event.alert { color: var(--bad); }
+#track { position: relative; height: 32px; }
+#scrub { position: absolute; inset: 0; width: 100%; height: 32px; margin: 0; background: none; appearance: none; cursor: pointer; }
+#scrub::-webkit-slider-runnable-track { height: 3px; background: var(--line); }
+#scrub::-moz-range-track { height: 3px; background: var(--line); }
+#scrub::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6.5px; background: var(--ship); border: 2px solid var(--bg); border-radius: 3px; transform: rotate(45deg); }
+#scrub::-moz-range-thumb { width: 13px; height: 13px; background: var(--ship); border: 2px solid var(--bg); border-radius: 3px; transform: rotate(45deg); }
+#marks { position: absolute; inset: 0 8px; }
+#marks i { position: absolute; top: 9px; width: 3px; height: 14px; margin-left: -1.5px; background: var(--route); }
+
+#intro { position: fixed; inset: 0; display: flex; align-items: center; padding: 24px clamp(24px, 6vw, 90px); background: linear-gradient(90deg, rgba(8, 12, 13, .94) 30%, transparent 62%); }
+#intro > div { width: min(440px, 46vw); }
+#intro h2 { font-size: clamp(34px, 7vw, 56px); line-height: 1.05; margin-bottom: 14px; text-wrap: balance; }
+#intro p { font-size: 18px; margin-bottom: 20px; color: #cfcdc2; }
+#intro button { min-height: 46px; padding: 8px 20px; font-size: 17px; }
+body.intro #plan, body.intro #facts, body.intro #bar, body.intro #tabs, body.intro #top { visibility: hidden; }
+dialog { max-width: 560px; max-height: 86vh; padding: 22px; color: var(--ink); background: #121b1c; border: 1px solid var(--line); border-radius: 6px; }
+dialog::backdrop { background: rgba(4, 7, 8, .7); }
+dialog p { margin: 8px 0; color: #cfcdc2; }
+dialog form { margin-top: 16px; }
+
+/* Phones and small windows: one panel at a time, over the picture */
+@media (max-width: 1040px), (max-height: 540px) {
+  #top { gap: 8px; }
+  #top h1 { width: auto; }
+  #tabs { position: fixed; z-index: 2; top: calc(56px + var(--t)); left: calc(14px + var(--l)); display: flex; gap: 6px; }
+  #tabs button[aria-expanded=true] { background: #2b3d3f; border-color: var(--muted); }
+  aside { top: calc(100px + var(--t)); left: 0; right: auto; width: min(360px, 100%); bottom: 0; padding-bottom: var(--b); visibility: hidden; z-index: 1; border-radius: 0 6px 0 0; }
+  aside.open { visibility: visible; }
+  body.panel #bar { visibility: hidden; }
+  button, select, input[type=date] { min-height: 42px; }
+  #readouts { gap: 18px; }
+}
+@media (max-width: 640px) {
+  #top h1, #event { display: none; }
+  aside { width: 100%; top: auto; height: 58%; border-radius: 6px 6px 0 0; border-right: 0; }
+  select, input[type=date] { font-size: 16px; }
+  .tools { position: fixed; top: calc(56px + var(--t)); right: calc(14px + var(--r)); }
+  #intro { align-items: flex-end; padding-bottom: calc(40px + var(--b)); background: linear-gradient(transparent 38%, rgba(8, 12, 13, .96) 58%); }
+  #intro > div { width: auto; }
+  #readouts { justify-content: space-between; gap: 8px; }
+  #readouts div { min-width: 0; }
+  #readouts div:last-child { display: none; }
+  dd { font-size: 15px; }
+  dt { font-size: 12px; }
+  #controls { flex-wrap: wrap; }
+  #clock { flex: 1 1 calc(100% - 100px); }
+  #controls select { flex: 1; min-width: 0; }
+}
+@media (max-height: 540px) {
+  #readouts { position: fixed; right: calc(14px + var(--r)); top: calc(60px + var(--t)); display: grid; gap: 4px; text-align: right; margin: 0; }
+  #readouts div:last-child { display: none; }
+  dd { font-size: 15px; } dt { font-size: 12px; }
+}
+</style>
+</head>
+<body>
+  <canvas id="view" tabindex="0" aria-label="The Solar System. Drag to turn, scroll or pinch to zoom, tap a planet to centre it."></canvas>
+
+  <header id="top">
+    <h1>Helios Transit</h1>
+    <div class="switch" role="group" aria-label="View">
+      <button id="v-system" type="button" aria-pressed="true">Solar System</button>
+      <button id="v-cockpit" type="button" aria-pressed="false">From the ship</button>
+    </div>
+    <div class="tools">
+      <button id="sound" type="button" aria-pressed="false">Sound off</button>
+      <button id="help" type="button">Help</button>
+    </div>
+  </header>
+
+  <nav id="tabs" aria-label="Panels">
+    <button id="t-plan" type="button" aria-expanded="false" aria-controls="plan">Plan</button>
+    <button id="t-facts" type="button" aria-expanded="false" aria-controls="facts">Details</button>
+  </nav>
+
+  <aside id="plan" aria-label="Plan a mission">
+    <section>
+      <h2>Fly a famous mission</h2>
+      <div id="famous"></div>
+    </section>
+    <section>
+      <h2>Plan your own</h2>
+      <div id="stops"></div>
+      <button id="addstop" type="button" class="quiet">Add a gravity assist</button>
+      <label class="row">On arrival
+        <select id="arrive"><option value="orbit">Go into orbit</option><option value="flyby">Fly past or land</option></select></label>
+      <label class="row">Launch after <input id="from" type="date" min="1950-01-01" max="2085-12-31" /></label>
+      <label class="row">Look ahead
+        <select id="span"><option value="3">3 years</option><option value="6">6 years</option><option value="15">15 years</option><option value="30">30 years</option></select></label>
+      <label class="row">Prefer
+        <select id="priority"><option value="fuel">Least fuel</option><option value="balanced" selected>A balance</option><option value="fast">A quick trip</option></select></label>
+      <button id="find" type="button" class="main">Find launch dates</button>
+      <button id="compare" type="button">Compare routes</button>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="results"></div>
+    </section>
+  </aside>
+
+  <aside id="facts" aria-label="Mission details">
+    <section>
+      <h2 id="mname"></h2>
+      <p id="mnote"></p>
+      <p class="hero"><b id="total"></b> <span>km/s total burn</span></p>
+      <p id="verdict"></p>
+      <label class="row">Engine <select id="engine"></select></label>
+      <p id="fuel"></p>
+    </section>
+    <section>
+      <h2>Launch window</h2>
+      <div id="legs" class="switch" role="group" aria-label="Leg of the journey"></div>
+      <div class="chart"><canvas id="map" height="190" aria-label="Fuel needed by departure date and travel time. The best dates are also listed under Plan."></canvas><div class="tip" hidden></div></div>
+      <p class="key"><span>Least fuel</span><i></i><span>+8 km/s</span></p>
+      <p class="small">Left to right is departure date, bottom to top is travel time. Drag the marker to change the mission.</p>
+    </section>
+    <section>
+      <h2>Speed around the Sun</h2>
+      <div class="chart"><canvas id="speed" height="150" aria-label="Speed through the mission. The same figures are in the table below."></canvas><div class="tip" hidden></div></div>
+      <p class="key lines"><span><i class="solid"></i>Ship, km/s</span><span><i class="dash"></i>Needed to leave the Solar System</span></p>
+    </section>
+    <section>
+      <h2>Step by step</h2>
+      <div class="scroll"><table id="table"></table></div>
+    </section>
+    <section>
+      <h2>Mission log</h2>
+      <ol id="log"></ol>
+      <div class="pair"><button id="share" type="button">Copy link</button><button id="poster" type="button">Save poster</button></div>
+    </section>
+  </aside>
+
+  <footer id="bar">
+    <dl id="readouts">
+      <div><dt>Speed</dt><dd id="r-speed"></dd></div>
+      <div><dt>From the Sun</dt><dd id="r-sun"></dd></div>
+      <div><dt>From Earth</dt><dd id="r-earth"></dd></div>
+      <div><dt>Signal home</dt><dd id="r-signal"></dd></div>
+      <div><dt>Sunlight</dt><dd id="r-light"></dd></div>
+    </dl>
+    <div id="controls">
+      <button id="play" type="button" class="main">Play</button>
+      <div id="clock"><b id="date"></b><span id="event"></span></div>
+      <select id="warp" aria-label="Speed of time"><option value="auto">Auto speed</option><option value="real">Real time</option><option value="0.0417">1 hour / s</option><option value="1">1 day / s</option><option value="10">10 days / s</option><option value="100">100 days / s</option></select>
+      <select id="facing" aria-label="Look towards" hidden><option value="target">Look at next planet</option><option value="ahead">Look ahead</option><option value="sun">Look at the Sun</option><option value="earth">Look back at Earth</option></select>
+      <select id="centre" aria-label="Centre on"></select>
+      <button id="today" type="button">Today</button>
+    </div>
+    <div id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" step="any" value="0" aria-label="Mission time" /></div>
+  </footer>
+
+  <section id="intro" role="dialog" aria-modal="true" aria-labelledby="introtitle">
+    <div>
+      <h2 id="introtitle">Fly to another planet, for real.</h2>
+      <p>The planets are where they truly are. Pick a destination, find a launch date that works, and ride along.</p>
+      <div class="pair"><button id="i-fly" type="button" class="main">Fly Voyager 2</button><button id="i-plan" type="button">Plan a trip to Mars</button></div>
+    </div>
+  </section>
+
+  <dialog id="about">
+    <h2>How it works</h2>
+    <p><b>Move around.</b> Drag to turn, scroll or pinch to zoom, tap a planet to centre it. Space plays and pauses, the arrow keys step a day, V changes the view.</p>
+    <p><b>Total burn</b> is how much the engines must change the ship's speed, in km/s. It is the price of a trip: every extra km/s means more fuel. It starts from a low orbit around the planet you leave, so the launch from the ground is extra.</p>
+    <p><b>Gravity assists</b> steal a little speed from a planet by swinging past it. If the swing a route needs would mean passing too low, the shortfall is added as a burn.</p>
+    <h3>How true is it?</h3>
+    <p>Planet positions come from NASA JPL's approximate orbits, made for 1800 to 2050; later dates drift slightly. Paths are worked out one planet at a time, as mission planners do for a first draft. Given only the dates, it puts Voyager 2 within 4% of its real closest approach at Jupiter, Saturn and Uranus.</p>
+    <p>It leaves out moons, mid-course burns, paths that circle the Sun more than once, and air resistance. Planet surfaces, faint stars and the asteroid belt are artwork; the named stars are in their real places.</p>
+    <form method="dialog"><button class="main">Close</button></form>
+  </dialog>
+  <script>
+(() => {
+'use strict';
+const __astro = (() => {
+// Where the planets are and how things coast between them.
+// Units: kilometres, seconds, and "t" in days since J2000 (2000-01-01 12:00 UTC).
+
+const MU_SUN = 1.32712440018e11;
+const AU = 149597870.7;
+const DAY = 86400;
+const LIGHT = 299792.458;
+const RAD = Math.PI / 180;
+const J2000_MS = Date.UTC(2000, 0, 1, 12);
+
+const toT = (date) => (new Date(date).getTime() - J2000_MS) / 864e5;
+const toDate = (t) => new Date(J2000_MS + t * 864e5);
+
+// Orbits: JPL "Approximate Positions of the Planets", table 1 (fitted to 1800-2050).
+// [value, change per century] for a (AU), e, I, L, long. of perihelion, long. of node (degrees).
+// pole = direction of the north pole as ecliptic [longitude, latitude]; day = rotation in days.
+const BODIES = [
+  { id: 'mercury', name: 'Mercury', mu: 22031.9, radius: 2439.7, color: '#b3a79a', pole: [318, 83], day: 58.65,
+    el: [[0.38709927, 0.00000037], [0.20563593, 0.00001906], [7.00497902, -0.00594749], [252.2503235, 149472.67411175], [77.45779628, 0.16047689], [48.33076593, -0.12534081]] },
+  { id: 'venus', name: 'Venus', mu: 324858.6, radius: 6051.8, color: '#e6c987', pole: [30, 87], day: -243.02,
+    el: [[0.72333566, 0.0000039], [0.00677672, -0.00004107], [3.39467605, -0.0007889], [181.9790995, 58517.81538729], [131.60246718, 0.00268329], [76.67984255, -0.27769418]] },
+  { id: 'earth', name: 'Earth', mu: 398600.44, radius: 6378.1, color: '#6fa8dc', pole: [90, 66.56], day: 0.99727,
+    el: [[1.00000261, 0.00000562], [0.01671123, -0.00004392], [-0.00001531, -0.01294668], [100.46457166, 35999.37244981], [102.93768193, 0.32327364], [0, 0]] },
+  { id: 'mars', name: 'Mars', mu: 42828.4, radius: 3396.2, color: '#d9744a', pole: [352.9, 63.3], day: 1.02596,
+    el: [[1.52371034, 0.00001847], [0.0933941, 0.00007882], [1.84969142, -0.00813131], [-4.55343205, 19140.30268499], [-23.94362959, 0.44441088], [49.55953891, -0.29257343]] },
+  { id: 'jupiter', name: 'Jupiter', mu: 126686534, radius: 71492, color: '#d8b48c', pole: [247.8, 87.8], day: 0.41354,
+    el: [[5.202887, -0.00011607], [0.04838624, -0.00013253], [1.30439695, -0.00183714], [34.39644051, 3034.74612775], [14.72847983, 0.21252668], [100.47390909, 0.20469106]] },
+  { id: 'saturn', name: 'Saturn', mu: 37931187, radius: 60268, color: '#e3cf9d', pole: [79.5, 61.9], day: 0.44401, rings: [1.24, 2.27],
+    el: [[9.53667594, -0.0012506], [0.05386179, -0.00050991], [2.48599187, 0.00193609], [49.95424423, 1222.49362201], [92.59887831, -0.41897216], [113.66242448, -0.28867794]] },
+  { id: 'uranus', name: 'Uranus', mu: 5793939, radius: 25559, color: '#9fd6d9', pole: [257.6, 7.7], day: -0.71833,
+    el: [[19.18916464, -0.00196176], [0.04725744, -0.00004397], [0.77263783, -0.00242939], [313.23810451, 428.48202785], [170.9542763, 0.40805281], [74.01692503, 0.04240589]] },
+  { id: 'neptune', name: 'Neptune', mu: 6836529, radius: 24764, color: '#6c8ee0', pole: [318.3, 61.5], day: 0.67125,
+    el: [[30.06992276, 0.00026291], [0.00859048, 0.00005105], [1.77004347, 0.00035372], [-55.12002969, 218.45945325], [44.96476227, -0.32241464], [131.78422574, -0.00508664]] },
+  { id: 'pluto', name: 'Pluto', mu: 869.6, radius: 1188.3, color: '#cdb39a', pole: [315.6, -52.1], day: -6.3872,
+    el: [[39.48211675, -0.00031596], [0.2488273, 0.0000517], [17.14001206, 0.00004818], [238.92903833, 145.20780515], [224.06891629, -0.04062942], [110.30393684, -0.01183482]] },
+];
+BODIES.forEach((b) => {
+  b.a = b.el[0][0] * AU;
+  b.soi = b.a * (b.mu / MU_SUN) ** 0.4;
+  b.period = (2 * Math.PI * Math.sqrt(b.a ** 3 / MU_SUN)) / DAY;
+});
+
+const bodyIndex = (id) => BODIES.findIndex((b) => b.id === id);
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => Math.hypot(a[0], a[1], a[2]);
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const unit = (a) => scale(a, 1 / (norm(a) || 1));
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const fromLonLat = (lon, lat) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+
+/** Heliocentric ecliptic position (km) and velocity (km/s) of a planet. */
+function bodyState(index, t) {
+  const c = t / 36525;
+  const [a0, e, inc, L, peri, node] = BODIES[index].el.map(([value, rate]) => value + rate * c);
+  const a = a0 * AU;
+  let M = ((L - peri) * RAD) % (2 * Math.PI);
+  if (M > Math.PI) M -= 2 * Math.PI;
+  if (M < -Math.PI) M += 2 * Math.PI;
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 12; i++) {
+    const step = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= step;
+    if (Math.abs(step) < 1e-13) break;
+  }
+  const b = Math.sqrt(1 - e * e);
+  const rate = Math.sqrt(MU_SUN / a) / (1 - e * Math.cos(E));
+  const x = a * (Math.cos(E) - e), y = a * b * Math.sin(E);
+  const vx = -rate * Math.sin(E), vy = rate * b * Math.cos(E);
+  const w = (peri - node) * RAD, O = node * RAD, i = inc * RAD;
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), ci = Math.cos(i), si = Math.sin(i);
+  const P = [cw * cO - sw * sO * ci, cw * sO + sw * cO * ci, sw * si];
+  const Q = [-sw * cO - cw * sO * ci, -sw * sO + cw * cO * ci, cw * si];
+  return {
+    r: [P[0] * x + Q[0] * y, P[1] * x + Q[1] * y, P[2] * x + Q[2] * y],
+    v: [P[0] * vx + Q[0] * vy, P[1] * vx + Q[1] * vy, P[2] * vx + Q[2] * vy],
+  };
+}
+
+function stumpff(z) {
+  if (z > 1e-6) { const s = Math.sqrt(z); return [(1 - Math.cos(s)) / z, (s - Math.sin(s)) / (s * z)]; }
+  if (z < -1e-6) { const s = Math.sqrt(-z); return [(1 - Math.cosh(s)) / z, (Math.sinh(s) - s) / (-z * s)]; }
+  return [0.5 - z / 24, 1 / 6 - z / 120];
+}
+
+/** Coasts from r0, v0 for dt seconds around a body. Works for ellipses and escape paths alike. */
+function coast(r0, v0, dt, mu = MU_SUN) {
+  if (!dt) return { r: r0, v: v0 };
+  if (dt < 0) { const back = coast(r0, scale(v0, -1), -dt, mu); return { r: back.r, v: scale(back.v, -1) }; }
+  const R = norm(r0), vr = dot(r0, v0) / R, root = Math.sqrt(mu);
+  const alpha = 2 / R - dot(v0, v0) / mu;
+  // Newton's method on Kepler's equation in universal form. It only ever rises with x, so the answer
+  // stays boxed between lo and hi, and a wild or sluggish step is replaced by halving the box.
+  let x = (root * dt) / R, C = 0.5, S = 1 / 6, lo = 0, hi = Infinity, last = Infinity;
+  for (let i = 0; i < 200; i++) {
+    const z = alpha * x * x;
+    [C, S] = stumpff(z);
+    const f = ((R * vr) / root) * x * x * C + (1 - alpha * R) * x ** 3 * S + R * x - root * dt;
+    const d = ((R * vr) / root) * x * (1 - z * S) + (1 - alpha * R) * x * x * C + R;
+    if (f < 0) lo = x; else hi = x; // also taken when f has overflowed
+    let next = x - f / d;
+    if (!(next > lo && next < hi) || (hi < Infinity && Math.abs(next - x) > last / 2)) next = hi === Infinity ? x * 2 : (lo + hi) / 2;
+    const step = Math.abs(next - x);
+    last = step;
+    x = next;
+    if (step < 1e-12 * x) break;
+  }
+  [C, S] = stumpff(alpha * x * x);
+  const f = 1 - ((x * x) / R) * C, g = dt - (x ** 3 * S) / root;
+  const r = add(scale(r0, f), v0, g), Rn = norm(r);
+  const fd = (root / (Rn * R)) * (alpha * x ** 3 * S - x), gd = 1 - ((x * x) / Rn) * C;
+  return { r, v: add(scale(r0, fd), v0, gd) };
+}
+
+function flightTime(x, lam) {
+  const d = Math.abs(x - 1);
+  if (d > 0.01) {
+    const a = 1 / (1 - x * x);
+    if (a > 0) {
+      const al = 2 * Math.acos(x);
+      const be = 2 * Math.asin(Math.sqrt((lam * lam) / a)) * Math.sign(lam || 1);
+      return (a * Math.sqrt(a) * (al - Math.sin(al) - (be - Math.sin(be)))) / 2;
+    }
+    const al = 2 * Math.acosh(x);
+    const be = 2 * Math.asinh(Math.sqrt((-lam * lam) / a)) * Math.sign(lam || 1);
+    return (-a * Math.sqrt(-a) * (be - Math.sinh(be) - (al - Math.sinh(al)))) / 2;
+  }
+  const E = x * x - 1, z = Math.sqrt(1 + lam * lam * E), eta = z - lam * x, s1 = 0.5 * (1 - lam - x * eta);
+  let term = 1, sum = 1;
+  for (let j = 0; j < 60 && Math.abs(term) > 1e-12; j++) { term *= (((3 + j) * (1 + j)) / (2.5 + j)) * (s1 / (j + 1)); sum += term; }
+  return (eta ** 3 * (4 / 3) * sum + 4 * lam * eta) / 2;
+}
+
+/**
+ * Lambert's problem: the path from r1 to r2 taking exactly dt seconds, travelling the way the planets do
+ * and going less than once around the Sun. Izzo's method (2015). Returns the two end velocities, or null.
+ */
+function lambert(r1, r2, dt, mu = MU_SUN) {
+  if (!(dt > 0)) return null;
+  const R1 = norm(r1), R2 = norm(r2), c = norm(sub(r2, r1)), s = (R1 + R2 + c) / 2;
+  const u1 = scale(r1, 1 / R1), u2 = scale(r2, 1 / R2);
+  const h = unit(cross(u1, u2));
+  let lam = Math.sqrt(Math.max(0, 1 - c / s)), t1 = cross(h, u1), t2 = cross(h, u2);
+  if (h[2] < 0) { lam = -lam; t1 = scale(t1, -1); t2 = scale(t2, -1); }
+  const T = Math.sqrt((2 * mu) / s ** 3) * dt, l2 = lam * lam, l3 = l2 * lam, l5 = l3 * l2;
+  const T0 = Math.acos(lam) + lam * Math.sqrt(1 - l2), T1 = (2 / 3) * (1 - l3);
+  let x = T >= T0 ? -(T - T0) / (T - T0 + 4)
+    : T <= T1 ? 1 + (2.5 * T1 * (T1 - T)) / (T * (1 - l5))
+      : (T / T0) ** (Math.LN2 / Math.log(T1 / T0)) - 1;
+  for (let i = 0; i < 25; i++) {
+    if (Math.abs(1 - x * x) < 1e-10) x -= 1e-6;
+    const tof = flightTime(x, lam), u = 1 - x * x, y = Math.sqrt(1 - l2 * u);
+    const d1 = (3 * tof * x - 2 + (2 * l3 * x) / y) / u;
+    const d2 = (3 * tof + 5 * x * d1 + (2 * (1 - l2) * l3) / y ** 3) / u;
+    const d3 = (7 * x * d2 + 8 * d1 - (6 * (1 - l2) * l5 * x) / y ** 5) / u;
+    const f = tof - T, q = d1 * d1;
+    const step = (f * (q - (f * d2) / 2)) / (d1 * (q - f * d2) + (d3 * f * f) / 6);
+    x -= step;
+    if (!(x > -1)) return null;
+    if (Math.abs(step) < 1e-11) break;
+  }
+  const y = Math.sqrt(1 - l2 + l2 * x * x), g = Math.sqrt((mu * s) / 2), rho = (R1 - R2) / c, sig = Math.sqrt(1 - rho * rho);
+  const a = lam * y - x, b = rho * (lam * y + x), vt = g * sig * (y + lam * x);
+  const v1 = add(scale(u1, (g * (a - b)) / R1), t1, vt / R1);
+  const v2 = add(scale(u2, (-g * (a + b)) / R2), t2, vt / R2);
+  return Number.isFinite(v1[0] + v2[0]) ? { v1, v2 } : null;
+}
+
+return { MU_SUN, AU, DAY, LIGHT, toT, toDate, BODIES, bodyIndex, dot, norm, add, sub, scale, unit, cross, fromLonLat, bodyState, coast, lambert };
+})();
+
+const __mission = (() => {
+const { AU, BODIES, DAY, MU_SUN, add, bodyIndex, bodyState, coast, cross, dot, lambert, norm, scale, sub, toT, unit } = __astro;
+
+// Real missions, by real dates. "closest" is the published closest approach, measured from the planet's centre in km.
+const FAMOUS = [
+  { id: 'voyager2', name: 'Voyager 2', year: 1977, note: 'The Grand Tour: the only visit to Uranus and Neptune so far.', arrive: 'flyby',
+    route: ['earth', 'jupiter', 'saturn', 'uranus', 'neptune'], closest: [null, 721670, 161000, 107000, 29240],
+    dates: ['1977-08-20T14:29Z', '1979-07-09T22:29Z', '1981-08-26T03:24Z', '1986-01-24T17:59Z', '1989-08-25T03:56Z'] },
+  { id: 'voyager1', name: 'Voyager 1', year: 1977, note: 'Now the most distant thing people have made.', arrive: 'flyby',
+    route: ['earth', 'jupiter', 'saturn'], closest: [null, 348890, 184300],
+    dates: ['1977-09-05T12:56Z', '1979-03-05T12:05Z', '1980-11-12T23:46Z'] },
+  { id: 'newhorizons', name: 'New Horizons', year: 2006, note: 'The fastest launch ever, and the first look at Pluto.', arrive: 'flyby',
+    route: ['earth', 'jupiter', 'pluto'], closest: [null, 2300000, 13700],
+    dates: ['2006-01-19T19:00Z', '2007-02-28T05:43Z', '2015-07-14T11:49Z'] },
+  { id: 'mariner10', name: 'Mariner 10', year: 1973, note: 'The first gravity assist used to reach another planet.', arrive: 'flyby',
+    route: ['earth', 'venus', 'mercury'], closest: [null, 11820, 3143],
+    dates: ['1973-11-03T05:45Z', '1974-02-05T17:01Z', '1974-03-29T20:47Z'] },
+  { id: 'mars2020', name: 'Perseverance', year: 2020, note: 'Seven months to Jezero crater, with a helicopter aboard.', arrive: 'flyby',
+    route: ['earth', 'mars'], closest: [null, null],
+    dates: ['2020-07-30T11:50Z', '2021-02-18T20:55Z'] },
+];
+
+const rocky = (b) => b.radius < 10000;
+/** Closest a flyby may come to the planet's centre: above the air, or a tenth of a radius over a giant. */
+const minPass = (b) => (rocky(b) ? b.radius + 300 : b.radius * 1.1);
+const parking = (b) => (rocky(b) ? b.radius + 300 : b.radius * 1.1);
+
+/** Burn to leave a low circular orbit with speed vinf left over. */
+function departBurn(b, vinf) {
+  const r = parking(b);
+  return Math.sqrt(vinf * vinf + (2 * b.mu) / r) - Math.sqrt(b.mu / r);
+}
+
+/** Burn to be caught in a long, loose orbit (eccentricity 0.9) that dips close to the planet. */
+function captureBurn(b, vinf) {
+  const r = parking(b);
+  return Math.sqrt(vinf * vinf + (2 * b.mu) / r) - Math.sqrt((1.9 * b.mu) / r);
+}
+
+const bend = (b, v, rp) => Math.asin(1 / (1 + (rp * v * v) / b.mu));
+
+/** What it takes to turn the arriving velocity into the leaving one: a pass distance and, if gravity is not enough, a burn. */
+function flyby(b, vin, vout) {
+  const a = norm(vin), c = norm(vout), low = minPass(b);
+  const turn = Math.acos(Math.max(-1, Math.min(1, dot(vin, vout) / (a * c))));
+  const most = bend(b, a, low) + bend(b, c, low);
+  let rp = low, extra = 0;
+  if (turn > most) extra = 2 * Math.min(a, c) * Math.sin((turn - most) / 2);
+  else {
+    let lo = Math.log(low), hi = Math.log(b.soi * 4);
+    for (let i = 0; i < 28; i++) {
+      const mid = (lo + hi) / 2, r = Math.exp(mid);
+      if (bend(b, a, r) + bend(b, c, r) > turn) lo = mid; else hi = mid;
+    }
+    rp = Math.exp((lo + hi) / 2);
+  }
+  const esc = (2 * b.mu) / rp;
+  return { turn, rp, dv: Math.abs(Math.sqrt(a * a + esc) - Math.sqrt(c * c + esc)) + extra, enough: !extra, vinIn: a, vinOut: c };
+}
+
+/** Works out a whole mission from its route (planet indexes) and dates. Returns null if there is no such path. */
+function evaluate(route, dates, arrive = 'flyby') {
+  const at = route.map((p, i) => bodyState(p, dates[i]));
+  const legs = [];
+  for (let i = 0; i + 1 < route.length; i++) {
+    const path = lambert(at[i].r, at[i + 1].r, (dates[i + 1] - dates[i]) * DAY);
+    if (!path) return null;
+    legs.push({ t1: dates[i], t2: dates[i + 1], r1: at[i].r, r2: at[i + 1].r, v1: path.v1, v2: path.v2 });
+  }
+  const last = route.length - 1;
+  const vDep = sub(legs[0].v1, at[0].v), vArr = sub(legs[last - 1].v2, at[last].v);
+  const depart = departBurn(BODIES[route[0]], norm(vDep));
+  const passes = [];
+  let total = depart;
+  for (let i = 1; i < last; i++) {
+    const vin = sub(legs[i - 1].v2, at[i].v), vout = sub(legs[i].v1, at[i].v);
+    const pass = { ...flyby(BODIES[route[i]], vin, vout), vin, vout, gain: norm(legs[i].v1) - norm(legs[i - 1].v2) };
+    passes.push(pass);
+    total += pass.dv;
+  }
+  const capture = arrive === 'orbit' ? captureBurn(BODIES[route[last]], norm(vArr)) : 0;
+  return { route, dates, arrive, legs, passes, vDep, vArr, c3: dot(vDep, vDep), depart, capture, total: total + capture, days: dates[last] - dates[0] };
+}
+
+/** Least-energy travel time between two orbits, in days. */
+const hohmannDays = (p, q) => (Math.PI * Math.sqrt((BODIES[p].a + BODIES[q].a) ** 3 / (8 * MU_SUN))) / DAY;
+
+/** Shortest and longest leg worth looking at, in days. Legs between the outer planets follow an assist, so run much faster. */
+function legRange(p, q) {
+  const h = hohmannDays(p, q), far = 1.6 * AU, a = BODIES[p].a > far, b = BODIES[q].a > far;
+  if (a && b) return [h * 0.04, h * 0.7];
+  return a || b ? [h * 0.2, h * 1.3] : [h * 0.3, h * 1.8];
+}
+
+// How much a leg-time as long as the direct trip counts against a route, in km/s
+const PRIORITY = { fuel: 0, balanced: 3, fast: 9 };
+
+const timeCost = (route, priority) => (PRIORITY[priority] ?? 0) / hohmannDays(route[0], route[route.length - 1]);
+
+/** Improves dates by nudging them, with smaller and smaller nudges. */
+function polish(route, dates, arrive, priority, from = -Infinity, to = Infinity) {
+  const perDay = timeCost(route, priority);
+  const cost = (d) => {
+    if (d[0] < from || d[0] > to) return Infinity;
+    for (let i = 1; i < d.length; i++) if (d[i] - d[i - 1] < 10) return Infinity;
+    const m = evaluate(route, d, arrive);
+    return m ? m.total + perDay * m.days : Infinity;
+  };
+  let best = dates.slice(), value = cost(best);
+  const steps = route.map((p) => Math.min(40, BODIES[p].period / 40));
+  for (let round = 0; round < 90 && Math.max(...steps) > 0.02; round++) {
+    let moved = false;
+    for (let i = 0; i < best.length; i++) {
+      for (const [k, tail] of [[1, false], [-1, false], [1, true], [-1, true]]) {
+        const next = best.map((d, j) => (j === i || (tail && j > i) ? d + k * steps[i] : d));
+        const c = cost(next);
+        if (c < value - 1e-9) { best = next; value = c; moved = true; }
+      }
+    }
+    if (!moved) for (let i = 0; i < steps.length; i++) steps[i] /= 2;
+  }
+  return { dates: best, value };
+}
+
+/**
+ * Looks for the best dates for a route. A generator, so the page can draw between slices; yields progress 0-1
+ * and returns missions, best first, each from a different launch window.
+ */
+function* search(route, from, to, { arrive = 'flyby', priority = 'balanced', keep = 5 } = {}) {
+  const n = route.length, perDay = timeCost(route, priority), ranges = [];
+  const times = [grid(from, to, Math.max(4, (to - from) / 380))];
+  let lo = from, hi = to;
+  for (let i = 1; i < n; i++) {
+    const range = legRange(route[i - 1], route[i]);
+    ranges.push(range);
+    lo += range[0];
+    hi += range[1];
+    times.push(grid(lo, hi, Math.max(BODIES[route[i]].period / 60, 5, (hi - lo) / 260)));
+  }
+  const states = times.map((list, i) => list.map((t) => bodyState(route[i], t)));
+  // incoming[j] = ways to reach stop i on its j-th date, cheapest first
+  let incoming = null;
+  for (let i = 0; i + 1 < n; i++) {
+    const next = times[i + 1].map(() => []);
+    const last = i + 2 === n;
+    for (let a = 0; a < times[i].length; a++) {
+      if (a % 6 === 0) yield (i + a / times[i].length) / (n - 1) * 0.85;
+      if (incoming && !incoming[a].length) continue;
+      const here = states[i][a];
+      for (let b = 0; b < times[i + 1].length; b++) {
+        const days = times[i + 1][b] - times[i][a];
+        if (days < ranges[i][0] || days > ranges[i][1]) continue;
+        const there = states[i + 1][b], path = lambert(here.r, there.r, days * DAY);
+        if (!path) continue;
+        const vout = sub(path.v1, here.v);
+        let cost = Infinity, prev = null;
+        if (!incoming) cost = departBurn(BODIES[route[0]], norm(vout));
+        else {
+          for (const way of incoming[a]) {
+            if (way.cost >= cost) break;
+            const c = way.cost + flyby(BODIES[route[i]], way.vin, vout).dv;
+            if (c < cost) { cost = c; prev = way; }
+          }
+        }
+        cost += perDay * days;
+        const vin = sub(path.v2, there.v);
+        if (last && arrive === 'orbit') cost += captureBurn(BODIES[route[n - 1]], norm(vin));
+        if (cost < 60) next[b].push({ cost, vin, prev, dates: [times[i][a], times[i + 1][b]] });
+      }
+    }
+    next.forEach((ways) => ways.sort((p, q) => p.cost - q.cost));
+    incoming = next;
+  }
+  // One seed per stretch of launch dates, so the answers are different windows and not five copies of one
+  const gap = Math.min(150, (to - from) / 4), seeds = [];
+  for (const way of incoming.flat().sort((p, q) => p.cost - q.cost)) {
+    const dates = [way.dates[1]];
+    for (let w = way; w; w = w.prev) dates.unshift(w.dates[0]);
+    if (seeds.every((s) => Math.abs(s[0] - dates[0]) > gap)) seeds.push(dates);
+    if (seeds.length >= keep + 2) break;
+  }
+  const found = [];
+  for (const [k, dates] of seeds.entries()) {
+    yield 0.85 + (0.15 * k) / seeds.length;
+    const { dates: better, value } = polish(route, dates, arrive, priority, from, to);
+    const mission = Number.isFinite(value) && evaluate(route, better, arrive);
+    if (mission && found.every((f) => Math.abs(f.dates[0] - better[0]) > gap / 3)) found.push({ ...mission, score: value });
+  }
+  return found.sort((p, q) => p.score - q.score).slice(0, keep);
+}
+
+
+
+function grid(from, to, step) {
+  const count = Math.max(2, Math.ceil((to - from) / step) + 1);
+  return Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
+}
+
+/** Runs a search to the end in one go. */
+function searchNow(...args) {
+  const run = search(...args);
+  let step = run.next();
+  while (!step.done) step = run.next();
+  return step.value;
+}
+
+/** Routes worth comparing for a trip: straight there, and with the usual gravity assists. */
+function routeIdeas(from, to) {
+  const [V, E, J, S] = ['venus', 'earth', 'jupiter', 'saturn'].map(bodyIndex);
+  const outer = to > J;
+  const vias = [[], [V], [V, E], ...(outer ? [[J], [V, E, J], [J, S]] : [])];
+  return vias.map((via) => [from, ...via, to]).filter((r) => r.every((p, i) => i === 0 || p !== r[i - 1]) && !r.slice(1, -1).includes(to));
+}
+
+// --- Flying it ---
+
+/** Hyperbola past a planet: position relative to it, in km, at dt seconds from closest approach. */
+function swing(mu, rp, v, P, Q, dt) {
+  const a = mu / (v * v), e = 1 + rp / a, M = Math.sqrt(mu / a ** 3) * dt;
+  let F = Math.asinh(M / e);
+  for (let i = 0; i < 40; i++) {
+    const step = (e * Math.sinh(F) - F - M) / (e * Math.cosh(F) - 1);
+    F -= step;
+    if (Math.abs(step) < 1e-10) break;
+  }
+  return add(scale(P, a * (e - Math.cosh(F))), Q, a * Math.sqrt(e * e - 1) * Math.sinh(F));
+}
+
+const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+
+/** Turns a mission into something that can be flown: where the craft is at any moment, and what happens when. */
+function createFlight(mission) {
+  const { route, dates, legs, passes } = mission, last = route.length - 1;
+  const meetings = route.map((p, i) => {
+    const body = BODIES[p], pass = passes[i - 1];
+    const vin = i === 0 ? null : i === last ? mission.vArr : pass.vin;
+    const vout = i === last ? null : i === 0 ? mission.vDep : pass.vout;
+    const rp = i === 0 || i === last ? parking(body) : pass.rp;
+    const known = vin ?? vout, dir = unit(known), sin = 1 / (1 + (rp * dot(known, known)) / body.mu), cos = Math.sqrt(1 - sin * sin);
+    // P points at closest approach, Q along the motion there
+    let side = vin && vout ? sub(vout, scale(dir, dot(vout, dir))) : cross([0, 0, 1], dir);
+    side = norm(side) > 1e-9 ? unit(side) : unit(cross([0, 0, 1], dir));
+    const Q = vin ? add(scale(dir, cos), side, sin) : add(scale(dir, cos), side, -sin);
+    const P = vin ? add(scale(dir, sin), side, -cos) : add(scale(dir, -sin), side, -cos);
+    return { index: i, body: p, t: dates[i], rp, P: unit(P), Q: unit(Q), vin: vin ? norm(vin) : norm(vout), vout: vout ? norm(vout) : norm(vin) };
+  });
+
+  function position(t) {
+    const k = Math.max(0, Math.min(legs.length - 1, legs.findIndex((l) => t <= l.t2) === -1 ? legs.length - 1 : legs.findIndex((l) => t <= l.t2)));
+    const leg = legs[k];
+    let { r } = coast(leg.r1, leg.v1, (Math.min(Math.max(t, dates[0]), dates[last]) - leg.t1) * DAY);
+    // Close to a planet its gravity takes over: ease from the Sun-centred path to the real swing past it
+    for (const m of [meetings[k], meetings[k + 1]]) {
+      const dt = (t - m.t) * DAY, v = dt < 0 ? m.vin : m.vout, b = BODIES[m.body];
+      const near = 1 - smooth((Math.abs(dt) * v / b.soi - 0.6) / 1.6);
+      if (near <= 0) continue;
+      const planet = bodyState(m.body, t).r;
+      const rel = add(scale(sub(r, planet), 1 - near), swing(b.mu, m.rp, v, m.P, m.Q, dt), near);
+      r = add(planet, rel);
+    }
+    return r;
+  }
+  const clampT = (t) => Math.max(dates[0], Math.min(dates[last], t));
+  function state(t) {
+    t = clampT(t);
+    const near = Math.min(...dates.map((d) => Math.abs(d - t)));
+    const h = Math.max(20 / DAY, Math.min(0.05, near * 0.05)), a = clampT(t - h), b = clampT(t + h);
+    return { r: position(t), v: scale(sub(position(b), position(a)), 1 / ((b - a) * DAY)) };
+  }
+
+  // Sample more often near the ends of a leg, where the path bends
+  const times = [];
+  for (const leg of legs) for (let i = 0; i < 180; i++) times.push(leg.t1 + (leg.t2 - leg.t1) * (0.5 - 0.5 * Math.cos((Math.PI * i) / 180)));
+  times.push(dates[last]);
+  const path = times.map((t) => position(t));
+  // Speed on the Sun-centred path, so it shows what each assist gave rather than the dip into the planet's gravity
+  const speeds = legs.flatMap((leg) => Array.from({ length: 121 }, (_, i) => {
+    const t = leg.t1 + ((leg.t2 - leg.t1) * i) / 120, s = coast(leg.r1, leg.v1, (t - leg.t1) * DAY), r = norm(s.r);
+    return { t, speed: norm(s.v), escape: Math.sqrt((2 * MU_SUN) / r), r };
+  }));
+  // The path as seen from each planet it meets
+  for (const m of meetings) {
+    const span = (BODIES[m.body].soi / Math.min(m.vin, m.vout) / DAY) * 1.6;
+    m.local = [];
+    for (let i = -90; i <= 90; i++) {
+      const t = m.t + Math.sign(i) * span * (Math.abs(i) / 90) ** 4;
+      if (t < dates[0] || t > dates[last]) continue;
+      m.local.push(sub(position(t), bodyState(m.body, t).r));
+    }
+  }
+  return { mission, meetings, times, path, speeds, position, state, start: dates[0], end: dates[last], log: buildLog(mission, speeds) };
+}
+
+function buildLog(mission, speeds) {
+  const { route, dates } = mission, log = [{ t: dates[0], text: `Left ${BODIES[route[0]].name}` }];
+  let away = false;
+  speeds.forEach((s, i) => {
+    const before = speeds[i - 1];
+    if (!before) { away = s.speed > s.escape; if (away) log.push({ t: s.t, text: 'Already fast enough to leave the Solar System' }); return; }
+    if (!away && s.speed > s.escape) { away = true; log.push({ t: s.t, text: 'Fast enough to leave the Solar System for good' }); }
+    if (away && s.speed < s.escape) away = false;
+    BODIES.forEach((b, p) => {
+      const d = b.a, crossed = (before.r - d) * (s.r - d) < 0;
+      if (crossed && !dates.some((x, k) => route[k] === p && Math.abs(x - s.t) < 40)) log.push({ t: s.t, text: `Crossed the orbit of ${b.name}` });
+    });
+  });
+  route.forEach((p, i) => {
+    if (!i) return;
+    const b = BODIES[p], pass = mission.passes[i - 1];
+    if (!pass) return void log.push({ t: dates[i], text: mission.arrive === 'orbit' ? `In orbit around ${b.name}` : `Reached ${b.name}` });
+    const g = pass.gain;
+    log.push({ t: dates[i], text: `Passed ${b.name}: ${g >= 0 ? 'gained' : 'lost'} ${Math.abs(g).toFixed(1)} km/s` });
+  });
+  return log.sort((p, q) => p.t - q.t);
+}
+
+/** True when a craft at r is on the far side of the Sun and within 3 degrees of it, as seen from Earth. */
+function nearSun(r, t) {
+  const earth = bodyState(2, t).r, toCraft = sub(r, earth), toSun = scale(earth, -1);
+  return norm(toCraft) > norm(toSun) && dot(toCraft, toSun) / (norm(toCraft) * norm(toSun)) > Math.cos((3 * Math.PI) / 180);
+}
+
+// --- Fuel ---
+const ENGINES = {
+  methane: { name: 'Methane rocket', isp: 370 },
+  hydrogen: { name: 'Hydrogen rocket', isp: 450 },
+  nuclear: { name: 'Nuclear thermal rocket', isp: 900 },
+};
+/** Share of the ship's starting mass that has to be fuel, 0-1. */
+const fuelShare = (dv, engine) => 1 - Math.exp(-dv / (ENGINES[engine].isp * 0.00980665));
+
+// --- Links ---
+const encodeMission = (m) => `${m.route.map((p) => BODIES[p].id).join('-')}/${m.dates.map((d) => d.toFixed(2)).join(',')}/${m.arrive}`;
+
+function decodeMission(text) {
+  const [stops = '', when = '', arrive] = decodeURIComponent(text).split('/');
+  const route = stops.split('-').map(bodyIndex), dates = when.split(',').map(Number);
+  const ok = route.length >= 2 && route.length <= 6 && route.length === dates.length && route.every((p, i) => p >= 0 && p !== route[i - 1])
+    && dates.every((d, i) => Number.isFinite(d) && d > -18263 && d < 36525 && (i === 0 || d > dates[i - 1])) && ['flyby', 'orbit'].includes(arrive);
+  return ok ? evaluate(route, dates, arrive) : null;
+}
+
+const famousMission = (f) => evaluate(f.route.map(bodyIndex), f.dates.map(toT), f.arrive);
+
+return { FAMOUS, minPass, departBurn, captureBurn, flyby, evaluate, hohmannDays, legRange, PRIORITY, polish, searchNow, routeIdeas, createFlight, nearSun, ENGINES, fuelShare, encodeMission, decodeMission, famousMission, search };
+})();
+
+const __sky = (() => {
+// The brightest real stars: right ascension (hours), declination (degrees), brightness (lower is brighter), name.
+const { fromLonLat } = __astro;
+
+const STARS = [
+  [6.752, -16.72, -1.46, 'Sirius'], [6.399, -52.7, -0.74, 'Canopus'], [14.66, -60.83, -0.27, 'Alpha Centauri'], [14.261, 19.18, -0.05, 'Arcturus'],
+  [18.616, 38.78, 0.03, 'Vega'], [5.278, 46.0, 0.08, 'Capella'], [5.242, -8.2, 0.13, 'Rigel'], [7.655, 5.22, 0.34, 'Procyon'],
+  [1.629, -57.24, 0.46, 'Achernar'], [5.919, 7.41, 0.5, 'Betelgeuse'], [14.064, -60.37, 0.61, ''], [19.846, 8.87, 0.76, 'Altair'],
+  [12.443, -63.1, 0.76, ''], [4.599, 16.51, 0.86, 'Aldebaran'], [16.49, -26.43, 0.96, 'Antares'], [13.42, -11.16, 0.97, 'Spica'],
+  [7.755, 28.03, 1.14, 'Pollux'], [22.961, -29.62, 1.16, 'Fomalhaut'], [20.69, 45.28, 1.25, 'Deneb'], [12.795, -59.69, 1.25, ''],
+  [10.139, 11.97, 1.4, 'Regulus'], [7.577, 31.89, 1.58, 'Castor'], [12.519, -57.11, 1.63, ''], [17.56, -37.1, 1.63, ''],
+  [5.419, 6.35, 1.64, ''], [5.438, 28.61, 1.65, ''], [5.604, -1.2, 1.69, ''], [5.679, -1.94, 1.77, ''], [5.533, -0.3, 2.23, ''],
+  [5.796, -9.67, 2.06, ''], [12.9, 55.96, 1.77, ''], [11.062, 61.75, 1.79, ''], [13.792, 49.31, 1.86, ''], [13.399, 54.93, 2.27, ''],
+  [11.031, 56.38, 2.37, ''], [11.897, 53.69, 2.44, ''], [12.257, 57.03, 3.31, ''], [2.53, 89.26, 1.98, 'Polaris'],
+  [0.675, 56.54, 2.23, ''], [0.153, 59.15, 2.27, ''], [0.945, 60.72, 2.47, ''], [1.43, 60.24, 2.68, ''], [1.907, 63.67, 3.37, ''],
+  [12.252, -58.75, 2.8, ''], [16.836, -34.29, 2.29, ''], [16.09, -19.81, 2.62, ''], [16.006, -22.62, 2.32, ''], [15.981, -26.11, 2.89, ''],
+  [17.622, -43.0, 1.87, ''], [16.598, -28.22, 2.82, ''], [11.818, 14.57, 2.13, ''], [10.333, 19.84, 2.08, ''], [11.235, 20.52, 2.56, ''],
+  [20.37, 40.26, 2.2, ''], [20.77, 33.97, 2.48, ''], [19.512, 27.96, 3.08, ''], [19.75, 45.13, 2.87, ''], [6.629, 16.4, 1.93, ''],
+  [3.405, 49.86, 1.79, ''], [3.136, 40.96, 2.12, ''], [2.12, 23.46, 2.0, ''], [0.14, 29.09, 2.06, ''], [23.079, 15.21, 2.49, ''],
+  [23.063, 28.08, 2.42, ''], [0.22, 15.18, 2.83, ''], [18.403, -34.38, 1.85, ''], [18.921, -26.3, 2.05, ''], [19.044, -29.88, 2.6, ''],
+  [18.35, -29.83, 2.7, ''], [18.466, -25.42, 2.81, ''], [3.79, 24.11, 2.87, 'Pleiades'], [6.378, -17.96, 1.98, ''], [7.14, -26.39, 1.83, ''],
+  [6.977, -28.97, 1.5, ''], [9.22, -69.72, 1.68, ''], [8.375, -59.51, 1.86, ''], [8.159, -47.34, 1.78, ''], [16.811, -69.03, 1.91, ''],
+  [22.137, -46.96, 1.74, ''], [20.427, -56.74, 1.94, ''], [9.46, -8.66, 1.98, ''], [0.727, -17.99, 2.04, ''], [17.582, 12.56, 2.08, ''],
+];
+// Star numbers joined by lines, by position in the list above
+const LINES = [
+  ['Orion', [9, 24, 28, 26, 27, 9], [24, 28], [28, 6, 29, 27]], ['Big Dipper', [32, 33, 30, 36, 31, 34, 35, 36]], ['Cassiopeia', [39, 38, 40, 41, 42]],
+  ['Southern Cross', [12, 22], [19, 43]], ['Scorpius', [45, 46, 47], [46, 14, 49, 44, 48, 23]], ['Leo', [10, 51, 52, 50, 10]],
+  ['Cygnus', [18, 53, 55], [54, 53, 56]], ['Gemini', [21, 16, 57]], ['Pegasus', [61, 63, 62, 64, 61]], ['Sagittarius', [65, 68, 69, 66, 67, 65]],
+];
+const TILT = (23.4393 * Math.PI) / 180;
+
+function toEcliptic(ra, dec) {
+  const [x, y, z] = fromLonLat(ra * 15, dec);
+  return [x, y * Math.cos(TILT) + z * Math.sin(TILT), -y * Math.sin(TILT) + z * Math.cos(TILT)];
+}
+
+const BRIGHT = STARS.map(([ra, dec, mag, name]) => ({ dir: toEcliptic(ra, dec), size: Math.max(0.7, 2.3 - mag * 0.5), alpha: Math.min(1, 1 - mag * 0.14), name }));
+const FIGURES = LINES.map(([name, ...runs]) => ({ name, runs, at: BRIGHT[runs[0][0]].dir }));
+
+function randomFrom(seed) {
+  let s = seed;
+  return () => { s = (s + 0x6d2b79f5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Faint filler stars, crowded along the real band of the Milky Way. Positions are illustrative. */
+const FAINT = (() => {
+  const rand = randomFrom(7), pole = toEcliptic(12.857, 27.13), out = [];
+  while (out.length < 1500) {
+    const z = rand() * 2 - 1, a = rand() * Math.PI * 2, k = Math.sqrt(1 - z * z), d = [k * Math.cos(a), k * Math.sin(a), z];
+    const off = Math.abs(d[0] * pole[0] + d[1] * pole[1] + d[2] * pole[2]);
+    if (rand() < 0.22 + 0.78 * Math.exp(-((off / 0.16) ** 2))) out.push({ dir: d, alpha: 0.12 + rand() ** 3 * 0.5 });
+  }
+  return out;
+})();
+
+return { BRIGHT, FIGURES, randomFrom, FAINT };
+})();
+
+const __planets = (() => {
+// Draws planets pixel by pixel: a ray from the eye through each pixel, lit by the Sun, with procedural surfaces.
+const { BODIES, cross, dot, fromLonLat, norm, scale, sub, unit } = __astro;
+const { randomFrom } = __sky;
+
+const W = 384, H = 192;
+const rand = randomFrom(42), LATTICE = Float32Array.from({ length: 4096 }, () => rand());
+const cell = (x, y, z) => LATTICE[(Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & 4095];
+const ease = (f) => f * f * (3 - 2 * f), mix = (a, b, f) => a + (b - a) * f;
+
+function noise(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = ease(x - i), v = ease(y - j), w = ease(z - k);
+  const row = (b, c) => mix(cell(i, b, c), cell(i + 1, b, c), u);
+  return mix(mix(row(j, k), row(j + 1, k), v), mix(row(j, k + 1), row(j + 1, k + 1), v), w);
+}
+function fbm(p, size, octaves = 5) {
+  let sum = 0, amp = 0.5, f = size;
+  for (let o = 0; o < octaves; o++) { sum += amp * noise(p[0] * f + o * 17, p[1] * f, p[2] * f); amp /= 2; f *= 2.05; }
+  return sum;
+}
+
+const blend = (a, b, f) => { const k = Math.max(0, Math.min(1, f)); return [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)]; };
+function ramp(stops, x) {
+  for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) return blend(stops[i - 1][1], stops[i][1], (x - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
+  return stops[stops.length - 1][1];
+}
+
+// Rough coastlines, [longitude, latitude]
+const LAND = [
+  [[-168, 66], [-155, 71], [-125, 70], [-95, 72], [-80, 73], [-62, 60], [-56, 52], [-66, 45], [-75, 36], [-81, 26], [-90, 30], [-97, 26], [-95, 18], [-87, 21], [-83, 10], [-78, 8], [-92, 14], [-106, 21], [-117, 33], [-124, 42], [-130, 55], [-150, 60], [-165, 55]],
+  [[-78, 8], [-62, 11], [-50, 1], [-35, -7], [-39, -18], [-48, -27], [-58, -38], [-66, -48], [-69, -55], [-75, -48], [-71, -30], [-70, -18], [-81, -5]],
+  [[-17, 15], [-6, 35], [10, 37], [32, 31], [43, 11], [51, 11], [40, -4], [40, -16], [32, -28], [19, -35], [12, -18], [9, 3], [-8, 5]],
+  [[-9, 37], [-9, 43], [-1, 46], [8, 54], [5, 60], [15, 69], [28, 71], [60, 69], [80, 73], [105, 77], [140, 73], [180, 69], [163, 60], [156, 51], [142, 59], [135, 45], [127, 35], [121, 30], [110, 20], [105, 9], [98, 9], [92, 22], [80, 7], [73, 20], [58, 25], [59, 22], [44, 12], [35, 30], [36, 37], [27, 37], [20, 40], [12, 45], [3, 43], [0, 38]],
+  [[114, -22], [122, -17], [131, -12], [137, -16], [142, -11], [153, -26], [150, -37], [140, -38], [131, -31], [116, -35]],
+  [[-55, 60], [-22, 70], [-20, 81], [-60, 82], [-55, 70]], [[96, 5], [106, -6], [115, -8], [119, 1], [109, 2]], [[131, -1], [150, -6], [147, -10], [138, -8]],
+  [[-6, 50], [1, 52], [-3, 58], [-6, 57]], [[130, 32], [141, 36], [145, 44], [138, 37]], [[44, -25], [50, -15], [47, -25]], [[167, -46], [178, -38], [174, -41]],
+];
+const inside = (poly, x, y) => {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = poly[i], [c, d] = poly[j];
+    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) hit = !hit;
+  }
+  return hit;
+};
+
+const SURFACE = {
+  mercury: (p) => { const n = fbm(p, 4), c = fbm(p, 14, 3); return blend([92, 84, 78], [188, 176, 162], n * 1.3 - 0.15 + (c > 0.56 ? 0.25 : 0)); },
+  venus: (p, lat) => blend([196, 156, 92], [247, 230, 184], fbm([p[0], p[1], p[2] * 2.6], 2.2) * 1.4 - 0.15 + Math.abs(lat) / 400),
+  earth: (p, lat, lon) => {
+    const wob = (fbm(p, 6) - 0.48) * 12, land = lat < -70 + wob || LAND.some((poly) => inside(poly, lon + wob, lat + wob * 0.6));
+    const dry = Math.exp(-(((Math.abs(lat) - 24) / 11) ** 2)) * fbm(p, 3) * 2;
+    let c = land ? blend([58, 92, 48], [186, 156, 102], dry) : blend([12, 40, 84], [24, 74, 122], fbm(p, 3));
+    if (Math.abs(lat) + wob * 0.7 > 71) c = [236, 242, 246];
+    return blend(c, [250, 251, 252], (fbm([p[0] + 9, p[1], p[2] * 1.8], 3.2) - 0.5) * 4.6);
+  },
+  mars: (p, lat) => { const n = fbm(p, 2.4); return Math.abs(lat) + n * 14 > 86 ? [240, 232, 226] : blend([112, 58, 40], [222, 140, 92], n * 2 - 0.5); },
+  jupiter: (p, lat, lon) => {
+    const warp = lat + (fbm([p[0] * 1.6, p[1] * 1.6, p[2] * 6], 3) - 0.48) * 9, band = Math.sin(warp * 0.21) * 0.5 + Math.sin(warp * 0.47 + 1) * 0.3;
+    const c = ramp([[-0.8, [142, 92, 62]], [-0.2, [194, 146, 104]], [0.2, [228, 204, 172]], [0.8, [246, 236, 218]]], band);
+    const spot = ((lon + 60) / 13) ** 2 + ((lat + 22) / 6.5) ** 2;
+    return spot < 1.5 ? blend([190, 84, 52], c, (spot - 0.7) / 0.8) : c;
+  },
+  saturn: (p, lat) => { const w = lat + (fbm(p, 3) - 0.48) * 3; return ramp([[-0.8, [186, 152, 104]], [0, [222, 196, 146]], [0.8, [244, 228, 190]]], Math.sin(w * 0.24) * 0.5 + Math.sin(w * 0.6) * 0.2); },
+  uranus: (p, lat) => blend([142, 204, 212], [196, 232, 234], (lat + 90) / 180 + (fbm(p, 2) - 0.5) * 0.2),
+  neptune: (p, lat) => { const n = fbm([p[0], p[1], p[2] * 5], 2.4); return blend([48, 86, 178], [122, 164, 232], n * 1.5 - 0.35 + Math.sin(lat * 0.13) * 0.12); },
+  pluto: (p, lat, lon) => { const heart = ((lon - 175) / 34) ** 2 + ((lat - 18) / 28) ** 2, n = fbm(p, 3); return heart + (n - 0.5) * 1.2 < 1 ? [238, 222, 200] : blend([92, 62, 50], [206, 178, 152], n * 1.8 - 0.4); },
+};
+const textures = {};
+function texture(id) {
+  if (textures[id]) return textures[id];
+  const data = new Uint8ClampedArray(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const lat = 90 - ((y + 0.5) / H) * 180, lon = ((x + 0.5) / W) * 360 - 180;
+    data.set(SURFACE[id](fromLonLat(lon, lat), lat, lon), (y * W + x) * 3);
+  }
+  return (textures[id] = data);
+}
+
+const AIR = { earth: [120, 170, 255], venus: [255, 226, 160], mars: [226, 160, 120], jupiter: [230, 204, 170], saturn: [236, 214, 160], uranus: [170, 226, 232], neptune: [120, 160, 255] };
+const buffers = new Map();
+
+/** Draws one planet as seen by cam (see view.js). limit = most pixels to work out, so close passes stay smooth. */
+function drawSphere(ctx, cam, index, centre, t, limit = 60000) {
+  const b = BODIES[index], C = sub(centre, cam.pos), dist = norm(C), depth = dot(C, cam.f);
+  const reach = b.radius * (b.rings ? b.rings[1] : 1.03);
+  if (dist <= b.radius * 1.001 || depth < -reach) return;
+  let x0 = 0, y0 = 0, x1 = cam.w, y1 = cam.h;
+  if (depth > reach * 1.2) {
+    const s = cam.focal / Math.sqrt(Math.max(1, depth * depth - reach * reach)) * reach * 1.25 + 2;
+    const px = cam.cx + (dot(C, cam.r) / depth) * cam.focal, py = cam.cy - (dot(C, cam.u) / depth) * cam.focal;
+    x0 = Math.max(0, Math.floor(px - s)); y0 = Math.max(0, Math.floor(py - s)); x1 = Math.min(cam.w, Math.ceil(px + s)); y1 = Math.min(cam.h, Math.ceil(py + s));
+  }
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 1 || h < 1) return;
+  const step = Math.max(1 / (cam.dpr || 1), Math.sqrt((w * h) / limit)), nx = Math.max(1, Math.ceil(w / step)), ny = Math.max(1, Math.ceil(h / step));
+  let buf = buffers.get(index);
+  if (!buf || buf.canvas.width !== nx || buf.canvas.height !== ny) {
+    const canvas = document.createElement('canvas');
+    canvas.width = nx; canvas.height = ny;
+    const g = canvas.getContext('2d');
+    buf = { canvas, g, image: g.createImageData(nx, ny) };
+    buffers.set(index, buf);
+  }
+  const out = buf.image.data, tex = texture(b.id), air = AIR[b.id] ?? [0, 0, 0], hasAir = Boolean(AIR[b.id]);
+  const sun = unit(scale(centre, -1)), pole = fromLonLat(...b.pole), ax = unit(cross([0.3, 0.2, 1], pole)), ay = cross(pole, ax);
+  const spin = ((t / b.day) % 1) * 2 * Math.PI, R2 = b.radius * b.radius, C2 = dist * dist, planeC = dot(C, pole);
+  const soft = (dist / cam.focal) * step;
+  for (let j = 0, o = 0; j < ny; j++) for (let i = 0; i < nx; i++, o += 4) {
+    const sx = (x0 + ((i + 0.5) * w) / nx - cam.cx) / cam.focal, sy = (cam.cy - y0 - ((j + 0.5) * h) / ny) / cam.focal;
+    let dx = cam.f[0] + cam.r[0] * sx + cam.u[0] * sy, dy = cam.f[1] + cam.r[1] * sx + cam.u[1] * sy, dz = cam.f[2] + cam.r[2] * sx + cam.u[2] * sy;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    dx /= len; dy /= len; dz /= len;
+    const m = dx * C[0] + dy * C[1] + dz * C[2], miss2 = C2 - m * m, miss = Math.sqrt(Math.max(0, miss2));
+    let red = 0, green = 0, blue = 0, alpha = 0, near = Infinity;
+    const edge = Math.min(1, (b.radius - miss) / soft + 0.5);
+    if (m > 0 && edge > 0) {
+      near = m - Math.sqrt(Math.max(0, R2 - miss2));
+      const px = (dx * near - C[0]) / b.radius, py = (dy * near - C[1]) / b.radius, pz = (dz * near - C[2]) / b.radius;
+      const lat = Math.asin(Math.max(-1, Math.min(1, px * pole[0] + py * pole[1] + pz * pole[2])));
+      let lon = (Math.atan2(px * ay[0] + py * ay[1] + pz * ay[2], px * ax[0] + py * ax[1] + pz * ax[2]) - spin) / (2 * Math.PI);
+      lon -= Math.floor(lon);
+      const k = (Math.min(H - 1, Math.floor((0.5 - lat / Math.PI) * H)) * W + Math.floor(lon * W) % W) * 3;
+      const lit = px * sun[0] + py * sun[1] + pz * sun[2], face = -(px * dx + py * dy + pz * dz);
+      let light = Math.max(0, hasAir ? (lit + 0.08) / 1.08 : lit) ** 0.8;
+      if (b.rings && lit > 0) {
+        const up = sun[0] * pole[0] + sun[1] * pole[1] + sun[2] * pole[2], s = -Math.sin(lat) / up;
+        if (s > 0) { const q = Math.hypot(px + sun[0] * s, py + sun[1] * s, pz + sun[2] * s); if (q > b.rings[0] && q < b.rings[1]) light *= 1 - ringDensity(q) * 0.7; }
+      }
+      const rim = hasAir ? (1 - Math.max(0, face)) ** 3 * Math.max(0, lit + 0.25) * 0.8 : 0;
+      red = tex[k] * light + air[0] * rim + 5; green = tex[k + 1] * light + air[1] * rim + 6; blue = tex[k + 2] * light + air[2] * rim + 8;
+      alpha = edge;
+    }
+    if (b.rings) {
+      const s = planeC / (dx * pole[0] + dy * pole[1] + dz * pole[2]);
+      if (s > 0 && s < near) {
+        const qx = dx * s - C[0], qy = dy * s - C[1], qz = dz * s - C[2], q = Math.sqrt(qx * qx + qy * qy + qz * qz) / b.radius;
+        if (q > b.rings[0] && q < b.rings[1]) {
+          const along = qx * sun[0] + qy * sun[1] + qz * sun[2], side = Math.sqrt(Math.max(0, q * q * R2 - along * along));
+          const a = ringDensity(q), glow = along < 0 && side < b.radius ? 0.04 : 0.95;
+          red = mix(red * (alpha || 1), 226 * glow, a); green = mix(green * (alpha || 1), 204 * glow, a); blue = mix(blue * (alpha || 1), 164 * glow, a);
+          alpha = alpha + (1 - alpha) * a;
+          if (near === Infinity && a < 1) { red /= Math.max(a, 0.01); green /= Math.max(a, 0.01); blue /= Math.max(a, 0.01); }
+        }
+      }
+    }
+    out[o] = red; out[o + 1] = green; out[o + 2] = blue; out[o + 3] = alpha * 255;
+  }
+  buf.g.putImageData(buf.image, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(buf.canvas, x0, y0, w, h);
+}
+
+// Saturn's C, B and A rings with the Cassini Division between B and A
+function ringDensity(q) {
+  if (q < 1.53) return 0.2 + 0.07 * Math.sin(q * 60);
+  if (q < 1.95) return 0.88 + 0.05 * Math.sin(q * 70);
+  if (q < 2.03) return 0.06;
+  return q > 2.2 && q < 2.22 ? 0.1 : 0.64 + 0.03 * Math.sin(q * 60);
+}
+
+return { drawSphere };
+})();
+
+const __view = (() => {
+// The big picture (a free camera around the Solar System) and the view from the ship.
+const { AU, BODIES, DAY, add, bodyState, cross, dot, norm, scale, sub, unit } = __astro;
+const { BRIGHT, FAINT, FIGURES, randomFrom } = __sky;
+const { drawSphere } = __planets;
+
+const INK = '#ece6d6';
+const MUTED = '#96a29f';
+const SHIP = '#ffb52e';
+const ROUTE = '#58b8a8';
+const FONT = '"DIN Alternate", Bahnschrift, "Avenir Next Condensed", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif';
+const font = (size, weight = 500) => `${weight} ${size}px ${FONT}`;
+const RAD = Math.PI / 180;
+
+// Asteroid belt for scale only: made-up rocks on believable orbits, missing where Jupiter clears them out
+const BELT = (() => {
+  const rand = randomFrom(99), out = [];
+  while (out.length < 700) {
+    const a = 2.12 + rand() * 1.18;
+    if ([2.5, 2.82, 2.95].some((gap) => Math.abs(a - gap) < 0.03)) continue;
+    out.push({ a, e: rand() * 0.16, w: rand() * 6.283, m: rand() * 6.283, i: (rand() - 0.5) * 0.3, node: rand() * 6.283, n: 0.0172021 / a ** 1.5 });
+  }
+  return out;
+})();
+
+function distanceText(km) {
+  const n = Math.abs(km);
+  if (n >= 0.1 * AU) return `${(n / AU).toFixed(n < 10 * AU ? 2 : 1)} AU`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2)} million km`;
+  return `${Math.round(n / (n > 1e4 ? 100 : 1)) * (n > 1e4 ? 100 : 1)}`.replace(/\B(?=(\d{3})+$)/g, ',') + ' km';
+}
+const durationText = (days) => {
+  const d = Math.abs(days);
+  if (d < 1 / 24) return `${Math.round(d * 1440)} min`;
+  if (d < 2) return `${(d * 24).toFixed(1)} hours`;
+  if (d < 700) return `${Math.round(d)} days`;
+  return `${(d / 365.25).toFixed(1)} years`;
+};
+
+function createView(canvas) {
+  const ctx = canvas.getContext('2d');
+  const cam = { pos: [0, 0, 0], f: [0, 1, 0], r: [1, 0, 0], u: [0, 0, 1], focal: 800, w: 0, h: 0, cx: 0, cy: 0, dpr: 1 };
+  const orbit = { yaw: -1.9, pitch: 0.75, dist: 5.2 * AU, goal: 5.2 * AU, at: [0, 0, 0], jump: 0 };
+  const look = { yaw: 0, pitch: 0, dir: null, zoom: 1 };
+  const inset = { left: 0, right: 0, top: 0, bottom: 0 };
+  let labels = [], hits = [], pixels = 60000;
+
+  function resize() {
+    const box = canvas.getBoundingClientRect();
+    cam.dpr = Math.min(2, window.devicePixelRatio || 1);
+    cam.w = box.width; cam.h = box.height;
+    canvas.width = Math.round(box.width * cam.dpr); canvas.height = Math.round(box.height * cam.dpr);
+  }
+
+  /** Screen position of a point in space: [x, y, depth], or null when behind the eye. */
+  function project(p) {
+    const d = sub(p, cam.pos), z = dot(d, cam.f);
+    return z <= 0 ? null : [cam.cx + (dot(d, cam.r) / z) * cam.focal, cam.cy - (dot(d, cam.u) / z) * cam.focal, z];
+  }
+  const projectDir = (d) => {
+    const z = dot(d, cam.f);
+    return z < 0.02 ? null : [cam.cx + (dot(d, cam.r) / z) * cam.focal, cam.cy - (dot(d, cam.u) / z) * cam.focal, z];
+  };
+  const onScreen = (s, pad = 0) => s && s[0] > -pad && s[0] < cam.w + pad && s[1] > -pad && s[1] < cam.h + pad;
+
+  function aim(f) {
+    cam.f = unit(f);
+    cam.r = unit(cross(cam.f, [0, 0, 1]));
+    cam.u = cross(cam.r, cam.f);
+  }
+
+  function line(points, from = 0, to = points.length) {
+    ctx.beginPath();
+    let open = false;
+    for (let i = from; i < to; i++) {
+      const s = points[i] && project(points[i]);
+      if (!s || Math.abs(s[0]) > 2e4 || Math.abs(s[1]) > 2e4) { open = false; continue; }
+      if (open) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]);
+      open = true;
+    }
+    ctx.stroke();
+  }
+
+  function label(text, x, y, color = INK, size = 13, align = 'left') {
+    ctx.font = font(size);
+    const w = ctx.measureText(text).width, left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    const box = [left - 3, y - size, left + w + 3, y + 4];
+    if (labels.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return false;
+    labels.push(box);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = color;
+    ctx.fillText(text, left, y);
+    return true;
+  }
+
+  function sky(strength) {
+    ctx.fillStyle = INK;
+    for (const s of FAINT) {
+      const p = projectDir(s.dir);
+      if (!onScreen(p)) continue;
+      ctx.globalAlpha = Math.min(1, s.alpha * strength * 1.5);
+      ctx.fillRect(p[0], p[1], 1.4, 1.4);
+    }
+    for (const s of BRIGHT) {
+      const p = projectDir(s.dir);
+      if (!onScreen(p, 5)) continue;
+      ctx.globalAlpha = s.alpha * strength;
+      ctx.beginPath(); ctx.arc(p[0], p[1], s.size * 0.95, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function sun(strength = 1) {
+    const s = project([0, 0, 0]);
+    if (!s) return;
+    const real = (695700 / s[2]) * cam.focal, r = Math.max(real, 3.5), glow = Math.min(900, Math.max(r * 5, 46 * strength));
+    if (!onScreen(s, glow)) return;
+    const g = ctx.createRadialGradient(s[0], s[1], r * 0.6, s[0], s[1], glow);
+    g.addColorStop(0, 'rgba(255,236,190,.95)'); g.addColorStop(0.12, 'rgba(255,205,110,.38)'); g.addColorStop(0.45, 'rgba(255,160,60,.08)'); g.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(s[0], s[1], glow, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff6df';
+    ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, 7); ctx.fill();
+    hits.push({ id: 'sun', x: s[0], y: s[1], r: Math.max(18, r) });
+  }
+
+  function planet(index, r, t, dot) {
+    const b = BODIES[index], s = project(r);
+    if (!s) { if (norm(sub(r, cam.pos)) < b.radius * 4) drawSphere(ctx, cam, index, r, t, pixels); return null; }
+    const px = (b.radius / s[2]) * cam.focal;
+    if (px > 2.2) drawSphere(ctx, cam, index, r, t, pixels);
+    else if (onScreen(s, 8)) {
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(dot, px), 0, 7); ctx.fill();
+    }
+    hits.push({ id: index, x: s[0], y: s[1], r: Math.max(18, px) });
+    return [s[0], s[1], px];
+  }
+
+  // --- The Solar System from outside ---
+  function drawSystem({ t, flight, focus, dt, route }) {
+    const centre = focus === 'sun' ? [0, 0, 0] : focus === 'ship' && flight ? flight.position(clampT(flight, t)) : bodyState(focus === 'ship' ? 2 : focus, t).r;
+    orbit.dist += (orbit.goal - orbit.dist) * Math.min(1, dt * 5);
+    orbit.jump = Math.max(0, orbit.jump - dt * 1.6);
+    const k = orbit.jump > 0 ? Math.min(1, dt * 7) : 1;
+    orbit.at = orbit.jump > 0 ? add(orbit.at, sub(centre, orbit.at), k) : centre;
+    const cp = Math.cos(orbit.pitch), back = [Math.cos(orbit.yaw) * cp, Math.sin(orbit.yaw) * cp, Math.sin(orbit.pitch)];
+    cam.pos = add(orbit.at, back, orbit.dist);
+    aim(scale(back, -1));
+    cam.focal = Math.min(cam.w, cam.h) * 1.15;
+    cam.cx = (inset.left + cam.w - inset.right) / 2; cam.cy = (inset.top + cam.h - inset.bottom) / 2;
+    sky(0.6);
+
+    const far = orbit.dist > 0.8 * AU;
+    if (far && orbit.dist < 40 * AU) {
+      ctx.fillStyle = 'rgba(190,176,150,.42)';
+      for (const a of BELT) {
+        const M = a.m + a.n * t, v = M + 2 * a.e * Math.sin(M), r = (a.a * AU * (1 - a.e * a.e)) / (1 + a.e * Math.cos(v)), l = v + a.w;
+        const p = project([r * Math.cos(l), r * Math.sin(l), r * Math.sin(a.i) * Math.sin(l - a.node)]);
+        if (p) ctx.fillRect(p[0], p[1], 1.1, 1.1);
+      }
+    }
+    // Orbits, brightest just behind each planet
+    const places = BODIES.map((_, i) => bodyState(i, t).r);
+    ctx.lineWidth = 1;
+    BODIES.forEach((b, i) => {
+      const seen = route?.includes(i);
+      ctx.strokeStyle = b.color;
+      const pts = [];
+      for (let j = 0; j <= 150; j++) pts.push(j === 0 ? places[i] : bodyState(i, t - b.period * (j / 150) ** 2).r);
+      for (let j = 0; j < 150; j += 10) { ctx.globalAlpha = (seen ? 0.75 : 0.42) * (1 - j / 175); line(pts, j, Math.min(151, j + 11)); }
+    });
+    ctx.globalAlpha = 1;
+
+    let shipAt = null;
+    if (flight) {
+      const close = flight.meetings.find((m) => m.body === focus && orbit.dist < BODIES[m.body].soi * 1.2 && Math.abs(t - m.t) < (BODIES[m.body].soi * 5) / m.vin / DAY);
+      const now = clampT(flight, t);
+      shipAt = flight.position(now);
+      ctx.lineJoin = 'round';
+      if (close) {
+        ctx.strokeStyle = ROUTE; ctx.lineWidth = 1.6;
+        line(close.local.map((p) => add(places[close.body], p)));
+      } else {
+        const split = flight.times.findIndex((x) => x > now), cut = split < 0 ? flight.path.length : split;
+        ctx.strokeStyle = ROUTE; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
+        line([shipAt, ...flight.path.slice(cut)]);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = SHIP; ctx.lineWidth = 2.2;
+        line([...flight.path.slice(0, cut), shipAt]);
+      }
+    }
+    sun();
+    // Far planets first, so near ones cover them
+    const order = places.map((r, i) => ({ r, i, d: norm(sub(r, cam.pos)) })).sort((a, b) => b.d - a.d);
+    const drawn = [];
+    for (const { r, i } of order) { const s = planet(i, r, t, i === 4 || i === 5 ? 4.2 : i > 5 && i < 8 ? 3.4 : 2.8); if (s) drawn[i] = s; }
+    if (shipAt) ship(project(shipAt), 'Ship');
+    const wanted = [...(route ?? []), ...BODIES.keys()];
+    for (const i of new Set(wanted)) {
+      const s = drawn[i];
+      if (onScreen(s)) label(BODIES[i].name, s[0] + Math.min(s[2], 400) + 8, s[1] + 4, route?.includes(i) ? INK : MUTED);
+    }
+    if (flight && far) flight.meetings.forEach((m) => {
+      const s = project(bodyState(m.body, m.t).r);
+      if (!onScreen(s) || Math.abs(m.t - t) < 3) return;
+      ctx.strokeStyle = ROUTE; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(s[0], s[1], 5, 0, 7); ctx.stroke();
+    });
+    if (onScreen(project([0, 0, 0])) && far) { const s = project([0, 0, 0]); label('Sun', s[0] + 12, s[1] + 4, MUTED); }
+  }
+
+  function ship(s, name) {
+    if (!onScreen(s, 10)) return;
+    ctx.save();
+    ctx.translate(s[0], s[1]); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = SHIP; ctx.strokeStyle = '#0a0f0f'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.rect(-4.5, -4.5, 9, 9); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    hits.push({ id: 'ship', x: s[0], y: s[1], r: 20 });
+    label(name, s[0] + 11, s[1] - 7, SHIP);
+  }
+
+  // --- From the ship ---
+  function drawCockpit({ t, flight, facing, dt }) {
+    const now = clampT(flight, t), state = flight.state(now);
+    const target = nextMeeting(flight, now), planetNow = bodyState(target.body, now).r;
+    const toTarget = sub(planetNow, state.r), range = norm(toTarget), body = BODIES[target.body];
+    const earth = bodyState(2, now).r;
+    const want = unit(facing === 'ahead' ? state.v : facing === 'sun' ? scale(state.r, -1) : facing === 'earth' ? sub(earth, state.r) : toTarget);
+    look.dir = look.dir ? unit(add(look.dir, sub(want, look.dir), Math.min(1, dt * 4))) : want;
+    if (dot(look.dir, want) < -0.99 || dot(look.dir, want) > 1 - 5e-7) look.dir = want;
+    const lon = Math.atan2(look.dir[1], look.dir[0]) + look.yaw, lat = Math.max(-1.45, Math.min(1.45, Math.asin(look.dir[2]) + look.pitch));
+    cam.pos = state.r;
+    aim([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]);
+    cam.focal = Math.min(cam.w, cam.h * 1.2) * 0.85 * look.zoom;
+    cam.cx = (inset.left + cam.w - inset.right) / 2; cam.cy = (inset.top + cam.h - inset.bottom) / 2;
+    sky(1);
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(150,170,190,.2)';
+    for (const f of FIGURES) {
+      for (const run of f.runs) {
+        ctx.beginPath();
+        let open = false;
+        for (const i of run) { const p = projectDir(BRIGHT[i].dir); if (!p) { open = false; continue; } if (open) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); open = true; }
+        ctx.stroke();
+      }
+    }
+    sun(1.4 / Math.max(0.3, Math.sqrt(norm(state.r) / AU)));
+    const order = BODIES.map((_, i) => { const r = bodyState(i, now).r; return { i, r, d: norm(sub(r, state.r)) }; }).sort((a, b) => b.d - a.d);
+    const spots = order.map(({ i, r, d }) => ({ i, d, s: planet(i, r, now, 1.9) }));
+    instruments({ state, target, toTarget, range, body, now, lon, lat });
+    if (cam.w - inset.right - inset.left > 520 && cam.h > 540) labels.push([inset.left, cam.cy - 20, inset.left + 90, cam.cy + 20], [cam.w - inset.right - 118, cam.cy - 20, cam.w - inset.right, cam.cy + 20]);
+    labels.push([cam.cx - 215, inset.top, cam.cx + 215, inset.top + 50], [cam.cx - 100, cam.h - inset.bottom - 5, cam.cx + 100, cam.h]);
+    const targetSpot = spots.find((p) => p.i === target.body);
+    if (targetSpot?.s) brackets(targetSpot.s, body.name, range, target.t - now);
+    for (const { i, s } of spots.reverse()) if (s && i !== target.body && onScreen(s)) label(BODIES[i].name, s[0] + Math.min(s[2], 300) + 7, s[1] + 4, INK, 12);
+    const sunAt = project([0, 0, 0]);
+    if (onScreen(sunAt)) label('Sun', sunAt[0] + 14, sunAt[1] + 4, INK, 12);
+    for (const s of BRIGHT) { const p = s.name && projectDir(s.dir); if (onScreen(p)) label(s.name, p[0] + 5, p[1] + 3, 'rgba(150,162,170,.6)', 11); }
+    for (const f of FIGURES) { const p = projectDir(f.at); if (onScreen(p)) label(f.name, p[0] + 5, p[1] + 16, 'rgba(150,162,170,.45)', 11); }
+  }
+
+  function brackets(s, name, range, days) {
+    const r = Math.max(16, Math.min(s[2] + 10, Math.min(cam.w, cam.h) * 0.42)), k = r * 0.35;
+    if (onScreen(s)) {
+      ctx.strokeStyle = SHIP; ctx.lineWidth = 1.6;
+      const fills = s[2] > Math.min(cam.w, cam.h) * 0.42;
+      for (const [a, b] of fills ? [] : [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        ctx.beginPath(); ctx.moveTo(s[0] + a * r, s[1] + b * (r - k)); ctx.lineTo(s[0] + a * r, s[1] + b * r); ctx.lineTo(s[0] + a * (r - k), s[1] + b * r); ctx.stroke();
+      }
+      const when = Math.abs(days) < 0.002 ? 'closest approach' : `${durationText(days)} ${days > 0 ? 'to go' : 'ago'}`;
+      label(`${name}  ${distanceText(range - BODIES.find((b) => b.name === name).radius)}`, s[0], Math.min(cam.h - inset.bottom - 28, s[1] + r + 18), SHIP, 14, 'center');
+      label(when, s[0], Math.min(cam.h - inset.bottom - 10, s[1] + r + 35), INK, 12, 'center');
+    }
+  }
+
+  function instruments({ state, lon, lat, range, body }) {
+    const left = inset.left, right = cam.w - inset.right, top = inset.top, mid = cam.cy, roomy = right - left > 520 && cam.h > 540;
+    ctx.save();
+    ctx.save();
+    ctx.beginPath(); ctx.rect(left, top + 58, right - left, cam.h - inset.bottom - top - 58); ctx.clip();
+    // Level lines: degrees above and below the plane of Earth's orbit
+    ctx.font = font(11);
+    const deg = lat / RAD, half = 5.5;
+    for (let d = Math.ceil((deg - 28) / 10) * 10; d <= deg + 28; d += 10) {
+      if (Math.abs(d) > 80) continue;
+      for (const side of [-1, 1]) {
+        ctx.strokeStyle = d === 0 ? 'rgba(88,184,168,.8)' : 'rgba(88,184,168,.42)'; ctx.setLineDash(d < 0 ? [5, 4] : []); ctx.lineWidth = d === 0 ? 1.6 : 1.1;
+        ctx.beginPath();
+        let end = null;
+        for (let q = 0; q <= 4; q++) {
+          const l = lon + side * (half + q * (d === 0 ? 3 : 1.4)) * RAD / Math.max(0.2, Math.cos(d * RAD));
+          const p = projectDir([Math.cos(d * RAD) * Math.cos(l), Math.cos(d * RAD) * Math.sin(l), Math.sin(d * RAD)]);
+          if (!p) continue;
+          if (q) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]);
+          end = p;
+        }
+        ctx.stroke();
+        if (end && d && roomy) { ctx.fillStyle = 'rgba(88,184,168,.8)'; ctx.textAlign = end[0] > cam.cx ? 'left' : 'right'; ctx.fillText(`${Math.abs(d)}°`, end[0] + (end[0] > cam.cx ? 5 : -5), end[1] + 4); }
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+    // Fixed cross: where the view points
+    ctx.strokeStyle = INK; ctx.lineWidth = 1.3;
+    ctx.beginPath(); for (const [x, y] of [[-14, 0], [14, 0], [0, -14], [0, 14]]) { ctx.moveTo(cam.cx + x * 0.45, mid + y * 0.45); ctx.lineTo(cam.cx + x, mid + y); } ctx.stroke();
+    // Where the ship is really heading
+    const v = projectDir(unit(state.v));
+    if (onScreen(v)) {
+      ctx.strokeStyle = ROUTE; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(v[0], v[1], 7, 0, 7); ctx.moveTo(v[0] - 18, v[1]); ctx.lineTo(v[0] - 7, v[1]); ctx.moveTo(v[0] + 7, v[1]); ctx.lineTo(v[0] + 18, v[1]); ctx.moveTo(v[0], v[1] - 7); ctx.lineTo(v[0], v[1] - 15); ctx.stroke();
+      label('Heading', v[0], v[1] + 22, ROUTE, 11, 'center');
+    }
+    // Compass along the top
+    const half2 = Math.min(210, (right - left) * 0.34), y = top + 18, now = (((lon / RAD) % 360) + 360) % 360, scaleX = 7;
+    ctx.beginPath(); ctx.rect(cam.cx - half2, y - 16, half2 * 2, 46); ctx.clip();
+    ctx.strokeStyle = MUTED; ctx.fillStyle = MUTED; ctx.lineWidth = 1; ctx.textAlign = 'center';
+    for (let d = Math.floor((now - half2 / scaleX) / 5) * 5; d <= now + half2 / scaleX; d += 5) {
+      const x = cam.cx - (d - now) * scaleX;
+      ctx.beginPath(); ctx.moveTo(x, y + 22); ctx.lineTo(x, y + (d % 10 ? 17 : 13)); ctx.stroke();
+      if (d % 10 === 0) ctx.fillText(`${(d + 360) % 360}°`, x, y + 8);
+    }
+    ctx.restore();
+    ctx.fillStyle = SHIP; ctx.beginPath(); ctx.moveTo(cam.cx, y + 24); ctx.lineTo(cam.cx - 5, y + 31); ctx.lineTo(cam.cx + 5, y + 31); ctx.fill();
+    if (!roomy) return;
+    const tall = Math.min(150, (cam.h - top - inset.bottom) * 0.3);
+    tape(left + 78, -1, norm(state.v), 1, 14, (x) => (x >= 0 && x % 5 === 0 ? `${x}` : ''), `${norm(state.v).toFixed(2)}`, 'km/s', tall);
+    const height = Math.max(1, range - body.radius);
+    tape(right - 118, 1, Math.log10(height), 0.25, 48, (x) => (Number.isInteger(x) ? ['1', '10', '100', '1,000', '10,000', '100,000', '1 M', '10 M', '100 M', '1,000 M', '10,000 M'][x] ?? '' : ''), distanceText(height).replace(' million', ' M'), `to ${body.name}`, tall);
+  }
+
+  /** A sliding scale: value sits at the pointer, ticks move past it. */
+  function tape(x, side, value, step, gap, text, now, unitName, tall) {
+    const mid = cam.cy;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - 90, mid - tall, 180, tall * 2); ctx.clip();
+    ctx.strokeStyle = MUTED; ctx.fillStyle = MUTED; ctx.lineWidth = 1; ctx.font = font(11); ctx.textAlign = side < 0 ? 'right' : 'left';
+    ctx.beginPath(); ctx.moveTo(x, mid - tall); ctx.lineTo(x, mid + tall);
+    for (let n = Math.floor(value / step - tall / gap); n <= value / step + tall / gap; n++) {
+      const y = mid - (n - value / step) * gap, name = text(+(n * step).toFixed(3));
+      ctx.moveTo(x, y); ctx.lineTo(x + side * (name ? 9 : 5), y);
+      if (name && Math.abs(y - mid) > 20) ctx.fillText(name, x + side * 14, y + 4);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = font(16, 700);
+    const w = Math.max(56, ctx.measureText(now).width + 14), bx = side < 0 ? x - 8 - w : x + 8;
+    ctx.fillStyle = 'rgba(10,15,15,.88)'; ctx.strokeStyle = SHIP; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.rect(bx, mid - 13, w, 26); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.fillText(now, bx + w / 2, mid + 6);
+    ctx.fillStyle = MUTED; ctx.font = font(11); ctx.fillText(unitName, bx + w / 2, mid + tall + 14);
+  }
+
+  return {
+    cam, orbit, look, inset, resize,
+    setPixels(n) { pixels = n; },
+    draw(scene) {
+      labels = []; hits = [];
+      ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#080c0d';
+      ctx.fillRect(0, 0, cam.w, cam.h);
+      if (scene.mode === 'cockpit' && scene.flight) drawCockpit(scene); else drawSystem(scene);
+    },
+    pick(x, y) {
+      const near = hits.map((h) => ({ ...h, d: Math.hypot(h.x - x, h.y - y) })).filter((h) => h.d < h.r + 8);
+      return near.sort((a, b) => a.d - b.d)[0]?.id ?? null;
+    },
+  };
+}
+
+const clampT = (flight, t) => Math.max(flight.start, Math.min(flight.end, t));
+
+/** The planet that matters now: the next one, or the one just passed while it is still close. */
+function nextMeeting(flight, t) {
+  const list = flight.meetings;
+  const fresh = list.find((m) => t >= m.t && t - m.t < Math.min(12, (BODIES[m.body].soi / m.vout / DAY) * 0.6));
+  return fresh ?? list.find((m) => m.t > t) ?? list[list.length - 1];
+}
+
+return { INK, MUTED, SHIP, ROUTE, font, distanceText, durationText, createView, clampT, nextMeeting };
+})();
+
+const __charts = (() => {
+// The launch-window map and the speed chart.
+const { BODIES, toDate } = __astro;
+const { evaluate, legRange } = __mission;
+const { INK, MUTED, SHIP, font } = __view;
+
+const dateText = (t) => toDate(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const shortDate = (t) => toDate(t).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const GRID = 'rgba(150,162,159,.16)', LINE = '#c98500', SURFACE = '#0f1617';
+// One hue, bright = little fuel. Eight steps read as contour bands.
+const BANDS = [[255, 226, 158], [245, 196, 104], [222, 162, 62], [188, 130, 40], [150, 102, 30], [112, 76, 24], [78, 54, 20], [48, 36, 18]];
+
+function setup(canvas) {
+  const box = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (!box.width) return null;
+  canvas.width = Math.round(box.width * dpr); canvas.height = Math.round(box.height * dpr);
+  const g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.font = font(11);
+  return { g, w: box.width, h: box.height, dpr };
+}
+
+const tip = (el, x, y, w, text) => {
+  el.textContent = text;
+  el.hidden = false;
+  el.style.left = `${Math.max(0, Math.min(w - el.offsetWidth, x - el.offsetWidth / 2))}px`;
+  el.style.top = `${y - el.offsetHeight - 12 < 0 ? y + 16 : y - el.offsetHeight - 12}px`;
+};
+
+function follow(canvas, onMove, onLeave, onPick) {
+  let held = false;
+  const at = (e) => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  canvas.addEventListener('pointerdown', (e) => { held = true; canvas.setPointerCapture(e.pointerId); onPick(...at(e), false); });
+  canvas.addEventListener('pointermove', (e) => { onMove(...at(e)); if (held) onPick(...at(e), false); });
+  canvas.addEventListener('pointerup', (e) => { if (held) onPick(...at(e), true); held = false; });
+  canvas.addEventListener('pointercancel', () => { held = false; onLeave(); });
+  canvas.addEventListener('pointerleave', onLeave);
+}
+
+/** Total fuel need for every departure date and travel time of one leg, the other dates held still. */
+function createWindowMap(canvas, tooltip, onPick) {
+  const pad = { l: 44, r: 8, t: 8, b: 22 };
+  let mission = null, leg = 0, area = null, image = null, view = null, low = 0;
+
+  function ranges() {
+    const { route, dates } = mission, days = dates[leg + 1] - dates[leg], simple = route.length === 2;
+    const span = simple ? 330 : Math.max(30, Math.min(200, BODIES[route[leg]].period / 5));
+    let [y0, y1] = simple ? legRange(route[0], route[1]) : [days * 0.72, days * 1.28];
+    y0 = Math.min(y0, days * 0.8); y1 = Math.max(y1, days * 1.15);
+    return { x0: dates[leg] - span, x1: dates[leg] + span, y0, y1 };
+  }
+  const withDates = (depart, days) => mission.dates.map((d, i) => (i === leg ? depart : i === leg + 1 ? depart + days : d));
+  const valid = (d) => d.every((x, i) => i === 0 || x - d[i - 1] > 8);
+
+  function compute() {
+    const nx = 96, ny = 64, cells = new Float32Array(nx * ny);
+    low = Infinity;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const d = withDates(area.x0 + ((i + 0.5) / nx) * (area.x1 - area.x0), area.y1 - ((j + 0.5) / ny) * (area.y1 - area.y0));
+      const m = valid(d) ? evaluate(mission.route, d, mission.arrive) : null;
+      cells[j * nx + i] = m ? m.total : Infinity;
+      if (m) low = Math.min(low, m.total);
+    }
+    const buf = document.createElement('canvas');
+    buf.width = nx; buf.height = ny;
+    const g = buf.getContext('2d'), data = g.createImageData(nx, ny);
+    cells.forEach((c, k) => {
+      const band = Math.floor(c - low);
+      const color = BANDS[band];
+      if (color) data.data.set([...color, 255], k * 4);
+    });
+    g.putImageData(data, 0, 0);
+    image = buf;
+  }
+
+  const px = (t) => pad.l + ((t - area.x0) / (area.x1 - area.x0)) * (view.w - pad.l - pad.r);
+  const py = (d) => view.h - pad.b - ((d - area.y0) / (area.y1 - area.y0)) * (view.h - pad.t - pad.b);
+  const read = (x, y) => [
+    area.x0 + Math.max(0, Math.min(1, (x - pad.l) / (view.w - pad.l - pad.r))) * (area.x1 - area.x0),
+    area.y0 + Math.max(0, Math.min(1, (view.h - pad.b - y) / (view.h - pad.t - pad.b))) * (area.y1 - area.y0),
+  ];
+
+  function draw() {
+    view = mission && setup(canvas);
+    if (!view) return;
+    const { g, w, h } = view;
+    g.fillStyle = SURFACE; g.fillRect(0, 0, w, h);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(image, pad.l, pad.t, w - pad.l - pad.r, h - pad.t - pad.b);
+    g.fillStyle = MUTED; g.strokeStyle = GRID; g.lineWidth = 1;
+    const years = area.y1 > 1500;
+    g.textAlign = 'right';
+    for (let k = 0; k <= 3; k++) {
+      const d = area.y0 + ((area.y1 - area.y0) * (k + 0.5)) / 4;
+      g.fillText(years ? `${(d / 365.25).toFixed(1)} yr` : `${Math.round(d)} d`, pad.l - 5, py(d) + 4);
+    }
+    for (let k = 0; k < 3; k++) {
+      const t = area.x0 + ((area.x1 - area.x0) * (k + 0.5)) / 3;
+      g.textAlign = 'center'; g.fillText(area.x1 - area.x0 < 200 ? dateText(t).replace(/ \d+$/, '') : shortDate(t), px(t), h - 7);
+    }
+    const x = px(mission.dates[leg]), y = py(mission.dates[leg + 1] - mission.dates[leg]);
+    g.lineWidth = 4; g.strokeStyle = SURFACE; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = INK; g.beginPath(); g.arc(x, y, 7, 0, 7); g.moveTo(x - 13, y); g.lineTo(x - 7, y); g.moveTo(x + 7, y); g.lineTo(x + 13, y); g.moveTo(x, y - 13); g.lineTo(x, y - 7); g.moveTo(x, y + 7); g.lineTo(x, y + 13); g.stroke();
+  }
+
+  follow(canvas, (x, y) => {
+    if (!view || !area) return;
+    const [t, days] = read(x, y), d = withDates(t, days), m = valid(d) && evaluate(mission.route, d, mission.arrive);
+    tip(tooltip, x, y, view.w, m ? `${dateText(t)}, ${Math.round(days)} days: ${m.total.toFixed(2)} km/s` : 'No path here');
+  }, () => { tooltip.hidden = true; }, (x, y, done) => {
+    if (!view || !area) return;
+    const [t, days] = read(x, y), d = withDates(t, days);
+    if (valid(d) && evaluate(mission.route, d, mission.arrive)) onPick(d, done);
+  });
+
+  return {
+    /** keep = the change came from this map, so leave its axes alone. */
+    show(next, nextLeg = leg, keep = false) {
+      mission = next;
+      leg = Math.min(nextLeg, next.route.length - 2);
+      if (!keep || !area) { area = ranges(); compute(); }
+      draw();
+    },
+    draw,
+    get lowest() { return low; },
+  };
+}
+
+/** Speed around the Sun through the mission, against the speed needed to leave the Solar System. */
+function createSpeedChart(canvas, tooltip, onSeek) {
+  const pad = { l: 28, r: 8, t: 12, b: 20 };
+  let flight = null, view = null, top = 50, now = 0;
+  const px = (t) => pad.l + ((t - flight.start) / (flight.end - flight.start)) * (view.w - pad.l - pad.r);
+  const py = (v) => view.h - pad.b - (v / top) * (view.h - pad.t - pad.b);
+  const tAt = (x) => flight.start + Math.max(0, Math.min(1, (x - pad.l) / (view.w - pad.l - pad.r))) * (flight.end - flight.start);
+  const nearest = (t) => flight.speeds.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+
+  function draw() {
+    view = flight && setup(canvas);
+    if (!view) return;
+    const { g, w, h } = view, list = flight.speeds;
+    g.fillStyle = SURFACE; g.fillRect(0, 0, w, h);
+    top = Math.ceil(Math.max(...list.map((s) => Math.max(s.speed, s.escape))) / 10) * 10;
+    g.lineWidth = 1; g.strokeStyle = GRID; g.fillStyle = MUTED; g.textAlign = 'right';
+    const step = top > 60 ? 20 : 10;
+    for (let v = 0; v <= top; v += step) { g.beginPath(); g.moveTo(pad.l, py(v)); g.lineTo(w - pad.r, py(v)); g.stroke(); g.fillText(v, pad.l - 5, py(v) + 4); }
+    g.textAlign = 'left'; g.fillText(shortDate(flight.start), pad.l, h - 5);
+    g.textAlign = 'right'; g.fillText(shortDate(flight.end), w - pad.r, h - 5);
+    const curve = (key) => { g.beginPath(); list.forEach((s, i) => (i ? g.lineTo(px(s.t), py(s[key])) : g.moveTo(px(s.t), py(s[key])))); g.stroke(); };
+    g.strokeStyle = MUTED; g.lineWidth = 1.5; g.setLineDash([4, 4]); curve('escape'); g.setLineDash([]);
+    g.strokeStyle = LINE; g.lineWidth = 2; g.lineJoin = 'round'; curve('speed');
+    const x = px(now), s = nearest(now);
+    g.strokeStyle = 'rgba(236,230,214,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, pad.t); g.lineTo(x, h - pad.b); g.stroke();
+    g.fillStyle = SHIP; g.strokeStyle = SURFACE; g.lineWidth = 2; g.beginPath(); g.arc(x, py(s.speed), 5, 0, 7); g.fill(); g.stroke();
+  }
+  follow(canvas, (x, y) => {
+    if (!view) return;
+    const s = nearest(tAt(x));
+    tip(tooltip, x, y, view.w, `${dateText(s.t)}: ${s.speed.toFixed(1)} km/s (leaving needs ${s.escape.toFixed(1)})`);
+  }, () => { tooltip.hidden = true; }, (x) => { if (view) onSeek(tAt(x)); });
+  return { show(next) { flight = next; draw(); }, at(t) { now = Math.max(flight?.start ?? t, Math.min(flight?.end ?? t, t)); draw(); }, draw };
+}
+
+return { dateText, createWindowMap, createSpeedChart };
+})();
+
+const __audio = (() => {
+// A little sound, made on the spot: an engine rumble for burns, a tone for each planet passed.
+function createAudio() {
+  let ac = null, out = null, on = false;
+  function wake() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!ac && Context) {
+      ac = new Context();
+      out = ac.createDynamicsCompressor();
+      out.connect(ac.destination);
+    }
+    ac?.resume?.();
+  }
+  function fade(peak, attack, length) {
+    const g = ac.createGain(), t = ac.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    g.connect(out);
+    return g;
+  }
+  return {
+    get on() { return on; },
+    toggle() { on = !on; if (on) { wake(); this.chime(2); } return on; },
+    burn() {
+      if (!on || !ac) return;
+      const size = ac.sampleRate * 2.6, buffer = ac.createBuffer(1, size, ac.sampleRate), data = buffer.getChannelData(0);
+      for (let i = 0, last = 0; i < size; i++) { last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04; data[i] = last * 6; }
+      const src = ac.createBufferSource(), low = ac.createBiquadFilter();
+      src.buffer = buffer; low.type = 'lowpass'; low.frequency.value = 420;
+      src.connect(low); low.connect(fade(0.7, 0.25, 2.5)); src.start();
+    },
+    chime(step) {
+      if (!on || !ac) return;
+      [0, 7, 12].forEach((n, i) => {
+        const o = ac.createOscillator();
+        o.type = 'triangle'; o.frequency.value = 330 * 2 ** ((step * 2 + n) / 12);
+        o.connect(fade(0.16 / (i + 1), 0.02, 1.6 - i * 0.3)); o.start(); o.stop(ac.currentTime + 1.7);
+      });
+    },
+  };
+}
+
+return { createAudio };
+})();
+
+const __poster = (() => {
+// A mission poster: the real path, drawn from above, as a PNG.
+const { AU, BODIES, bodyState, norm } = __astro;
+const { dateText } = __charts;
+const { INK, MUTED, ROUTE, SHIP, durationText, font } = __view;
+
+function drawPoster(flight, name) {
+  const W = 1500, H = 2000, c = document.createElement('canvas'), g = c.getContext('2d'), m = flight.mission;
+  c.width = W; c.height = H;
+  g.fillStyle = '#0a1011'; g.fillRect(0, 0, W, H);
+  const reach = Math.max(...flight.path.map(norm), ...m.route.map((p) => BODIES[p].a)) * 1.06, cx = W / 2, cy = 780, k = 640 / reach;
+  // Outer missions would squash the inner planets into a dot, so distances from the Sun are eased for them
+  const squash = reach > 4 * AU ? 0.6 : 1;
+  const at = (r) => { const d = Math.hypot(r[0], r[1]), q = (640 * ((d * k) / 640) ** squash) / (d || 1); return [cx + r[0] * q, cy - r[1] * q]; };
+  const trace = (pts) => { g.beginPath(); pts.forEach((p, i) => { const [x, y] = at(p); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); };
+  g.save(); g.beginPath(); g.rect(60, 60, W - 120, 1400); g.clip();
+  BODIES.forEach((b, i) => {
+    if (b.a > reach * 1.1) return;
+    g.strokeStyle = b.color; g.globalAlpha = m.route.includes(i) ? 0.8 : 0.28; g.lineWidth = m.route.includes(i) ? 3 : 2;
+    trace(Array.from({ length: 241 }, (_, j) => bodyState(i, m.dates[0] + (b.period * j) / 240).r));
+  });
+  g.globalAlpha = 1;
+  g.fillStyle = '#fff2cf'; g.beginPath(); g.arc(cx, cy, 13, 0, 7); g.fill();
+  g.strokeStyle = SHIP; g.lineWidth = 7; g.lineJoin = 'round'; g.lineCap = 'round'; trace(flight.path);
+  g.restore();
+  flight.meetings.forEach((v) => {
+    const [x, y] = at(bodyState(v.body, v.t).r), side = x > cx ? 1 : -1;
+    g.fillStyle = BODIES[v.body].color; g.strokeStyle = '#0a1011'; g.lineWidth = 8;
+    g.beginPath(); g.arc(x, y, 17, 0, 7); g.stroke(); g.fill();
+    const right = side > 0 ? x < W - 330 : x < 330;
+    g.textAlign = right ? 'left' : 'right';
+    g.fillStyle = INK; g.font = font(34, 700); g.fillText(BODIES[v.body].name, x + (right ? 32 : -32), y + 2);
+    g.fillStyle = MUTED; g.font = font(26); g.fillText(dateText(v.t), x + (right ? 32 : -32), y + 34);
+  });
+  g.textAlign = 'left'; g.fillStyle = INK;
+  let size = 150;
+  do { g.font = font(size, 700); size -= 6; } while (g.measureText(name).width > W - 200 && size > 50);
+  g.fillText(name, 100, 1640);
+  g.fillStyle = ROUTE; g.fillRect(100, 1690, W - 200, 4);
+  const facts = [['Launch', dateText(m.dates[0])], ['Journey', durationText(m.days)], ['Total burn', `${m.total.toFixed(2)} km/s`]];
+  facts.forEach(([a, b], i) => { const x = 100 + i * 450; g.fillStyle = MUTED; g.font = font(32); g.fillText(a, x, 1760); g.fillStyle = INK; g.font = font(56, 700); g.fillText(b, x, 1822); });
+  g.fillStyle = MUTED; g.font = font(26);
+  g.fillText(squash < 1 ? 'Planned in Helios Transit. Distances from the Sun are compressed to fit.' : 'Planned in Helios Transit. Drawn to scale.', 100, 1915);
+  return c;
+}
+
+return { drawPoster };
+})();
+
+const __main = (() => {
+const { AU, BODIES, DAY, LIGHT, bodyIndex, bodyState, norm, sub, toDate, toT } = __astro;
+const { ENGINES, FAMOUS, createFlight, decodeMission, encodeMission, evaluate, famousMission, fuelShare, nearSun, routeIdeas, search } = __mission;
+const { clampT, createView, distanceText, durationText, nextMeeting } = __view;
+const { createSpeedChart, createWindowMap, dateText } = __charts;
+const { createAudio } = __audio;
+const { drawPoster } = __poster;
+
+const $ = (id) => document.getElementById(id);
+const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
+const view = createView($('view')), audio = createAudio();
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = window.matchMedia('(max-width: 1040px), (max-height: 540px)');
+const MARS = bodyIndex('mars'), EARTH = bodyIndex('earth');
+
+const state = { t: toT(Date.now()), playing: false, warp: 'auto', mode: 'system', facing: 'target', focus: 'sun', mission: null, flight: null, name: '', famous: null, leg: 0, stops: [EARTH, MARS] };
+let job = 0, results = [];
+
+// --- Loading a mission ---
+const routeName = (route) => `${BODIES[route[0]].name} to ${BODIES[route[route.length - 1]].name}${route.length > 2 ? ` by way of ${route.slice(1, -1).map((p) => BODIES[p].name).join(', ')}` : ''}`;
+
+function load(mission, { famous = null, keepMap = false, quick = false, seek = true } = {}) {
+  const changed = !state.mission || state.mission.route.join() !== mission.route.join();
+  state.mission = mission;
+  state.flight = createFlight(mission);
+  state.famous = famous;
+  state.name = famous?.name ?? routeName(mission.route);
+  if (changed) { state.leg = 0; view.look.dir = null; }
+  state.t = seek ? mission.dates[0] : clampT(state.flight, state.t);
+  if (seek && changed) frame();
+  renderFacts(keepMap);
+  if (!quick) {
+    try { history.replaceState(null, '', `#${encodeMission(mission)}`); } catch { /* some embedded pages do not allow this */ }
+  }
+}
+
+/** Puts the whole route in view. */
+function frame() {
+  setFocus('sun');
+  const reach = Math.max(...state.mission.route.map((p) => BODIES[p].a));
+  view.orbit.goal = reach * 2.9;
+}
+
+function renderFacts(keepMap) {
+  const m = state.mission, f = state.famous;
+  $('mname').textContent = state.name;
+  $('mnote').textContent = f ? `${f.year}. ${f.note}` : `${dateText(m.dates[0])} to ${dateText(m.dates[m.dates.length - 1])}, ${durationText(m.days)}.`;
+  $('total').textContent = m.total.toFixed(2);
+  const short = m.passes.findIndex((p) => !p.enough), best = m.total < 7 ? 'Within reach of rockets flying today.' : m.total < 10 ? 'Only the biggest rockets with a small probe could do this.' : 'Beyond any rocket flying today.';
+  $('verdict').textContent = short >= 0 ? `${BODIES[m.route[short + 1]].name} cannot bend the path enough on these dates, so the engines must make up ${m.passes[short].dv.toFixed(1)} km/s.` : best;
+  $('verdict').className = short >= 0 ? 'bad' : '';
+  renderFuel();
+  $('legs').hidden = m.route.length === 2;
+  $('legs').replaceChildren(...m.legs.map((_, i) => {
+    const b = make('button', { type: 'button', textContent: `${BODIES[m.route[i]].name} to ${BODIES[m.route[i + 1]].name}` });
+    b.setAttribute('aria-pressed', i === state.leg);
+    b.onclick = () => { state.leg = i; renderFacts(false); };
+    return b;
+  }));
+  map.show(m, state.leg, keepMap);
+  chart.show(state.flight);
+  const row = (name, date, detail, burn) => make('tr', {}, make('td', {}, name, make('small', { textContent: date })), make('td', {}, ...detail.map((d) => make('small', { textContent: d }))), make('td', { textContent: burn ? `${burn.toFixed(2)} km/s` : 'No burn' }));
+  const rows = m.route.map((p, i) => {
+    const b = BODIES[p], when = dateText(m.dates[i]);
+    if (i === 0) return row(`Leave ${b.name}`, when, [`${Math.sqrt(m.c3).toFixed(1)} km/s left after escaping`, `Launch energy (C3) ${m.c3.toFixed(1)}`], m.depart);
+    const pass = m.passes[i - 1], real = f?.closest[i];
+    if (!pass) return row(m.arrive === 'orbit' ? `Orbit ${b.name}` : `Reach ${b.name}`, when, [`Arrives at ${norm(m.vArr).toFixed(1)} km/s`], m.capture);
+    return row(`Pass ${b.name}`, when, [
+      `${pass.enough ? '' : 'As low as is safe: '}${distanceText(pass.rp - b.radius)} up, ${pass.gain >= 0 ? 'gains' : 'loses'} ${Math.abs(pass.gain).toFixed(1)} km/s`,
+      ...(real ? [`Real mission: ${distanceText(real - b.radius)} up`] : []),
+    ], pass.dv < 0.005 ? 0 : pass.dv);
+  });
+  $('table').replaceChildren(make('thead', {}, make('tr', {}, ...['Step', 'What happens', 'Burn'].map((x) => make('th', { textContent: x })))), make('tbody', {}, ...rows));
+  $('log').replaceChildren(...state.flight.log.map((e) => {
+    const b = make('button', { type: 'button' }, make('span', { textContent: dateText(e.t) }), make('span', { textContent: e.text }));
+    b.onclick = () => { state.t = e.t; };
+    return make('li', {}, b);
+  }));
+  const { start, end } = state.flight;
+  $('marks').replaceChildren(...m.dates.map((d, i) => { const el = make('i', { title: BODIES[m.route[i]].name }); el.style.left = `${((d - start) / (end - start)) * 100}%`; return el; }));
+  for (const [box, id] of [['famous', f?.id], ['results', results.find((r) => r === m)?.key]]) for (const b of $(box).children) b.setAttribute('aria-pressed', Boolean(id) && b.dataset.key === id);
+}
+
+function renderFuel() {
+  const share = fuelShare(state.mission.total, $('engine').value);
+  $('fuel').textContent = `Of every 100 tonnes in orbit, ${(share * 100).toFixed(0)} would be fuel. The other ${(100 - share * 100).toFixed(0)} is everything else: tanks, engines and cargo.`;
+}
+
+// --- Planner ---
+function renderStops() {
+  const n = state.stops.length;
+  $('stops').replaceChildren(...state.stops.map((p, i) => {
+    const pick = make('select', { ariaLabel: i === 0 ? 'Leave from' : i === n - 1 ? 'Go to' : `Gravity assist ${i}` }, ...BODIES.map((b, k) => make('option', { value: k, textContent: b.name, selected: k === p })));
+    pick.onchange = () => { state.stops[i] = Number(pick.value); renderStops(); };
+    const row = make('div', { className: 'stop' }, make('span', { textContent: i === 0 ? 'From' : i === n - 1 ? 'To' : 'Past' }), pick);
+    if (i > 0 && i < n - 1) {
+      const del = make('button', { type: 'button', textContent: '×', ariaLabel: `Remove ${BODIES[p].name}` });
+      del.onclick = () => { state.stops.splice(i, 1); renderStops(); };
+      row.append(del);
+    }
+    return row;
+  }));
+  $('addstop').hidden = n >= 6;
+  const twice = state.stops.some((p, i) => i && p === state.stops[i - 1]);
+  $('find').disabled = twice;
+  $('compare').disabled = state.stops[0] === state.stops[n - 1];
+  if (!job) $('status').textContent = twice ? 'Two stops in a row are the same planet. Change one of them.' : '';
+}
+
+const settings = () => {
+  const typed = $('from').valueAsNumber, from = toT(Number.isFinite(typed) ? typed : Date.now());
+  return { from, to: from + Number($('span').value) * 365.25, arrive: $('arrive').value, priority: $('priority').value };
+};
+
+/** Runs searches a slice at a time so the picture keeps moving. Resolves to null if a newer search took over. */
+async function run(routes, keep) {
+  const mine = ++job, { from, to, ...options } = settings(), all = [];
+  $('progress').hidden = false;
+  $('status').textContent = 'Searching…';
+  for (const [i, route] of routes.entries()) {
+    const work = search(route, from, to, { ...options, keep });
+    let step = work.next(), slice = performance.now();
+    while (!step.done) {
+      if (performance.now() - slice > 14) {
+        $('progress').value = (i + step.value) / routes.length;
+        await new Promise((go) => { setTimeout(go, 0); });
+        if (mine !== job) return null;
+        slice = performance.now();
+      }
+      step = work.next();
+    }
+    all.push(...step.value);
+  }
+  job = 0;
+  $('progress').hidden = true;
+  return all.sort((p, q) => p.score - q.score);
+}
+
+function showResults(list, compare) {
+  results = list.map((m, i) => Object.assign(m, { key: `r${i}` }));
+  $('status').textContent = !list.length ? 'No workable path in that period. Try looking further ahead.' : compare ? 'Best date for each route:' : 'Best launch dates:';
+  $('results').replaceChildren(...results.map((m) => {
+    const via = m.route.slice(1, -1).map((p) => BODIES[p].name).join(', ');
+    const b = make('button', { type: 'button' }, make('b', { textContent: compare ? (via ? `Past ${via}` : 'Straight there') : dateText(m.dates[0]) }), make('b', { textContent: `${m.total.toFixed(2)} km/s` }),
+      make('small', { textContent: `${compare ? `${dateText(m.dates[0])}, ` : ''}${durationText(m.days)}, arrives ${dateText(m.dates[m.dates.length - 1])}` }));
+    b.dataset.key = m.key;
+    b.onclick = () => { load(m); };
+    return b;
+  }));
+  if (results[0]) load(results[0]);
+}
+
+async function find() { const list = await run([state.stops.slice()], 5); if (list) showResults(list, false); }
+async function compare() {
+  const own = state.stops.slice(), ideas = routeIdeas(own[0], own[own.length - 1]);
+  if (own.length > 2 && !ideas.some((r) => r.join() === own.join())) ideas.push(own);
+  const list = await run(ideas, 1);
+  if (list) showResults(list, true);
+}
+
+// --- Views and time ---
+function setMode(mode) {
+  state.mode = mode;
+  $('v-system').setAttribute('aria-pressed', mode === 'system');
+  $('v-cockpit').setAttribute('aria-pressed', mode === 'cockpit');
+  $('facing').hidden = mode !== 'cockpit';
+  $('centre').hidden = mode === 'cockpit';
+  Object.assign(view.look, { dir: null, yaw: 0, pitch: 0, zoom: 1 });
+}
+function setFocus(id) {
+  if (state.focus !== id) view.orbit.jump = 1;
+  state.focus = id;
+  $('centre').value = id;
+  if (typeof id === 'number') view.orbit.goal = Math.min(view.orbit.goal, BODIES[id].radius * 400);
+  if (id === 'sun') view.orbit.goal = Math.max(view.orbit.goal, 0.6 * AU);
+}
+function setPlaying(on) {
+  if (on && state.flight && (state.t >= state.flight.end || state.t < state.flight.start)) state.t = state.flight.start;
+  if (on && state.flight && Math.abs(state.t - state.flight.start) < 0.01) audio.burn();
+  state.playing = on;
+  $('play').textContent = on ? 'Pause' : 'Play';
+}
+function openPanel(id) {
+  for (const p of ['plan', 'facts']) {
+    const open = p === id && !$(p).classList.contains('open');
+    $(p).classList.toggle('open', open);
+    $(`t-${p}`).setAttribute('aria-expanded', open);
+  }
+  document.body.classList.toggle('panel', Boolean(document.querySelector('aside.open')));
+  layout();
+  map.draw(); chart.draw();
+}
+
+function layout() {
+  view.resize();
+  const wide = !small.matches, box = (id) => $(id).getBoundingClientRect(), open = document.querySelector('aside.open');
+  const sheet = !wide && open, full = window.innerWidth <= 640;
+  if (!$('intro').hidden) {
+    // Keep the picture clear of the words
+    const words = $('intro').firstElementChild.getBoundingClientRect();
+    return void Object.assign(view.inset, full ? { left: 0, right: 0, top: 0, bottom: window.innerHeight - words.top } : { left: words.right, right: 0, top: 0, bottom: 0 });
+  }
+  Object.assign(view.inset, {
+    left: wide ? box('plan').right : sheet && !full ? box(open.id).right : 0,
+    right: wide ? window.innerWidth - box('facts').left : 0,
+    top: wide ? 56 : window.innerHeight < 540 ? 58 : 100,
+    bottom: sheet && full ? window.innerHeight - box(open.id).top : sheet ? 0 : box('bar').height,
+  });
+}
+
+/** Days per second: quick between planets, slowing right down for each encounter. */
+function autoRate() {
+  const { start, end, mission } = state.flight, gap = Math.min(...mission.dates.map((d) => Math.abs(d - state.t)));
+  // Seen from far away there is nothing to slow down for except the bend itself
+  const close = state.mode === 'cockpit' || view.orbit.dist < 0.5 * AU, leaving = state.t - start < 1;
+  return Math.max(close ? (leaving ? 0.03 : 0.006) : 1.5, Math.min((end - start) / 26, gap * 0.8 + 0.004));
+}
+function advance(dt) {
+  if (!state.playing) return;
+  const before = state.t, rate = state.warp === 'auto' ? (state.flight ? autoRate() : 1) : state.warp === 'real' ? 1 / DAY : Number(state.warp);
+  state.t += rate * dt;
+  const f = state.flight;
+  if (!f) return;
+  f.mission.dates.forEach((d, i) => { if (i && before < d && state.t >= d) { audio.chime(i * 2); const p = f.mission.passes[i - 1]; if ((p?.dv ?? f.mission.capture) > 0.1) audio.burn(); } });
+  if (state.t >= f.end) { state.t = f.end; setPlaying(false); }
+}
+
+let slow = 0;
+function readouts() {
+  const f = state.flight, flying = f && state.t >= f.start && state.t <= f.end;
+  const when = toDate(state.t);
+  $('date').textContent = dateText(state.t) + (state.warp === 'real' || (flying && Math.min(...f.mission.dates.map((d) => Math.abs(d - state.t))) < 2) ? `, ${when.toISOString().slice(11, 16)} UTC` : '');
+  if (!f) return;
+  const t = clampT(f, state.t), s = f.state(t), sun = norm(s.r), earth = norm(sub(s.r, bodyState(EARTH, t).r));
+  $('r-speed').textContent = `${norm(s.v).toFixed(1)} km/s`;
+  $('r-sun').textContent = distanceText(sun);
+  $('r-earth').textContent = distanceText(earth - BODIES[EARTH].radius);
+  const delay = earth / LIGHT;
+  $('r-signal').textContent = delay < 60 ? `${delay.toFixed(1)} s` : delay < 5400 ? `${Math.floor(delay / 60)} min ${Math.round(delay % 60)} s` : `${(delay / 3600).toFixed(1)} hours`;
+  $('r-light').textContent = `${((AU / sun) ** 2 * 100).toFixed(sun > 3 * AU ? 1 : 0)}% of Earth's`;
+  const next = nextMeeting(f, t), last = f.log.filter((e) => e.t <= state.t + 1e-6).pop(), quiet = flying && nearSun(s.r, t);
+  $('event').textContent = !flying ? (state.t < f.start ? `Launch in ${durationText(f.start - state.t)}` : 'Mission complete') : quiet ? 'Behind the Sun: radio contact unreliable'
+    : next.t > t && next.t - t < 30 ? `${BODIES[next.body].name} in ${durationText(next.t - t)}` : last?.text ?? '';
+  $('event').className = quiet ? 'alert' : '';
+  $('scrub').value = (t - f.start) / (f.end - f.start);
+  [...$('log').children].forEach((li, i) => li.classList.toggle('ahead', f.log[i].t > state.t + 1e-6));
+  chart.at(state.t);
+}
+
+let before = '', still = 0;
+let last = performance.now(), cost = 8, tick = 0;
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  advance(dt);
+  if (document.body.classList.contains('intro') && !calm) view.orbit.yaw += dt * 0.04;
+  // Paused and nothing moving: draw once more at full detail, then rest
+  const scene = [state.t, state.mode, state.focus, state.facing, state.playing, view.orbit.yaw, view.orbit.pitch, view.orbit.dist.toPrecision(5), view.orbit.goal, view.orbit.jump, view.look.yaw, view.look.pitch, view.look.zoom, ...(view.look.dir ?? []).map((x) => x.toFixed(6)), view.cam.w, view.cam.h, ...Object.values(view.inset), state.mission?.dates].join();
+  still = scene === before ? still + 1 : 0;
+  before = scene;
+  if (still > 2) { requestAnimationFrame(loop); return; }
+  const begin = performance.now();
+  view.setPixels(still === 2 ? 600000 : [90000, 45000, 20000, 9000][slow]);
+  view.draw({ mode: state.mode, t: state.t, flight: state.flight, focus: state.focus, route: state.mission?.route, facing: state.facing, dt });
+  // Slower devices get coarser planets instead of a stutter
+  if (!still) cost += (performance.now() - begin - cost) * 0.1;
+  if (++tick % 30 === 0) { slow = cost > 18 ? Math.min(3, slow + 1) : cost < 7 ? Math.max(0, slow - 1) : slow; }
+  if (tick % 5 === 0 || still) readouts();
+  requestAnimationFrame(loop);
+}
+
+// --- Wiring ---
+const map = createWindowMap($('map'), $('map').nextElementSibling, (dates, done) => {
+  const m = evaluate(state.mission.route, dates, state.mission.arrive);
+  if (m) load(m, { keepMap: true, quick: !done, seek: false });
+});
+const chart = createSpeedChart($('speed'), $('speed').nextElementSibling, (t) => { state.t = t; });
+
+$('famous').append(...FAMOUS.map((f) => {
+  const b = make('button', { type: 'button' }, make('b', { textContent: f.name }), make('span', { textContent: f.year }), make('small', { textContent: f.route.slice(1).map((id) => BODIES[bodyIndex(id)].name).join(', ') }));
+  b.dataset.key = f.id;
+  b.onclick = () => { load(famousMission(f), { famous: f }); if (small.matches) openPanel(null); setPlaying(true); };
+  return b;
+}));
+$('engine').append(...Object.entries(ENGINES).map(([id, e]) => make('option', { value: id, textContent: e.name, selected: id === 'hydrogen' })));
+$('centre').append(make('option', { value: 'sun', textContent: 'Centre: Sun' }), make('option', { value: 'ship', textContent: 'Centre: ship' }), ...BODIES.map((b, i) => make('option', { value: i, textContent: `Centre: ${b.name}` })));
+$('from').value = new Date().toISOString().slice(0, 10);
+$('engine').onchange = renderFuel;
+$('addstop').onclick = () => {
+  const at = state.stops.length - 1, options = [bodyIndex('venus'), EARTH, bodyIndex('jupiter')];
+  state.stops.splice(at, 0, options.find((p) => p !== state.stops[at - 1] && p !== state.stops[at]));
+  renderStops();
+};
+$('find').onclick = find;
+$('compare').onclick = compare;
+$('v-system').onclick = () => setMode('system');
+$('v-cockpit').onclick = () => setMode('cockpit');
+$('facing').onchange = (e) => { state.facing = e.target.value; Object.assign(view.look, { yaw: 0, pitch: 0 }); };
+$('centre').onchange = (e) => setFocus(/^\d+$/.test(e.target.value) ? Number(e.target.value) : e.target.value);
+$('warp').onchange = (e) => { state.warp = e.target.value; };
+$('play').onclick = () => setPlaying(!state.playing);
+$('today').onclick = () => { setPlaying(false); setMode('system'); state.t = toT(Date.now()); };
+$('scrub').oninput = (e) => { const f = state.flight; state.t = f.start + Number(e.target.value) * (f.end - f.start); };
+$('sound').onclick = () => { const on = audio.toggle(); $('sound').textContent = on ? 'Sound on' : 'Sound off'; $('sound').setAttribute('aria-pressed', on); };
+$('help').onclick = () => $('about').showModal();
+$('t-plan').onclick = () => openPanel('plan');
+$('t-facts').onclick = () => openPanel('facts');
+const flash = (button, text) => { const was = button.dataset.text ?? (button.dataset.text = button.textContent); button.textContent = text; setTimeout(() => { button.textContent = was; }, 1800); };
+$('share').onclick = async () => {
+  const link = `${location.href.split('#')[0]}#${encodeMission(state.mission)}`;
+  try { await navigator.clipboard.writeText(link); flash($('share'), 'Copied'); } catch { window.prompt('Copy this link', link); }
+};
+$('poster').onclick = () => drawPoster(state.flight, state.name).toBlob((blob) => {
+  const url = URL.createObjectURL(blob);
+  make('a', { href: url, download: `${state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  flash($('poster'), 'Saved');
+});
+
+// Turning, zooming and tapping
+const fingers = new Map();
+let moved = 0, pinch = 0;
+const canvas = $('view');
+const zoom = (k) => {
+  if (state.mode === 'cockpit') view.look.zoom = Math.max(0.6, Math.min(40, view.look.zoom / k));
+  else view.orbit.goal = Math.max(typeof state.focus === 'number' ? BODIES[state.focus].radius * 2.2 : state.focus === 'ship' ? 2e5 : 0.05 * AU, Math.min(160 * AU, view.orbit.goal * k));
+};
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) moved = 0; pinch = 0; });
+canvas.addEventListener('pointermove', (e) => {
+  const was = fingers.get(e.pointerId);
+  if (!was) return;
+  const dx = e.clientX - was[0], dy = e.clientY - was[1];
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()], gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch) zoom(pinch / gap);
+    pinch = gap;
+  } else if (state.mode === 'cockpit') {
+    view.look.yaw += dx / view.cam.focal; view.look.pitch += dy / view.cam.focal;
+  } else {
+    view.orbit.yaw -= dx * 0.006; view.orbit.pitch = Math.max(-1.5, Math.min(1.5, view.orbit.pitch + dy * 0.006));
+  }
+});
+const lift = (e) => {
+  if (e.type === 'pointerup' && moved < 8 && fingers.size === 1 && state.mode === 'system') {
+    const box = canvas.getBoundingClientRect(), id = view.pick(e.clientX - box.left, e.clientY - box.top);
+    if (id !== null) { setFocus(id); if (id === 'ship') view.orbit.goal = Math.min(view.orbit.goal, 0.4 * AU); }
+  }
+  fingers.delete(e.pointerId); pinch = 0;
+};
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); }, { passive: false });
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches('input, select, button') || $('about').open || !$('intro').hidden) return;
+  const act = { ' ': () => setPlaying(!state.playing), ArrowRight: () => { state.t += e.shiftKey ? 30 : 1; }, ArrowLeft: () => { state.t -= e.shiftKey ? 30 : 1; }, v: () => setMode(state.mode === 'system' ? 'cockpit' : 'system'), '+': () => zoom(0.8), '=': () => zoom(0.8), '-': () => zoom(1.25) }[e.key];
+  if (act) { e.preventDefault(); act(); }
+});
+window.addEventListener('resize', () => { layout(); map.draw(); chart.draw(); });
+window.addEventListener('hashchange', () => { const m = readLink(); if (m) load(m); });
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+function readLink() { try { return location.hash.length > 1 ? decodeMission(location.hash.slice(1)) : null; } catch { return null; } }
+
+function leaveIntro() {
+  $('intro').hidden = true;
+  document.body.classList.remove('intro');
+  layout(); map.draw(); chart.draw();
+}
+$('i-fly').onclick = () => { leaveIntro(); load(famousMission(FAMOUS[0]), { famous: FAMOUS[0] }); setPlaying(!calm); };
+$('i-plan').onclick = () => { leaveIntro(); if (small.matches) openPanel('plan'); find(); };
+
+renderStops();
+setMode('system');
+const linked = readLink();
+if (linked) { leaveIntro(); load(linked); state.stops = linked.route.slice(); $('arrive').value = linked.arrive; renderStops(); }
+else {
+  document.body.classList.add('intro');
+  load(famousMission(FAMOUS[0]), { famous: FAMOUS[0], quick: true, seek: false });
+  state.t = toT(Date.now());
+  view.orbit.goal = view.orbit.dist = 13 * AU;
+  layout();
+  $('i-fly').focus();
+}
+requestAnimationFrame(loop);
+
+return {  };
+})();
+})();
+</script>
+</body>
+</html>

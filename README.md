@@ -2,6 +2,10 @@
 
 > **Also here: [Lantern](https://scofather.github.io/helios-tether/lantern/)**, a separate game about towing a light through a paper world being eaten by ink. Code in `lantern/`, design in `docs/superpowers/specs/2026-12-31-lantern-design.md`, single-file build in `dist/lantern.html`. `npm run simulate:lantern` plays its nights with scripted players.
 
+> **And [Helios Transit](https://scofather.github.io/helios-tether/transit/)**, a mission planner for the real Solar System: true planet positions, launch windows, gravity assists and a view from the ship. Code in `transit/`, design in `docs/superpowers/specs/2026-12-31-helios-transit-design.md`, single-file build in `dist/transit.html`.
+>
+> ![Helios Transit: Saturn from Voyager 2](docs/transit.webp)
+
 **[Play in your browser](https://scofather.github.io/helios-tether/)**
 
 ![Helios Tether gameplay](docs/preview.webp)
