@@ -699,6 +699,7 @@ export function createPainter(canvas) {
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
     for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
+    if (s.boat && dawn === 0) boatRoute(s, s.boat);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
@@ -807,6 +808,43 @@ export function createPainter(canvas) {
     g.stroke();
     g.setLineDash([]);
     g.globalAlpha = 1;
+  }
+
+  // A folded paper boat. In the dark only its little stern light shows.
+  function boatRoute(s, b) {
+    const far = s.boatAt(1);
+    g.fillStyle = '#ffd98c';
+    for (let q = Math.ceil(b.p * 26 + 1); q < 26; q++) {
+      const o = s.boatAt(q / 26);
+      g.globalAlpha = 0.16 + 0.3 * Math.max(0, 1 - (q / 26 - b.p) * 4);
+      g.beginPath();
+      g.arc(o.x, o.y, 3, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 0.5 + sin(t * 2.4) * 0.2;
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(far.x, far.y, 40, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+
+    const shake = b.held ? sin(t * 34) * 2.5 : 0;
+    g.save();
+    g.translate(b.x + shake, b.y + sin(t * 2) * 2.5);
+    g.scale(b.dir * 1.15, 1.15);
+    g.rotate(sin(t * 1.6) * 0.05 + (b.held ? sin(t * 17) * 0.07 : 0));
+    g.globalAlpha = 0.3 + 0.7 * Math.min(1, Math.max(b.lit * 1.6, b.glow));
+    shape(g, [[-2, -40], [22, -2], [-22, -2]], '#fff6e0');
+    shape(g, [[-2, -40], [-2, -2], [-22, -2]], '#e2cda8');
+    shape(g, [[-40, -10], [-22, 14], [22, 14], [42, -12], [20, -1], [-20, -1]], '#fffaf0');
+    shape(g, [[-40, -10], [-22, 14], [0, 14], [-20, -1]], '#e8d6b4');
+    shape(g, [[-22, 14], [22, 14], [29, 5], [-29, 5]], '#d9564e');
+    g.globalAlpha = 1;
+    shape(g, curve([[-34, -26], [-28, -19], [-34, -12], [-40, -19], [-34, -26]], 4), b.glow > 0 ? '#fff0b0' : '#ffb347');
+    g.restore();
   }
 
   function smoulder(o) {

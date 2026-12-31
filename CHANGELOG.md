@@ -1,6 +1,7 @@
 # Changelog
 ## Lantern, next
 - The Snow Pines have their own job: keep three campfires lit against the wind. The more that burn, the faster the moon crosses. Ignored, it crawls but never stops. The Long Night is unchanged.
+- The Lotus Marsh has its own job: see a paper boat across, once a watch. It moves by your light, its own lamp carries it on for a moment after, and crawlers drag it back. When it lands, the watch is over.
 ## Lantern 1.1
 - Fire: a lantern left beside grass, trees or houses sets them alight. Fire gives light, burns monsters and careless moths, spreads, and leaves ash you see at dawn.
 - Lost moths: one hides in the dark each watch. Hold light on it for a moment and it flies home with you, and onto the title screen.

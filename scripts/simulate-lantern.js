@@ -5,7 +5,7 @@ import { createNight, createRng } from '../lantern/src/sim.js';
 import { LANDS } from '../lantern/src/data.js';
 import { rollCharms } from '../lantern/src/sim.js';
 
-const PLAYERS = {
+export const PLAYERS = {
   still: () => {},
   // Sets the lantern down and hides in the far corner
   hider: (s) => {
@@ -74,8 +74,17 @@ const PLAYERS = {
   // The same player, who also does the land's job
   keeper: (s, rng) => {
     PLAYERS.keen(s, rng);
-    if (s.job !== 'fires' || s.boss) return;
+    if (!s.job || s.boss) return;
     const m = s.moth;
+    if (s.job === 'boat') {
+      const b = s.boat;
+      if (!b || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      const d = Math.hypot(b.x - m.x, b.y - m.y) || 1;
+      const want = d < 90 ? -0.5 : b.glow < 0.6 ? 1.1 : b.held ? 0.5 : 0;
+      s.aim.x += ((b.x - m.x) / d) * 120 * want;
+      s.aim.y += ((b.y - m.y) / d) * 120 * want;
+      return;
+    }
     const p = s.posts.reduce((a, b) => (b.lit < a.lit ? b : a));
     if (p.lit > 0.4 || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 110)) return;
     if (s.down) s.toggle();

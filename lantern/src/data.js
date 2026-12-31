@@ -36,7 +36,7 @@ export const LANDS = [
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],
   },
   {
-    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
+    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.', job: 'boat',
     mix: [[['crawler', 5], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1], ['mask', 1]]],
     bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
     decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],

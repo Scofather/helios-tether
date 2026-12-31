@@ -17,3 +17,5 @@
 **Approaches.** (1) Failing the job ends the night: a second way to lose that feels unfair. (2) Optional jobs: most players would ignore them. (3) *Chosen:* the job drives the moon.
 
 **Order.** Snow Pines first and tried by the player, then marsh, city, well. For each: a scripted player that does the job must win more often than the same player ignoring it, and lands must get steadily harder. Nothing is merged without the player's word.
+
+**Status.** Snow Pines: built, and the player found it fun. Lotus Marsh: built. First version was unplayable (no boat ever landed, because a swinging light only touches it in bursts), so the boat got a stern lamp that burns for three seconds after your light leaves it.

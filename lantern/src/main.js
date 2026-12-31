@@ -92,6 +92,7 @@ function report(type, d) {
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
+  else if (type === 'landed') { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -589,7 +590,7 @@ function stepDemo(dt) {
     demo.foes.forEach((f, i) => { f.x = worldW * [0.3, 0.74, 0.6, 0.16][i]; f.y = WORLD_H * [0.62, 0.25, 0.75, 0.3][i]; });
   }
   demo.inv = 1;
-  demo.lost = null;
+  demo.lost = demo.boat = null;
   // Everyone you have brought home, flying with you
   while (demo.flock.length < mothsHome(save)) demo.flock.push({ x: demo.moth.x, y: demo.moth.y, a: 0 });
   demo.fuel = 0.75;

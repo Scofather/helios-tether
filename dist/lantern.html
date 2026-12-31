@@ -526,7 +526,7 @@ const LANDS = [
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],
   },
   {
-    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.',
+    id: 'marsh', name: 'The Lotus Marsh', boss: 'heron', bossHint: 'It strikes where it looks. When its beak sticks fast, hit it.', job: 'boat',
     mix: [[['crawler', 5], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1]], [['crawler', 3], ['crow', 2], ['blot', 1], ['mask', 1]]],
     bands: ['#c3cf8e', '#a3bd8a', '#86a98a', '#6f988c'], edge: '#f3f2bd', shade: '#24505a', trunk: '#2b5560', soft: '#2c7363', bloom: '#f28ba0', top: '#f7e6b4', night: '#070d0e', tint: '#4f7a78',
     decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
@@ -826,6 +826,8 @@ const LIT_PACE = 0.85;
 // The first watch of the first land introduces its three creatures by the clock
 const FIRE_SECONDS = 7;
 const CAMPFIRE_SECONDS = 22;
+const CROSSING_SECONDS = 17; // for a boat nobody bothers and the light never leaves
+const STERN_LAMP_SECONDS = 3; // how long a boat's own lamp keeps going once your light has touched it
 const MOON_PACE = [0.4, 0.6, 0.85, 1.15]; // by how many campfires burn
 const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
@@ -858,7 +860,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   const H = WORLD_H;
   const s = {
     W, H, land, endless, omen, charms: [...charms], rng, emit,
-    plants: [], scorched: 0, lost: null, freed: 0, flock: [],
+    boat: null, boats: 0, plants: [], scorched: 0, lost: null, freed: 0, flock: [],
     mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
@@ -900,7 +902,47 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
 
   // A land's job drives the moon. The Long Night has no jobs: it is about lasting.
   s.job = (!endless && LANDS[land].job) || '';
-  s.moonPace = () => (s.job === 'fires' && !s.boss ? MOON_PACE[s.posts.filter((p) => p.lit > 0).length] : 1);
+  s.moonPace = () => {
+    if (!s.job || s.boss) return 1;
+    if (s.job === 'boat') return s.boat?.v > 0 ? 0.4 + s.boat.v : 0.4;
+    return MOON_PACE[s.posts.filter((p) => p.lit > 0).length];
+  };
+
+  // One paper boat a watch, from one shore to the other. Even watches go right, odd ones go left.
+  function launchBoat() {
+    s.boat = s.job === 'boat' ? { p: 0, v: 0, held: 0, a: 0, dir: s.watch % 2 ? -1 : 1, lit: 0, glow: 0 } : null;
+    if (s.boat) placeBoat();
+  }
+  s.boatAt = (p) => ({ x: W * (0.5 + s.boat.dir * (p - 0.5) * 0.82), y: H * (0.5 + 0.2 * Math.sin(p * TAU + s.watch * 1.3)) });
+  function placeBoat() {
+    const b = s.boat;
+    Object.assign(b, s.boatAt(b.p));
+    const next = s.boatAt(b.p + 0.02);
+    b.a = Math.atan2(next.y - b.y, next.x - b.x);
+  }
+  function stepBoat(dt) {
+    const b = s.boat;
+    if (!b) return;
+    const held = s.foes.filter((f) => (f.k === 'crawler' || f.k === 'blotling') && Math.hypot(f.x - b.x, f.y - b.y) < 52).length;
+    if (held && !b.held) {
+      emit('grab', { x: b.x, y: b.y });
+      hint('grab', 'They are dragging the boat back. Sweep your light across it.');
+    }
+    b.held = held;
+    // Your light sets its lamp going, and the lamp drives it on for a little while after
+    b.lit = s.litAt(b.x, b.y);
+    b.glow = b.lit > 0.3 ? 1 : Math.max(0, b.glow - dt / STERN_LAMP_SECONDS);
+    // One of them slows it. In the dark, they take it back the way it came.
+    b.v = b.glow > 0 ? Math.max(0.2, 1 - held * 0.4) : held ? -0.4 : 0;
+    b.p = Math.max(0, b.p + (b.v * dt) / CROSSING_SECONDS);
+    placeBoat();
+    if (b.p < 1) return;
+    s.fuel = Math.min(1, s.fuel + 0.3);
+    s.boats += 1;
+    s.boat = null;
+    s.watchTime = WATCH_SECONDS; // safe on the far shore: this watch is over
+    emit('landed', { x: b.x, y: b.y });
+  }
 
   function placePosts() {
     if (s.job === 'fires') {
@@ -932,6 +974,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   }
   placePosts();
   if (!practice && !endless) loseMoth();
+  launchBoat();
 
   /** What it takes to come back to this watch later. */
   s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath, freed: s.freed, omen, ash: s.plants.filter((p) => p.ash).map((p) => p.i) });
@@ -1150,6 +1193,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.watch += 1;
     s.watchTime = 0;
     if (!s.endless) loseMoth();
+    launchBoat();
     if (s.endless) {
       s.charmChoices = rollCharms(s.charms, charmRng);
       if (s.charmChoices.length) {
@@ -1186,10 +1230,12 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     }
     s.watchTime += dt * s.moonPace();
     if (s.job === 'fires' && s.time > 3) hint('fires', 'Light the campfires. The more that burn, the faster the night goes.');
+    if (s.job === 'boat' && s.time > 3) hint('boat', 'The paper boat moves only in your light. See it across.');
     const step = s.watch % 3;
     const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
       if (step === 2) {
+        s.boat = null;
         s.boss = createBoss(land.boss, s, s.endless ? 1 + s.bosses * 0.18 : 1);
         s.watchTime = 0;
         s.lives = Math.min(maxLives(), s.lives + 1);
@@ -1225,7 +1271,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     const nerve = f.k === 'mask' || f.k === 'snuffer' ? 1 : lit > 0.4 || (has('moonEyes') && Math.hypot(f.x - moth.x, f.y - moth.y) < 170) ? LIT_PACE : DARK_PACE;
     const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.82 + s.land * 0.05);
     const lured = s.down && s.downTime < LURE_SECONDS && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
-    const target = lured || f.k === 'snuffer' ? lamp : moth;
+    const boarding = s.boat && !lured && f.k === 'crawler' && f.id % 3 === 0;
+    const target = boarding ? s.boat : lured || f.k === 'snuffer' ? lamp : moth;
     const ax = target.x - f.x;
     const ay = target.y - f.y;
     const d = Math.hypot(ax, ay) || 1;
@@ -1238,7 +1285,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     if (f.k === 'crawler' || f.k === 'blotling') {
       const a = Math.atan2(ay, ax) + Math.sin(s.time * f.sp * 2 + f.id * 7) * 0.55;
       const v = pace * (lured ? 1.28 : 1);
-      if (!lured || d > 54) [vx, vy] = [Math.cos(a) * v, Math.sin(a) * v];
+      if (d > (boarding ? 32 : lured ? 54 : 0)) [vx, vy] = [Math.cos(a) * v, Math.sin(a) * v];
     } else if (f.k === 'crow') {
       if (f.dive > 0) {
         f.dive -= dt;
@@ -1321,7 +1368,9 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       }
     }
     const v = s.lampSpeed();
-    if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
+    // Busy with the boat, they are easy to hit: the string swings wide of whatever is close in
+    const open = boarding && d < 60 ? 34 : 0;
+    if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r + open)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
     else if (s.down && has('hotGlass') && Math.hypot(f.x - lamp.x, f.y - lamp.y) < 84) {
       f.burn += dt;
       if (f.burn > 1.2) {
@@ -1435,6 +1484,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     if (s.mode !== 'play') return;
     stepFire(dt);
     stepMoths(dt);
+    stepBoat(dt);
     if (s.mode !== 'play') return;
     for (const f of [...s.foes]) if (!f.dead) stepFoe(f, dt);
     s.foes = s.foes.filter((f) => !f.dead);
@@ -2345,6 +2395,7 @@ function createPainter(canvas) {
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
     for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
+    if (s.boat && dawn === 0) boatRoute(s, s.boat);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
@@ -2453,6 +2504,43 @@ function createPainter(canvas) {
     g.stroke();
     g.setLineDash([]);
     g.globalAlpha = 1;
+  }
+
+  // A folded paper boat. In the dark only its little stern light shows.
+  function boatRoute(s, b) {
+    const far = s.boatAt(1);
+    g.fillStyle = '#ffd98c';
+    for (let q = Math.ceil(b.p * 26 + 1); q < 26; q++) {
+      const o = s.boatAt(q / 26);
+      g.globalAlpha = 0.16 + 0.3 * Math.max(0, 1 - (q / 26 - b.p) * 4);
+      g.beginPath();
+      g.arc(o.x, o.y, 3, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 0.5 + sin(t * 2.4) * 0.2;
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(far.x, far.y, 40, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+
+    const shake = b.held ? sin(t * 34) * 2.5 : 0;
+    g.save();
+    g.translate(b.x + shake, b.y + sin(t * 2) * 2.5);
+    g.scale(b.dir * 1.15, 1.15);
+    g.rotate(sin(t * 1.6) * 0.05 + (b.held ? sin(t * 17) * 0.07 : 0));
+    g.globalAlpha = 0.3 + 0.7 * Math.min(1, Math.max(b.lit * 1.6, b.glow));
+    shape(g, [[-2, -40], [22, -2], [-22, -2]], '#fff6e0');
+    shape(g, [[-2, -40], [-2, -2], [-22, -2]], '#e2cda8');
+    shape(g, [[-40, -10], [-22, 14], [22, 14], [42, -12], [20, -1], [-20, -1]], '#fffaf0');
+    shape(g, [[-40, -10], [-22, 14], [0, 14], [-20, -1]], '#e8d6b4');
+    shape(g, [[-22, 14], [22, 14], [29, 5], [-29, 5]], '#d9564e');
+    g.globalAlpha = 1;
+    shape(g, curve([[-34, -26], [-28, -19], [-34, -12], [-40, -19], [-34, -26]], 4), b.glow > 0 ? '#fff0b0' : '#ffb347');
+    g.restore();
   }
 
   function smoulder(o) {
@@ -2689,6 +2777,8 @@ function createAudio() {
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
+    grab: () => { hiss(700, 250, 0.2, 0.14); tone(220, 150, 0.22, 0.14); },
+    landed: () => [2, 4, 6, 9].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.09)),
     fireout: () => { hiss(1400, 300, 0.45, 0.16); tone(330, 170, 0.3, 0.12, 'sine'); },
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
@@ -2838,6 +2928,7 @@ function report(type, d) {
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
+  else if (type === 'landed') { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -3335,7 +3426,7 @@ function stepDemo(dt) {
     demo.foes.forEach((f, i) => { f.x = worldW * [0.3, 0.74, 0.6, 0.16][i]; f.y = WORLD_H * [0.62, 0.25, 0.75, 0.3][i]; });
   }
   demo.inv = 1;
-  demo.lost = null;
+  demo.lost = demo.boat = null;
   // Everyone you have brought home, flying with you
   while (demo.flock.length < mothsHome(save)) demo.flock.push({ x: demo.moth.x, y: demo.moth.y, a: 0 });
   demo.fuel = 0.75;

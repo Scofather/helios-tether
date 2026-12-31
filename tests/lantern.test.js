@@ -383,7 +383,7 @@ test('a closed page comes back at the start of its watch, a limited number of ti
   const storage = { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
   const { s, run } = night({ land: 2, charms: ['firefly', 'extraWing'] });
   s.inv = 1e9;
-  run(WATCH_SECONDS + 1);
+  for (let i = 0; i < 90 && s.watch < 1; i++) run(1); // the marsh keeps its own time
   s.lives = 2;
   const save = loadSave(storage);
   save.night = { ...s.snapshot(), returns: 0 };
@@ -618,4 +618,74 @@ test('snow: only the story night has the job, and a night picked up again starts
   assert.equal(night({ land: 0 }).s.moonPace(), 1);
   const back = createNight({ land: 1, width: 1000, from: night({ land: 1 }).s.snapshot() });
   assert.ok(back.posts.every((p) => p.lit === 1));
+});
+
+test('marsh: the boat moves only by light, is dragged back in the dark, and ends the watch when it lands', () => {
+  const { s, run, seen } = night({ land: 2 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  const beside = (far) => {
+    const y = far ? (s.boat.y > 280 ? 20 : 540) : s.boat.y;
+    const x = far ? (s.boat.x > 500 ? 20 : s.W - 20) : s.boat.x;
+    for (const o of [s.moth, s.aim, s.lamp]) Object.assign(o, { x, y, vx: 0, vy: 0 });
+    s.fuel = 0.5;
+  };
+  beside(true);
+  run(1);
+  assert.equal(s.boat.p, 0);
+  assert.equal(s.boat.v, 0);
+  assert.ok(s.moonPace() > 0 && s.moonPace() < 0.5, 'the moon crawls');
+  for (let i = 0; i < 5; i++) { beside(false); run(1); }
+  const reached = s.boat.p;
+  assert.ok(reached > 0.15, String(reached));
+  assert.ok(s.moonPace() > 1);
+
+  beside(true);
+  const grip = [0, 1].map((i) => s.addFoe('crawler', s.boat.x + (i ? 30 : -30), s.boat.y));
+  for (const f of grip) f.id *= 3; // the ones that go for boats
+  const coast = s.boat.p;
+  run(1);
+  assert.ok(s.boat.p > coast, 'its lamp carries it on for a moment');
+  const x = s.boat.p;
+  run(4);
+  assert.ok(s.boat.p < x + 0.06 && s.boat.v < 0);
+  assert.equal(seen('grab'), 1);
+  s.foes = [];
+  s.boat.p = 0.999;
+  s.boat.v = 0;
+  run(0.1);
+  beside(false);
+  run(0.3);
+  assert.equal(seen('landed'), 1);
+  assert.equal(s.watch, 1);
+  assert.equal(s.boat.dir, -1, 'the next one comes back the other way');
+});
+
+test('marsh: boats stay on the water at any width, and only on story nights', () => {
+  for (const width of [900, 1240, 1500]) {
+    const { s } = night({ land: 2, width });
+    for (let p = 0; p <= 1.0001; p += 0.05) {
+      const { x, y } = s.boatAt(p);
+      assert.ok(x > 50 && x < width - 50 && y > 90 && y < 470, `${x} ${y}`);
+    }
+  }
+  assert.equal(night({ land: 2, endless: true }).s.boat, null);
+  assert.equal(night({ land: 1 }).s.boat, null);
+});
+
+test('marsh: one sweep of the lantern across the boat clears its riders', () => {
+  const { s } = night({ land: 2 });
+  s.boat.p = 0.4;
+  s.step(1 / 60);
+  const { x, y } = s.boat;
+  Object.assign(s.moth, { x: x - 120, y });
+  Object.assign(s.lamp, { x: x - 210, y });
+  for (const q of [-28, 30]) s.addFoe('crawler', x + q, y + 4).id *= 3;
+  for (let i = 0; i < 150; i++) {
+    s.inv = 9;
+    s.spawnT = 9;
+    Object.assign(s.aim, { x: x + 190, y });
+    s.step(1 / 60);
+  }
+  assert.equal(s.foes.length, 0);
 });
