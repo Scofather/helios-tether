@@ -32,6 +32,7 @@ const TIPS = [
   ['Sniper', 'A Sniper locks its aim just before firing. Dash sideways when the line turns white.'],
   ['Leech', 'Leeches ride the Core. Anchor and Recall, or Nova Vent, to shake them off.'],
   ['Beam', 'Your Core blocks the Leviathan beam. Keep it between you and the boss, or dash through.'],
+  ['Umbra', 'The Umbra Weaver shrugs off bolts until your tether or a slam tears its veil. Slip through the gap in its rings.'],
   ['Leviathan', 'Dashing drags the tether through spears and vaporizes them.'],
   ['Warden', 'In overdrive the Warden shows a line before it lunges. Step off the line, then slam it.'],
   ['Shard', 'Finish Splitters with the tether, a slam or a vent and they leave no shards.'],

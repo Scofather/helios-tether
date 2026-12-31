@@ -171,6 +171,16 @@ export function createAudioEngine(initialMuted = false) {
       case 'lunge_windup':
         playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
         break;
+      case 'pull_windup':
+        duckMusic(-8, 0.6);
+        playTone({ freq: 420, endFreq: 60, type: 'sine', duration: 0.7, gain: 0.24, pitchJitter: 0 });
+        break;
+      case 'ring_fire':
+        playTone({ freq: 300, endFreq: 120, type: 'triangle', duration: 0.25, gain: 0.18, pitchJitter: 0.02 });
+        break;
+      case 'chain':
+        playTone({ freq: 659.25, endFreq: 1318.5, type: 'triangle', duration: 0.2, gain: 0.18, pitchJitter: 0 });
+        break;
       case 'beam_charge':
         duckMusic(-8, 0.6);
         playTone({ freq: 110, endFreq: 880, type: 'sawtooth', duration: 0.92, gain: 0.16, pitchJitter: 0 });

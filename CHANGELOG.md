@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+### Added
+- Install to a phone's home screen: full-screen landscape app that also plays offline. In the browser, ⛶ on the title screen goes full screen.
+- Continue an interrupted run from the start of its wave (up to three times per wave). Launching a new run instead pays out the old one.
+- Umbra Weaver, the Wave 9 boss: a veil that only the tether or a slam can tear, rings with one opening, and a pull toward it.
+- Tether chains: tether, slam and arc kills within 2.6s of each other add 10% score per link, up to double.
+- On Mable, runs use the host's round calls and the summary screen shows its leaderboard.
+- Vibration on touch devices, with a switch in the pause menu.
+### Changed
+- New art for every enemy, a painted backdrop, glow, and a trail behind the tether.
+- Module drafts are seeded per level, so existing seeds offer different cards than before.
+
+## 1.1.0
 ### Balance
 - From Wave 7 enemies hit harder and move faster each wave. Before this, simulated skilled runs never ended; now they last roughly 6–9 minutes. Waves 1–6 keep their numbers.
 - Eclipse Warden shows its lunge lane for 0.5s first, then charges faster, on every second overdrive volley.

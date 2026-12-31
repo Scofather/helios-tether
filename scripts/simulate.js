@@ -76,6 +76,15 @@ function towardFlux(state) {
 const PILOTS = {
   // Stands still and holds fire: the floor.
   idle: () => ({ fire: true }),
+  // Mashes everything with no plan. If this does well, skill does not matter.
+  masher: (state, rng) => ({
+    moveX: rng() * 2 - 1,
+    moveY: rng() * 2 - 1,
+    fire: true,
+    dashPressed: rng() < 0.2,
+    anchorPressed: rng() < 0.2,
+    ventPressed: rng() < 0.2,
+  }),
   // Runs away and shoots, never touches the tether verbs. The design says this must not be the best plan.
   kiter: (state) => {
     const a = avoidance(state, 230);
@@ -127,7 +136,7 @@ const PILOTS = {
   },
 };
 
-const REACTION_FRAMES = { casual: 26 };
+const REACTION_FRAMES = { casual: 26, masher: 20 };
 
 export function simulateRun(pilotName, seed, chassis = 'vanguard') {
   const reactionFrames = REACTION_FRAMES[pilotName] || 8;
@@ -153,7 +162,7 @@ export function simulateRun(pilotName, seed, chassis = 'vanguard') {
       continue;
     }
     // Decide only every few frames, like a human reaction time; one-shot presses last one frame
-    if (frame % reactionFrames === 0) input = PILOTS[pilotName](state);
+    if (frame % reactionFrames === 0) input = PILOTS[pilotName](state, rng);
     else input = { ...input, dashPressed: false, anchorPressed: false, ventPressed: false };
     game.step(DT, input);
     frame += 1;

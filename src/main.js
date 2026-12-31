@@ -38,6 +38,40 @@ function notifyMableRoundEnd(score) {
   }
 }
 
+// On Mable the host injects window.Mable, which also draws the leaderboard into the summary screen.
+// Everywhere else, and if that call fails, the plain round_end message is sent instead.
+function getMableRound() {
+  try {
+    return window.Mable?.round || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function startMableRound() {
+  try {
+    getMableRound()?.start?.();
+  } catch (_) {
+    // The round still ends through the plain message
+  }
+}
+
+function endMableRound(score) {
+  const round = getMableRound();
+  if (typeof round?.end !== 'function' || !Number.isFinite(score)) {
+    notifyMableRoundEnd(score);
+    return;
+  }
+  const board = document.getElementById('go-leaderboard');
+  try {
+    board.hidden = false;
+    round.end({ score: Math.max(0, Math.floor(score)), leaderboard: board });
+  } catch (_) {
+    board.hidden = true;
+    notifyMableRoundEnd(score);
+  }
+}
+
 const canvas = document.getElementById('game-canvas');
 const renderer = createRenderer(canvas);
 
@@ -55,10 +89,31 @@ const overlayReady = () => performance.now() - overlayOpenedAt >= OVERLAY_GUARD_
 
 const audio = createAudioEngine(false);
 
+// Short pulses on touch devices, only for things that happen to your own two bodies
+const VIBRATION = {
+  hull_hit: 60,
+  shield_hit: 20,
+  dash: 12,
+  core_anchor: 15,
+  tether_kill: 10,
+  nova_vent: 45,
+  overheat_lockout: [40, 40, 40],
+  boss_kill: [50, 40, 90],
+  game_over: [90, 50, 140],
+};
+const canVibrate = typeof navigator.vibrate === 'function';
+function vibrate(type) {
+  if (canVibrate && touch.active && VIBRATION[type] && !game.getSave().settings.hapticsOff) {
+    navigator.vibrate(VIBRATION[type]);
+  }
+}
+
 const game = createGame({
-  onRoundEnd: notifyMableRoundEnd,
+  onRoundEnd: endMableRound,
   onEvent: (type, detail) => {
     audio.handleGameEvent(type, detail);
+    vibrate(type);
+    if (type === 'run_start') startMableRound();
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
@@ -465,6 +520,15 @@ function launchNewRun() {
   startRunWithSeed(getSelectedSeed());
 }
 
+function continueRun() {
+  pointer.active = false;
+  pointer.down = false;
+  if (game.resumeRun()) {
+    selectedChassis = game.state.chassisId;
+    syncOverlays(true);
+  }
+}
+
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
   workshopOpen = false;
@@ -491,6 +555,12 @@ function renderTitlePanel() {
 
   const muteBtn = document.getElementById('btn-mute-title');
   muteBtn.textContent = audio.isMuted() ? '🔇 AUDIO: MUTED' : '🔊 AUDIO: ON';
+
+  const resumable = game.getResumable();
+  const continueBtn = document.getElementById('btn-continue');
+  continueBtn.hidden = !resumable;
+  if (resumable) continueBtn.textContent = `▶ CONTINUE WAVE ${resumable.wave}`;
+  document.getElementById('btn-launch').classList.toggle('btn-primary', !resumable);
 
   const container = document.getElementById('chassis-cards');
   const hadFocus = container.contains(document.activeElement);
@@ -609,6 +679,9 @@ function renderPausePanel() {
   document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
   document.getElementById('btn-toggle-mute').textContent = `Audio: ${audio.isMuted() ? 'MUTED' : 'ON'}`;
   document.getElementById('btn-toggle-music').textContent = `Music: ${save.settings.musicOff ? 'OFF' : 'ON'}`;
+  const hapticsBtn = document.getElementById('btn-toggle-haptics');
+  hapticsBtn.hidden = !(canVibrate && touch.active);
+  hapticsBtn.textContent = `Vibration: ${save.settings.hapticsOff ? 'OFF' : 'ON'}`;
 }
 
 function renderGameOverPanel() {
@@ -629,7 +702,7 @@ function renderGameOverPanel() {
     <div class="summary-box"><div class="label">Solar Cores Earned</div><div class="val" style="color:#fb923c">+${sum.earnedCores} ☀</div></div>
     <div class="summary-box"><div class="label">Wave • Time</div><div class="val">${sum.wave} • ${formatDuration(sum.seconds)}</div></div>
     <div class="summary-box"><div class="label">Hostiles Destroyed</div><div class="val">${sum.kills}</div></div>
-    <div class="summary-box"><div class="label">Tether &amp; Clean Severs</div><div class="val" style="color:#38bdf8">${sum.tetherKills} (${sum.cleanSevers} clean)</div></div>
+    <div class="summary-box"><div class="label">Tether Kills • Best Chain</div><div class="val" style="color:#38bdf8">${sum.tetherKills} • ${sum.bestChain}</div></div>
   `;
 
   const banner = document.getElementById('go-unlock-banner');
@@ -657,7 +730,8 @@ function syncOverlays(force = false) {
 
   if (!elTitle.hidden) {
     renderTitlePanel();
-    document.getElementById('btn-launch').focus({ preventScroll: true });
+    const continueBtn = document.getElementById('btn-continue');
+    (continueBtn.hidden ? document.getElementById('btn-launch') : continueBtn).focus({ preventScroll: true });
   } else if (!elWorkshop.hidden) {
     renderWorkshopPanel();
     document.getElementById('btn-close-workshop').focus({ preventScroll: true });
@@ -674,6 +748,7 @@ function syncOverlays(force = false) {
 
 // Wire button listeners
 document.getElementById('btn-launch').addEventListener('click', launchNewRun);
+document.getElementById('btn-continue').addEventListener('click', continueRun);
 document.getElementById('btn-seed-mode').addEventListener('click', () => {
   const modes = challengeSeed ? ['random', 'daily', 'challenge'] : ['random', 'daily'];
   seedMode = modes[(modes.indexOf(seedMode) + 1) % modes.length];
@@ -728,6 +803,10 @@ document.getElementById('btn-toggle-music').addEventListener('click', () => {
   game.updateSettings({ musicOff });
   renderPausePanel();
 });
+document.getElementById('btn-toggle-haptics').addEventListener('click', () => {
+  game.updateSettings({ hapticsOff: !game.getSave().settings.hapticsOff });
+  renderPausePanel();
+});
 document.getElementById('btn-resume-run').addEventListener('click', togglePause);
 document.getElementById('btn-abort-run').addEventListener('click', () => game.abandonRun());
 
@@ -765,6 +844,31 @@ if (loadingEl) {
 document.getElementById('howto').open = game.getSave().runs === 0 && window.innerHeight > 500;
 
 syncOverlays(true);
+
+// --- FULL SCREEN & INSTALL ---
+const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const fullscreenBtn = document.getElementById('btn-fullscreen');
+fullscreenBtn.hidden = installed || !touch.active || !document.fullscreenEnabled;
+fullscreenBtn.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation?.lock?.('landscape');
+  } catch (_) {
+    // Some browsers allow full screen but not the rotation lock
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) pauseIfPlaying();
+});
+
+// Only pages that link the manifest can be installed; the single-file build has no service worker
+if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 // --- GAMEPAD ---
 let padHeld = {};

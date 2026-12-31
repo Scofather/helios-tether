@@ -1,4 +1,4 @@
-import { ARENA_WIDTH, ARENA_HEIGHT } from './game.js';
+import { ARENA_WIDTH, ARENA_HEIGHT, CHAIN_WINDOW, getChainMultiplier } from './game.js';
 import { getReactorMultipliers } from './reactor.js';
 import { getChassis } from './chassis.js';
 import { ENEMY_TYPES, getBeamSegment } from './enemies.js';
@@ -11,8 +11,262 @@ const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
   parallax: 0.025 + (i % 4) * 0.015,
 }));
 
+function makeCanvas(width, height) {
+  const el = document.createElement('canvas');
+  el.width = width;
+  el.height = height;
+  return el;
+}
+
+// The dying star and its nebula, painted once: free per frame, and it gives the arena a place
+function paintBackdrop() {
+  const el = makeCanvas(ARENA_WIDTH, ARENA_HEIGHT);
+  const g = el.getContext('2d');
+  const base = g.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+  base.addColorStop(0, '#050814');
+  base.addColorStop(1, '#0b1329');
+  g.fillStyle = base;
+  g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+  const cloud = (x, y, radius, rgb, alpha) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, radius);
+    grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+  };
+  cloud(1120, 640, 620, '180, 83, 9', 0.2);
+  cloud(250, 180, 480, '76, 29, 149', 0.2);
+  cloud(560, 520, 420, '14, 116, 144', 0.11);
+  cloud(900, 120, 360, '134, 25, 143', 0.1);
+
+  // Eclipsed sun rising from the lower-right corner
+  const sx = 1190;
+  const sy = 700;
+  cloud(sx, sy, 330, '251, 146, 60', 0.34);
+  g.fillStyle = '#060814';
+  g.beginPath();
+  g.arc(sx, sy, 170, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = 'rgba(253, 186, 116, 0.55)';
+  g.stroke();
+  g.lineWidth = 9;
+  g.strokeStyle = 'rgba(251, 146, 60, 0.13)';
+  g.stroke();
+  return el;
+}
+
+// Soft light sprites, one per colour. Drawing an image is far cheaper than canvas shadows.
+const GLOW_SIZE = 64;
+const glowCache = new Map();
+function getGlow(color) {
+  let el = glowCache.get(color);
+  if (!el) {
+    el = makeCanvas(GLOW_SIZE, GLOW_SIZE);
+    const g = el.getContext('2d');
+    const half = GLOW_SIZE / 2;
+    const grad = g.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+    glowCache.set(color, el);
+  }
+  return el;
+}
+
+const TRAIL_LENGTH = 9;
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  const backdrop = paintBackdrop();
+  const trail = [];
+  let trailTime = 0;
+
+  function drawGlow(x, y, radius, color, alpha) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  // One pass for everything numerous: switching blend mode per sprite is what makes glow expensive
+  function drawCrowdGlow(state) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const put = (x, y, radius, color) => ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = 0.4;
+    for (const e of state.enemies) put(e.x, e.y, e.radius * (e.isBoss ? 2.4 : 2.1), e.color);
+    ctx.globalAlpha = 0.6;
+    for (const b of state.playerBolts) put(b.x, b.y, 15, b.color);
+    for (const p of state.enemyProjectiles) put(p.x, p.y, p.radius * 2.8, p.color);
+    ctx.restore();
+  }
+
+  // Afterimages of the tether, so a whip reads as one sweeping blade
+  function drawTetherTrail(state, color) {
+    const { ship, core } = state;
+    if (state.time < trailTime) trail.length = 0; // new run
+    if (state.time - trailTime >= 1 / 62 || trail.length === 0) {
+      trail.push([ship.x, ship.y, core.x, core.y]);
+      if (trail.length > TRAIL_LENGTH) trail.shift();
+      trailTime = state.time;
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = color;
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1];
+      const b = trail[i];
+      ctx.globalAlpha = (i / trail.length) * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(a[2], a[3]);
+      ctx.lineTo(b[2], b[3]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function polygon(points) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+  }
+
+  function ringOf(sides, radius, turn = 0) {
+    return Array.from({ length: sides }, (_, i) => {
+      const a = (Math.PI * 2 * i) / sides + turn;
+      return [Math.cos(a) * radius, Math.sin(a) * radius];
+    });
+  }
+
+  function eye(x, radius, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x + radius * 0.2, 0, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Each hull is a dark shell with a lit rim, drawn facing +x. `lit` is the type colour (or the hit flash).
+  function drawEnemyHull(e, lit, time) {
+    const r = e.radius;
+    // Bosses flash only at the rim: tether ticks would otherwise strobe a huge white shape
+    const shell = lit === '#ffffff' && !e.isBoss ? '#ffffff' : '#111a33';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
+    ctx.strokeStyle = lit;
+    ctx.fillStyle = shell;
+    const solid = () => {
+      ctx.fill();
+      if (!e.isBoss && shell !== lit) {
+        // Tint small hulls with their own colour so they read at phone size
+        ctx.save();
+        ctx.globalAlpha *= 0.45;
+        ctx.fillStyle = lit;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.stroke();
+    };
+
+    if (e.type === 'swarmer' || e.type === 'shard') {
+      const flap = Math.sin(time * 22 + e.id) * r * 0.16;
+      polygon([[r + 4, 0], [0, -r * 0.62], [-r, -r * 1.05 + flap], [-r * 0.55, 0], [-r, r * 1.05 - flap], [0, r * 0.62]]);
+      ctx.fillStyle = lit;
+      ctx.fill();
+      eye(r * 0.15, r * 0.24, shell);
+    } else if (e.type === 'lancer') {
+      polygon([[r, -r * 0.45], [r, r * 0.45], [r * 0.1, r], [-r * 0.9, r * 0.62], [-r * 0.55, 0], [-r * 0.9, -r * 0.62], [r * 0.1, -r]]);
+      solid();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, 0);
+      ctx.lineTo(r + 7, 0);
+      ctx.stroke();
+      eye(-r * 0.1, r * 0.26, lit);
+    } else if (e.type === 'sniper') {
+      polygon([[r + 5, 0], [0, -r * 0.85], [-r, 0], [0, r * 0.85]]);
+      solid();
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(r * 0.25, 0);
+      ctx.lineTo(0, r * 0.85);
+      ctx.stroke();
+      eye(r * 0.25, e.telegraphing ? r * 0.42 : r * 0.24, lit);
+    } else if (e.type === 'leech') {
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + 0.3;
+        const curl = a + Math.sin(time * 7 + i + e.id) * 0.35;
+        ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+        ctx.lineTo(Math.cos(curl) * r * 1.35, Math.sin(curl) * r * 1.35);
+      }
+      ctx.stroke();
+      polygon(ringOf(7, r * 0.72));
+      solid();
+      eye(r * 0.12, r * 0.32, lit);
+    } else if (e.type === 'splitter') {
+      polygon(ringOf(6, r, 0.2));
+      solid();
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (Math.PI * 2 * i) / 3 + 0.35;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+      }
+      ctx.stroke();
+      eye(0, r * (0.26 + Math.sin(time * 5 + e.id) * 0.05), lit);
+    } else if (e.type === 'boss_warden') {
+      for (const turn of [0, Math.PI / 4]) {
+        polygon(ringOf(4, r * 1.04, turn));
+        solid();
+      }
+      ctx.lineWidth = 2;
+      polygon(ringOf(8, r * 0.62, time * 0.5));
+      ctx.stroke();
+      eye(r * 0.12, r * 0.32, lit);
+    } else if (e.type === 'boss_leviathan') {
+      // Segmented serpent head with trailing plates
+      for (let i = 3; i >= 1; i--) {
+        const sway = Math.sin(time * 3 - i * 0.8) * r * 0.16;
+        polygon(ringOf(6, r * (0.72 - i * 0.12)).map(([x, y]) => [x - r * 0.52 * i, y + sway]));
+        solid();
+      }
+      polygon([[r * 1.15, -r * 0.2], [r * 1.15, r * 0.2], [r * 0.3, r * 0.92], [-r * 0.7, r * 0.7], [-r * 0.45, 0], [-r * 0.7, -r * 0.7], [r * 0.3, -r * 0.92]]);
+      solid();
+      for (const side of [-1, 1]) {
+        polygon([[r * 0.35, side * r * 0.86], [-r * 0.1, side * r * 1.35], [-r * 0.25, side * r * 0.76]]);
+        solid();
+      }
+      eye(r * 0.45, r * 0.27, lit);
+    } else if (e.type === 'boss_umbra') {
+      polygon(Array.from({ length: 24 }, (_, i) => {
+        const a = (Math.PI * 2 * i) / 24 + time * 0.25;
+        const d = i % 2 ? r * 0.74 : r * 1.08;
+        return [Math.cos(a) * d, Math.sin(a) * d];
+      }));
+      solid();
+      ctx.lineWidth = 2;
+      polygon(ringOf(3, r * 0.58, -time * 0.8));
+      ctx.stroke();
+      polygon(ringOf(3, r * 0.58, -time * 0.8 + Math.PI));
+      ctx.stroke();
+      eye(0, r * 0.24, lit);
+    }
+  }
   let pixelScale = 1;
 
   // The game always draws in 1280x720 units; a sharper backing canvas only changes how crisp that looks
@@ -134,6 +388,9 @@ export function createRenderer(canvas) {
       }
     }
 
+    drawTetherTrail(state, midColor);
+    drawGlow(core.x, core.y, core.radius * 4.5, midColor, 0.5);
+
     // Outer plasma glow
     ctx.lineCap = 'round';
     ctx.strokeStyle = outerColor;
@@ -221,6 +478,8 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ship.x, ship.y);
 
+    drawGlow(0, 0, ship.radius * 2.6, chassis.color, 0.45);
+
     // Shield halo
     if (ship.shield > 0) {
       const shRatio = Math.min(1, ship.shield / Math.max(1, ship.maxShield));
@@ -243,8 +502,9 @@ export function createRenderer(canvas) {
     if (speedRatio > 0.08) {
       ctx.fillStyle = ship.dashTimer > 0 ? '#22d3ee' : chassis.accent;
       ctx.beginPath();
+      const flicker = 1 + Math.sin(state.time * 55) * 0.18;
       ctx.moveTo(-12, -5);
-      ctx.lineTo(-18 - speedRatio * 14, 0);
+      ctx.lineTo(-18 - speedRatio * 16 * flicker, 0);
       ctx.lineTo(-12, 5);
       ctx.closePath();
       ctx.fill();
@@ -283,6 +543,19 @@ export function createRenderer(canvas) {
     }
     ctx.fill();
     ctx.stroke();
+
+    // Panel lines and wing lights
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-7, -8);
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-7, 8);
+    ctx.stroke();
+    ctx.fillStyle = chassis.accent;
+    ctx.fillRect(-10, -11, 4, 3);
+    ctx.fillRect(-10, 8, 4, 3);
 
     // Cockpit core
     ctx.fillStyle = '#ffffff';
@@ -360,6 +633,31 @@ export function createRenderer(canvas) {
         ctx.stroke();
       }
 
+      if (e.type === 'boss_umbra') {
+        // The pull: rings falling inward, faint while it winds up
+        if (e.pullWindup > 0 || e.pullTimer > 0) {
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 4; k++) {
+            const f = 1 - ((state.time * 1.1 + k / 4) % 1);
+            ctx.strokeStyle = `rgba(165, 180, 252, ${(e.pullTimer > 0 ? 0.6 : 0.28) * (1 - f * 0.7)})`;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius + f * 330, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        // The veil: unbroken means bolts do little
+        if (e.exposedTimer <= 0) {
+          ctx.strokeStyle = 'rgba(199, 210, 254, 0.8)';
+          ctx.lineWidth = 5;
+          ctx.setLineDash([26, 9]);
+          ctx.lineDashOffset = -state.time * 40;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.radius + 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
       ctx.translate(e.x, e.y);
 
       // Elite ring indicator
@@ -400,49 +698,7 @@ export function createRenderer(canvas) {
 
       ctx.save();
       ctx.rotate(e.facing);
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.8;
-
-      ctx.beginPath();
-      if (e.type === 'swarmer' || e.type === 'shard') {
-        ctx.moveTo(e.radius + 3, 0);
-        ctx.lineTo(-e.radius, -e.radius * 0.78);
-        ctx.lineTo(-e.radius * 0.55, 0);
-        ctx.lineTo(-e.radius, e.radius * 0.78);
-        ctx.closePath();
-      } else if (e.type === 'sniper') {
-        ctx.moveTo(e.radius + 4, 0);
-        ctx.lineTo(-e.radius, -e.radius);
-        ctx.lineTo(-e.radius, e.radius);
-        ctx.closePath();
-      } else if (e.type === 'splitter' || e.isBoss) {
-        const sides = e.isBoss ? 8 : 6;
-        for (let i = 0; i < sides; i++) {
-          const a = (Math.PI * 2 * i) / sides;
-          const px = Math.cos(a) * e.radius;
-          const py = Math.sin(a) * e.radius;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      } else {
-        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.stroke();
-
-      // Splitter internal fracture lines
-      if (e.type === 'splitter') {
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-e.radius * 0.7, -4);
-        ctx.lineTo(e.radius * 0.7, 4);
-        ctx.moveTo(0, -e.radius * 0.75);
-        ctx.lineTo(0, e.radius * 0.75);
-        ctx.stroke();
-      }
+      drawEnemyHull(e, fill, state.time);
       ctx.restore();
 
       // Non-boss damaged mini HP bar
@@ -695,6 +951,17 @@ export function createRenderer(canvas) {
       );
     }
 
+    // --- TETHER CHAIN ---
+    if (state.chain >= 2) {
+      const cy = 14 + panelH + (touch ? 34 : 26);
+      const right = ARENA_WIDTH - pad - 14;
+      drawHudText(
+        `${state.chain} CHAIN  ×${getChainMultiplier(state.chain).toFixed(1)}`,
+        right, cy, touch ? 28 : 20, '#facc15', 'right'
+      );
+      drawHudBar(right - 150, cy + 8, 150, 4, state.chainTimer / CHAIN_WINDOW, '#facc15');
+    }
+
     // --- WAVE ANNOUNCE BANNER ---
     if (state.waveBannerTimer > 0) {
       const alpha = Math.min(1, state.waveBannerTimer * 1.2);
@@ -791,12 +1058,7 @@ export function createRenderer(canvas) {
 
     ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
-    // Background gradient
-    const bg = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-    bg.addColorStop(0, '#050814');
-    bg.addColorStop(1, '#0b1329');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+    ctx.drawImage(backdrop, 0, 0);
 
     // Decaying trauma camera shake (summed sines, visual offset only — per game-feel skill)
     const shakeMag = settings?.reduceShake ? 0 : state.trauma * state.trauma * 11;
@@ -808,6 +1070,7 @@ export function createRenderer(canvas) {
 
     drawGravityGrid(state, settings);
     drawTetherAndCore(state, mults, settings);
+    drawCrowdGlow(state);
     drawProjectilesAndEffects(state);
     drawEnemies(state, settings);
     drawShip(state, settings);

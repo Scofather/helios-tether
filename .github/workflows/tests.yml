@@ -21,5 +21,5 @@ jobs:
 
       - run: npm test
 
-      # The tests rebuild dist/index.html; fail if the committed copy was stale.
-      - run: git diff --exit-code -- dist
+      # The tests rebuild dist/index.html and sw.js; fail if a committed copy was stale.
+      - run: git diff --exit-code -- dist sw.js

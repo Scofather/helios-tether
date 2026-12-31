@@ -106,6 +106,24 @@ export const ENEMY_TYPES = {
     beamCooldown: 6.5,
     beamDamage: 22,
   },
+  boss_umbra: {
+    type: 'boss_umbra',
+    name: 'Umbra Weaver',
+    isBoss: true,
+    hp: 1700,
+    speed: 82,
+    radius: 46,
+    contactDamage: 28,
+    score: 1600,
+    flux: 230,
+    color: '#818cf8',
+    veilReduction: 0.8, // cannon damage ignored until the tether or a slam tears the veil
+    exposedFor: 2.5,
+    ringGap: 0.42, // radians either side of the opening
+    pullWindup: 0.7,
+    pullDuration: 1.5,
+    pullSpeed: 165,
+  },
 };
 
 const WARDEN_LUNGE_WINDUP = 0.5;
@@ -177,6 +195,9 @@ export function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     beamTimer: 0,
     beamAngle: 0,
     beamDir: 1,
+    exposedTimer: 0,
+    pullWindup: 0,
+    pullTimer: 0,
     tetherHitCooldown: 0,
     auraHitCooldown: 0,
     slamHitCooldown: 0,
@@ -220,7 +241,12 @@ export function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFro
         shielded = true;
         dealt = Math.max(1, Math.round(rawDamage * 0.35));
       }
+    } else if (enemy.type === 'boss_umbra' && enemy.exposedTimer <= 0) {
+      shielded = true;
+      dealt = Math.max(1, Math.round(rawDamage * (1 - ENEMY_TYPES.boss_umbra.veilReduction)));
     }
+  } else if (enemy.type === 'boss_umbra' && (sourceType === 'tether' || sourceType === 'slam')) {
+    enemy.exposedTimer = ENEMY_TYPES.boss_umbra.exposedFor;
   }
 
   enemy.hp = Math.max(0, enemy.hp - dealt);
@@ -269,6 +295,8 @@ export function stepEnemyAI(enemy, context, dt) {
       enemy.vy = (push.len > 0 ? push.y : 0) * 220;
     }
   }
+
+  enemy.exposedTimer = Math.max(0, enemy.exposedTimer - dt);
 
   if (enemy.burnTimer > 0) {
     enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
@@ -527,6 +555,60 @@ export function stepEnemyAI(enemy, context, dt) {
           const px = clamp(enemy.x + side * 56, 30, arenaWidth - 30);
           const py = clamp(enemy.y + 24, 30, arenaHeight - 30);
           spawned.push(createEnemy('swarmer', px, py));
+        }
+      }
+    }
+  }
+
+  if (enemy.type === 'boss_umbra') {
+    const def = ENEMY_TYPES.boss_umbra;
+    if (enemy.hp < enemy.maxHp * 0.5) enemy.phase = 2;
+    enemy.facing = targetAngle;
+    enemy.shieldRot += 0.8 * dt;
+
+    // A closing ring of orbs with one opening: line up with it, or dash the tether through the wall
+    const fireRing = (gapAngle, speed) => {
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const a = (Math.PI * 2 * i) / count;
+        if (Math.abs(angleDiff(a, gapAngle)) < def.ringGap) continue;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 6),
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          radius: 7,
+          damage: 16,
+          color: '#a5b4fc',
+          kind: 'orb',
+          sourceName: 'Umbra Weaver Ring',
+          ttl: 5,
+        });
+      }
+      cues.push('ring_fire');
+    };
+
+    if (enemy.pullWindup > 0) {
+      enemy.pullWindup = Math.max(0, enemy.pullWindup - dt);
+      if (enemy.pullWindup === 0) enemy.pullTimer = def.pullDuration;
+    } else if (enemy.pullTimer > 0) {
+      enemy.pullTimer = Math.max(0, enemy.pullTimer - dt);
+      if (enemy.pullTimer === 0) fireRing(targetAngle + (enemy.volleyCount % 2 ? 0.7 : -0.7), 230);
+    } else {
+      const desired = toShip.len > 300 ? 1 : -0.3;
+      enemy.vx = (toShip.x * desired + toShip.y * 0.7) * enemy.speed;
+      enemy.vy = (toShip.y * desired - toShip.x * 0.7) * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+      enemy.attackTimer -= dt;
+      if (enemy.attackTimer <= 0) {
+        enemy.volleyCount += 1;
+        enemy.attackTimer = enemy.phase === 2 ? 1.7 : 2.3;
+        if (enemy.volleyCount % 3 === 0) {
+          enemy.pullWindup = def.pullWindup;
+          cues.push('pull_windup');
+        } else {
+          fireRing(targetAngle + (enemy.volleyCount % 2 ? 0.5 : -0.5), enemy.phase === 2 ? 270 : 225);
         }
       }
     }
