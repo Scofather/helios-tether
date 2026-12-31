@@ -19,6 +19,7 @@
 - From the third run on, the summary sometimes hints at a technique you have not found.
 ### Fixed
 - Enemies stand out against every backdrop: contrast is now at least 3:1, where red Swarmers had dropped to 1.8.
+- On phones, How to Play and the full-screen button are big enough for a thumb, and the pause button no longer covers the message to turn your phone.
 
 ## 1.5.0
 ### Added

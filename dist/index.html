@@ -546,6 +546,16 @@ body {
     display: none;
   }
 
+  /* Big enough for a thumb */
+  .howto summary {
+    padding: 13px 0;
+    line-height: 18px;
+  }
+
+  #btn-fullscreen {
+    min-width: 44px;
+  }
+
   #coach {
     top: 27%;
     bottom: auto;
@@ -558,7 +568,7 @@ body {
   #rotate-hint {
     display: block;
     position: fixed;
-    top: 12%;
+    top: max(12%, 120px); /* clear of the pause button */
     width: 100%;
     text-align: center;
     font-size: 18px;
