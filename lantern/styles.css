@@ -183,6 +183,14 @@ button:focus-visible {
   background: #0d090dc9;
 }
 
+/* Too narrow for the hint to sit beside the lantern button, so it sits above */
+@media (max-width: 560px) {
+  #hint {
+    bottom: 124px;
+    max-width: 88vw;
+  }
+}
+
 /* Words over a sunlit land need their own dark paper */
 .slab {
   display: flex;

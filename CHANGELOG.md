@@ -25,6 +25,7 @@
 ### Fixed
 - Enemies stand out against every backdrop: contrast is now at least 3:1, where red Swarmers had dropped to 1.8.
 - On phones, How to Play and the full-screen button are big enough for a thumb, and the pause button no longer covers the message to turn your phone.
+- Lantern: on an upright phone, hints sit above the lantern button instead of running under its edge.
 
 ## 1.5.0
 ### Added
