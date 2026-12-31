@@ -13,6 +13,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231a0f05'/><text x='32' y='44' font-size='34' text-anchor='middle'>☀</text></svg>" />
   <title>Helios Tether — Tactical Solar Arena Roguelite</title>
   <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
+  <meta name="theme-color" content="#050814" />
   <style>
 :root {
   --bg-deep: #040711;
@@ -589,6 +590,45 @@ body {
   }
 }
 
+/* --- Leaderboard host panel, chain meter & launch row --- */
+.launch-group {
+  margin-left: auto;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#go-leaderboard {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-height: 500px) and (max-width: 860px) {
+  #overlay-title .title-header .subtitle {
+    display: none;
+  }
+
+  #overlay-title .title-header {
+    align-items: center;
+  }
+
+  #overlay-title .btn {
+    padding: 8px;
+    font-size: 11.5px;
+  }
+
+  #overlay-title .btn-group {
+    gap: 6px;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -654,7 +694,11 @@ body {
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
-            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
+            <div class="btn-group launch-group">
+              <button id="btn-fullscreen" type="button" class="btn" hidden aria-label="Full screen">⛶</button>
+              <button id="btn-continue" type="button" class="btn btn-primary" hidden></button>
+              <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -702,6 +746,7 @@ body {
             <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
             <button id="btn-toggle-mute" type="button" class="btn">Audio: ON</button>
             <button id="btn-toggle-music" type="button" class="btn">Music: ON</button>
+            <button id="btn-toggle-haptics" type="button" class="btn" hidden>Vibration: ON</button>
           </div>
           <div class="action-row" style="margin-top:18px;">
             <button id="btn-abort-run" type="button" class="btn">END RUN &amp; BANK CORES</button>
@@ -721,6 +766,7 @@ body {
             <div class="badge">SEED <strong id="go-seed">—</strong></div>
           </div>
           <div id="go-stats" class="summary-grid"></div>
+          <div id="go-leaderboard" hidden></div>
           <p id="go-unlock-banner" class="card-meta" style="font-size:14px;margin:8px 0 16px;"></p>
           <div class="action-row">
             <div class="btn-group">
@@ -1187,6 +1233,24 @@ const ENEMY_TYPES = {
     beamCooldown: 6.5,
     beamDamage: 22,
   },
+  boss_umbra: {
+    type: 'boss_umbra',
+    name: 'Umbra Weaver',
+    isBoss: true,
+    hp: 1700,
+    speed: 82,
+    radius: 46,
+    contactDamage: 28,
+    score: 1600,
+    flux: 230,
+    color: '#818cf8',
+    veilReduction: 0.8, // cannon damage ignored until the tether or a slam tears the veil
+    exposedFor: 2.5,
+    ringGap: 0.42, // radians either side of the opening
+    pullWindup: 0.7,
+    pullDuration: 1.5,
+    pullSpeed: 165,
+  },
 };
 
 const WARDEN_LUNGE_WINDUP = 0.5;
@@ -1256,6 +1320,9 @@ function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     beamTimer: 0,
     beamAngle: 0,
     beamDir: 1,
+    exposedTimer: 0,
+    pullWindup: 0,
+    pullTimer: 0,
     tetherHitCooldown: 0,
     auraHitCooldown: 0,
     slamHitCooldown: 0,
@@ -1299,7 +1366,12 @@ function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFromEnemy 
         shielded = true;
         dealt = Math.max(1, Math.round(rawDamage * 0.35));
       }
+    } else if (enemy.type === 'boss_umbra' && enemy.exposedTimer <= 0) {
+      shielded = true;
+      dealt = Math.max(1, Math.round(rawDamage * (1 - ENEMY_TYPES.boss_umbra.veilReduction)));
     }
+  } else if (enemy.type === 'boss_umbra' && (sourceType === 'tether' || sourceType === 'slam')) {
+    enemy.exposedTimer = ENEMY_TYPES.boss_umbra.exposedFor;
   }
 
   enemy.hp = Math.max(0, enemy.hp - dealt);
@@ -1347,6 +1419,8 @@ function stepEnemyAI(enemy, context, dt) {
       enemy.vy = (push.len > 0 ? push.y : 0) * 220;
     }
   }
+
+  enemy.exposedTimer = Math.max(0, enemy.exposedTimer - dt);
 
   if (enemy.burnTimer > 0) {
     enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
@@ -1605,6 +1679,60 @@ function stepEnemyAI(enemy, context, dt) {
           const px = clamp(enemy.x + side * 56, 30, arenaWidth - 30);
           const py = clamp(enemy.y + 24, 30, arenaHeight - 30);
           spawned.push(createEnemy('swarmer', px, py));
+        }
+      }
+    }
+  }
+
+  if (enemy.type === 'boss_umbra') {
+    const def = ENEMY_TYPES.boss_umbra;
+    if (enemy.hp < enemy.maxHp * 0.5) enemy.phase = 2;
+    enemy.facing = targetAngle;
+    enemy.shieldRot += 0.8 * dt;
+
+    // A closing ring of orbs with one opening: line up with it, or dash the tether through the wall
+    const fireRing = (gapAngle, speed) => {
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const a = (Math.PI * 2 * i) / count;
+        if (Math.abs(angleDiff(a, gapAngle)) < def.ringGap) continue;
+        projectiles.push({
+          x: enemy.x + Math.cos(a) * (enemy.radius + 6),
+          y: enemy.y + Math.sin(a) * (enemy.radius + 6),
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          radius: 7,
+          damage: 16,
+          color: '#a5b4fc',
+          kind: 'orb',
+          sourceName: 'Umbra Weaver Ring',
+          ttl: 5,
+        });
+      }
+      cues.push('ring_fire');
+    };
+
+    if (enemy.pullWindup > 0) {
+      enemy.pullWindup = Math.max(0, enemy.pullWindup - dt);
+      if (enemy.pullWindup === 0) enemy.pullTimer = def.pullDuration;
+    } else if (enemy.pullTimer > 0) {
+      enemy.pullTimer = Math.max(0, enemy.pullTimer - dt);
+      if (enemy.pullTimer === 0) fireRing(targetAngle + (enemy.volleyCount % 2 ? 0.7 : -0.7), 230);
+    } else {
+      const desired = toShip.len > 300 ? 1 : -0.3;
+      enemy.vx = (toShip.x * desired + toShip.y * 0.7) * enemy.speed;
+      enemy.vy = (toShip.y * desired - toShip.x * 0.7) * enemy.speed;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+      enemy.attackTimer -= dt;
+      if (enemy.attackTimer <= 0) {
+        enemy.volleyCount += 1;
+        enemy.attackTimer = enemy.phase === 2 ? 1.7 : 2.3;
+        if (enemy.volleyCount % 3 === 0) {
+          enemy.pullWindup = def.pullWindup;
+          cues.push('pull_windup');
+        } else {
+          fireRing(targetAngle + (enemy.volleyCount % 2 ? 0.5 : -0.5), enemy.phase === 2 ? 270 : 225);
         }
       }
     }
@@ -1906,7 +2034,8 @@ function buildWavePlan(waveNumber, rng = Math.random) {
   const isBossWave = wave % 3 === 0;
   let bossType = null;
   if (isBossWave) {
-    bossType = wave % 6 === 0 ? 'boss_leviathan' : 'boss_warden';
+    if (wave % 9 === 0) bossType = 'boss_umbra';
+    else bossType = wave % 6 === 0 ? 'boss_leviathan' : 'boss_warden';
   }
 
   const spawns = [];
@@ -2002,6 +2131,8 @@ function pickSafePerimeterSpawn(ship, arenaWidth = 1280, arenaHeight = 720, rng 
 
 // --- src/storage.js ---
 const SAVE_KEY = 'mable:helios-tether';
+const RUN_KEY = 'mable:helios-tether:run';
+const MAX_WAVE_RETRIES = 3;
 const WORKSHOP_ITEMS = {
   hull: {
     key: 'hull',
@@ -2064,6 +2195,7 @@ function createDefaultSave() {
       reduceFlash: false,
       muted: false,
       musicOff: false,
+      hapticsOff: false,
     },
   };
 }
@@ -2118,6 +2250,7 @@ function loadSave(storageLike = undefined) {
         reduceFlash: Boolean(s.rf),
         muted: Boolean(s.m),
         musicOff: Boolean(s.mo),
+        hapticsOff: Boolean(s.ho),
       },
     };
   } catch (_) {
@@ -2149,6 +2282,7 @@ function writeSave(saveData, storageLike = undefined) {
         rf: saveData.settings?.reduceFlash ? 1 : 0,
         m: saveData.settings?.muted ? 1 : 0,
         mo: saveData.settings?.musicOff ? 1 : 0,
+        ho: saveData.settings?.hapticsOff ? 1 : 0,
       },
     };
     const serialized = JSON.stringify(compact);
@@ -2224,9 +2358,54 @@ function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today 
   return { save: next, earnedCores, unlockedNow };
 }
 
+// --- INTERRUPTED RUN --- one small snapshot per wave start, so a closed tab costs a wave, not the run
+
+function resolveStorage(storageLike) {
+  if (storageLike !== undefined) return storageLike;
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+function writeCheckpoint(checkpoint, storageLike = undefined) {
+  try {
+    const target = resolveStorage(storageLike);
+    if (!target) return false;
+    // Emptied rather than removed: hosts only have to support getItem/setItem
+    target.setItem(RUN_KEY, checkpoint ? JSON.stringify({ v: 1, ...checkpoint }) : '');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Returns a checkpoint with every field checked, or null. `maxRanks` maps upgrade id -> rank cap. */
+function loadCheckpoint(maxRanks, storageLike = undefined) {
+  try {
+    const raw = resolveStorage(storageLike)?.getItem(RUN_KEY);
+    if (!raw || raw.length > 1024) return null;
+    const p = JSON.parse(raw);
+    const numbers = ['wave', 'score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'hp', 'shield', 'time', 'tries'];
+    if (p?.v !== 1 || !numbers.every((k) => Number.isFinite(p[k]) && p[k] >= 0)) return null;
+    if (p.wave < 2 || p.wave > 999 || p.hp <= 0 || p.nextLevelFlux < 1) return null;
+    if (typeof p.seed !== 'string' || !/^[A-Z0-9-]{1,24}$/.test(p.seed)) return null;
+    if (!['vanguard', 'scythe', 'bastion'].includes(p.chassisId)) return null;
+    const upgrades = {};
+    for (const [id, rank] of Object.entries(p.upgrades || {})) {
+      if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
+    }
+    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
+    for (const k of numbers) clean[k] = p[k];
+    return clean;
+  } catch (_) {
+    return null;
+  }
+}
+
 // --- src/game.js ---
 const ARENA_WIDTH = 1280;
 const ARENA_HEIGHT = 720;
+const CHAIN_WINDOW = 2.6;
+function getChainMultiplier(chain) {
+  return 1 + Math.min(10, Math.max(0, chain - 1)) * 0.1;
+}
 function createGame(options = {}) {
   const {
     storage,
@@ -2236,8 +2415,9 @@ function createGame(options = {}) {
   } = options;
 
   let save = loadSave(storage);
+  const maxRanks = Object.fromEntries(Object.values(UPGRADES).map((u) => [u.id, u.maxRanks]));
+  let checkpoint = loadCheckpoint(maxRanks, storage);
   let roundEndSent = false;
-  let draftRng = Math.random;
   let lootRng = Math.random;
   let lastHeatZone = 'cold';
   let lastTuningKey = '';
@@ -2255,6 +2435,10 @@ function createGame(options = {}) {
     kills: 0,
     tetherKills: 0,
     cleanSevers: 0,
+    // Tether kills in quick succession; each link adds 10% score, up to double
+    chain: 0,
+    chainTimer: 0,
+    bestChain: 0,
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -2404,7 +2588,62 @@ function createGame(options = {}) {
     }
   }
 
-  function loadWave(waveNum) {
+  function saveCheckpoint(next) {
+    checkpoint = next;
+    writeCheckpoint(checkpoint, storage);
+  }
+
+  function snapshotRun(tries) {
+    return {
+      seed: state.seed,
+      chassisId: state.chassisId,
+      wave: state.wave,
+      score: state.score,
+      kills: state.kills,
+      tetherKills: state.tetherKills,
+      cleanSevers: state.cleanSevers,
+      bestChain: state.bestChain,
+      level: state.level,
+      flux: state.flux,
+      nextLevelFlux: state.nextLevelFlux,
+      hp: Math.ceil(state.ship.hp),
+      shield: Math.floor(state.ship.shield),
+      time: Math.round(state.time),
+      upgrades: { ...state.acquiredUpgrades },
+      tries,
+    };
+  }
+
+  /** The interrupted run on offer, if any. Reloading to replay one wave is capped. */
+  function getResumable() {
+    return checkpoint && checkpoint.tries < MAX_WAVE_RETRIES ? checkpoint : null;
+  }
+
+  function resumeRun() {
+    const from = getResumable();
+    if (!from) return false;
+    checkpoint = null; // it continues, so startRun must not bank it
+    startRun(from.chassisId, { seed: from.seed });
+    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time']) {
+      state[key] = from[key];
+    }
+    state.acquiredUpgrades = { ...from.upgrades };
+    recomputeStats();
+    state.ship.hp = Math.min(from.hp, state.ship.maxHp);
+    state.ship.shield = Math.min(from.shield, state.ship.maxShield);
+    loadWave(from.wave, from.tries + 1);
+    return true;
+  }
+
+  // Starting fresh over an interrupted run still pays out what that run earned
+  function bankCheckpoint() {
+    if (!checkpoint) return;
+    save = recordRunResult(save, { ...checkpoint, today: getDailySeedString(), aborted: true }).save;
+    writeSave(save, storage);
+    saveCheckpoint(null);
+  }
+
+  function loadWave(waveNum, tries = 0) {
     state.wave = waveNum;
     state.waveElapsed = 0;
     state.waveBannerTimer = 2.0;
@@ -2412,14 +2651,15 @@ function createGame(options = {}) {
     const plan = buildWavePlan(waveNum, waveRng);
     state.isBossWave = plan.isBossWave;
     state.pendingSpawns = plan.spawns.map((s) => ({ ...s }));
+    if (waveNum >= 2) saveCheckpoint(snapshotRun(tries));
     emit('wave_start', { wave: waveNum, isBossWave: plan.isBossWave, bossType: plan.bossType });
   }
 
   function startRun(chassisId = state.chassisId, opts = {}) {
+    bankCheckpoint();
     const chosenId = save.unlockedChassis.includes(chassisId) ? chassisId : 'vanguard';
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
-    draftRng = createSeededRng(`${state.seed}:draft`);
     lootRng = createSeededRng(`${state.seed}:loot`);
     lastHeatZone = 'cold';
     roundEndSent = false;
@@ -2430,6 +2670,9 @@ function createGame(options = {}) {
     state.kills = 0;
     state.tetherKills = 0;
     state.cleanSevers = 0;
+    state.chain = 0;
+    state.chainTimer = 0;
+    state.bestChain = 0;
     state.level = 1;
     state.flux = 0;
     state.nextLevelFlux = 55;
@@ -2517,12 +2760,23 @@ function createGame(options = {}) {
     if (res.killed) {
       state.kills += 1;
       const isTetherSource = sourceType === 'tether' || sourceType === 'slam' || sourceType === 'arc';
-      if (isTetherSource) state.tetherKills += 1;
+      let chainMult = 1;
+      if (isTetherSource) {
+        state.tetherKills += 1;
+        state.chain += 1;
+        state.chainTimer = CHAIN_WINDOW;
+        state.bestChain = Math.max(state.bestChain, state.chain);
+        chainMult = getChainMultiplier(state.chain);
+        if (state.chain % 5 === 0) {
+          addFloatingText(state.ship.x, state.ship.y - 40, `${state.chain} CHAIN! ×${chainMult.toFixed(1)}`, '#facc15', 1.4);
+          emit('chain', { chain: state.chain });
+        }
+      }
       if (res.cleanSever) state.cleanSevers += 1;
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
-      const gainedScore = Math.round(enemy.score * severMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
+      const gainedScore = Math.round(enemy.score * severMult * chainMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
       state.score += gainedScore;
 
       const fluxValue = Math.max(
@@ -2645,6 +2899,7 @@ function createGame(options = {}) {
     const isNewBest = Math.floor(state.score) > save.bestScore;
     save = recorded.save;
     writeSave(save, storage);
+    saveCheckpoint(null);
 
     state.lastRunSummary = {
       score: state.score,
@@ -2652,6 +2907,7 @@ function createGame(options = {}) {
       kills: state.kills,
       tetherKills: state.tetherKills,
       cleanSevers: state.cleanSevers,
+      bestChain: state.bestChain,
       seed: state.seed,
       chassisId: state.chassisId,
       seconds: state.time,
@@ -2883,6 +3139,8 @@ function createGame(options = {}) {
     const core = state.core;
     const mults = getReactorMultipliers(state.reactor);
 
+    state.chainTimer = Math.max(0, state.chainTimer - dt);
+    if (state.chainTimer === 0) state.chain = 0;
     ship.invulnTimer = Math.max(0, ship.invulnTimer - dt);
     ship.dashCooldownTimer = Math.max(0, ship.dashCooldownTimer - dt);
     ship.fireTimer = Math.max(0, ship.fireTimer - dt);
@@ -3205,6 +3463,11 @@ function createGame(options = {}) {
       }
       addEnemies(aiOut.spawned);
       for (const cue of aiOut.cues) emit(cue, {});
+      if (e.pullTimer > 0 && ship.dashTimer <= 0) {
+        const pull = normalize(e.x - ship.x, e.y - ship.y);
+        ship.x = clamp(ship.x + pull.x * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_WIDTH - ship.radius);
+        ship.y = clamp(ship.y + pull.y * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_HEIGHT - ship.radius);
+      }
       if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
         damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
         if (state.mode === 'gameover') return;
@@ -3284,6 +3547,8 @@ function createGame(options = {}) {
       state.flux -= state.nextLevelFlux;
       state.level += 1;
       state.nextLevelFlux = Math.round(state.nextLevelFlux * 1.28 + 20);
+      // Seeded per level, so a resumed run drafts the same cards it would have
+      const draftRng = createSeededRng(`${state.seed}:draft:${state.level}`);
       const choices = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
       if (choices.length > 0) {
         state.upgradeChoices = choices;
@@ -3315,6 +3580,8 @@ function createGame(options = {}) {
     state,
     getSave: () => save,
     startRun,
+    resumeRun,
+    getResumable,
     step,
     selectUpgrade,
     togglePause,
@@ -3499,6 +3766,16 @@ function createAudioEngine(initialMuted = false) {
         break;
       case 'lunge_windup':
         playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'pull_windup':
+        duckMusic(-8, 0.6);
+        playTone({ freq: 420, endFreq: 60, type: 'sine', duration: 0.7, gain: 0.24, pitchJitter: 0 });
+        break;
+      case 'ring_fire':
+        playTone({ freq: 300, endFreq: 120, type: 'triangle', duration: 0.25, gain: 0.18, pitchJitter: 0.02 });
+        break;
+      case 'chain':
+        playTone({ freq: 659.25, endFreq: 1318.5, type: 'triangle', duration: 0.2, gain: 0.18, pitchJitter: 0 });
         break;
       case 'beam_charge':
         duckMusic(-8, 0.6);
@@ -3704,8 +3981,262 @@ const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
   alpha: 0.16 + (i % 5) * 0.07,
   parallax: 0.025 + (i % 4) * 0.015,
 }));
+
+function makeCanvas(width, height) {
+  const el = document.createElement('canvas');
+  el.width = width;
+  el.height = height;
+  return el;
+}
+
+// The dying star and its nebula, painted once: free per frame, and it gives the arena a place
+function paintBackdrop() {
+  const el = makeCanvas(ARENA_WIDTH, ARENA_HEIGHT);
+  const g = el.getContext('2d');
+  const base = g.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
+  base.addColorStop(0, '#050814');
+  base.addColorStop(1, '#0b1329');
+  g.fillStyle = base;
+  g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+
+  const cloud = (x, y, radius, rgb, alpha) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, radius);
+    grad.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+  };
+  cloud(1120, 640, 620, '180, 83, 9', 0.2);
+  cloud(250, 180, 480, '76, 29, 149', 0.2);
+  cloud(560, 520, 420, '14, 116, 144', 0.11);
+  cloud(900, 120, 360, '134, 25, 143', 0.1);
+
+  // Eclipsed sun rising from the lower-right corner
+  const sx = 1190;
+  const sy = 700;
+  cloud(sx, sy, 330, '251, 146, 60', 0.34);
+  g.fillStyle = '#060814';
+  g.beginPath();
+  g.arc(sx, sy, 170, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 2.5;
+  g.strokeStyle = 'rgba(253, 186, 116, 0.55)';
+  g.stroke();
+  g.lineWidth = 9;
+  g.strokeStyle = 'rgba(251, 146, 60, 0.13)';
+  g.stroke();
+  return el;
+}
+
+// Soft light sprites, one per colour. Drawing an image is far cheaper than canvas shadows.
+const GLOW_SIZE = 64;
+const glowCache = new Map();
+function getGlow(color) {
+  let el = glowCache.get(color);
+  if (!el) {
+    el = makeCanvas(GLOW_SIZE, GLOW_SIZE);
+    const g = el.getContext('2d');
+    const half = GLOW_SIZE / 2;
+    const grad = g.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+    glowCache.set(color, el);
+  }
+  return el;
+}
+
+const TRAIL_LENGTH = 9;
 function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  const backdrop = paintBackdrop();
+  const trail = [];
+  let trailTime = 0;
+
+  function drawGlow(x, y, radius, color, alpha) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  // One pass for everything numerous: switching blend mode per sprite is what makes glow expensive
+  function drawCrowdGlow(state) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const put = (x, y, radius, color) => ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = 0.4;
+    for (const e of state.enemies) put(e.x, e.y, e.radius * (e.isBoss ? 2.4 : 2.1), e.color);
+    ctx.globalAlpha = 0.6;
+    for (const b of state.playerBolts) put(b.x, b.y, 15, b.color);
+    for (const p of state.enemyProjectiles) put(p.x, p.y, p.radius * 2.8, p.color);
+    ctx.restore();
+  }
+
+  // Afterimages of the tether, so a whip reads as one sweeping blade
+  function drawTetherTrail(state, color) {
+    const { ship, core } = state;
+    if (state.time < trailTime) trail.length = 0; // new run
+    if (state.time - trailTime >= 1 / 62 || trail.length === 0) {
+      trail.push([ship.x, ship.y, core.x, core.y]);
+      if (trail.length > TRAIL_LENGTH) trail.shift();
+      trailTime = state.time;
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = color;
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1];
+      const b = trail[i];
+      ctx.globalAlpha = (i / trail.length) * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(a[2], a[3]);
+      ctx.lineTo(b[2], b[3]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function polygon(points) {
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+  }
+
+  function ringOf(sides, radius, turn = 0) {
+    return Array.from({ length: sides }, (_, i) => {
+      const a = (Math.PI * 2 * i) / sides + turn;
+      return [Math.cos(a) * radius, Math.sin(a) * radius];
+    });
+  }
+
+  function eye(x, radius, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x + radius * 0.2, 0, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Each hull is a dark shell with a lit rim, drawn facing +x. `lit` is the type colour (or the hit flash).
+  function drawEnemyHull(e, lit, time) {
+    const r = e.radius;
+    // Bosses flash only at the rim: tether ticks would otherwise strobe a huge white shape
+    const shell = lit === '#ffffff' && !e.isBoss ? '#ffffff' : '#111a33';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = e.isBoss ? 3.5 : 2.2;
+    ctx.strokeStyle = lit;
+    ctx.fillStyle = shell;
+    const solid = () => {
+      ctx.fill();
+      if (!e.isBoss && shell !== lit) {
+        // Tint small hulls with their own colour so they read at phone size
+        ctx.save();
+        ctx.globalAlpha *= 0.45;
+        ctx.fillStyle = lit;
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.stroke();
+    };
+
+    if (e.type === 'swarmer' || e.type === 'shard') {
+      const flap = Math.sin(time * 22 + e.id) * r * 0.16;
+      polygon([[r + 4, 0], [0, -r * 0.62], [-r, -r * 1.05 + flap], [-r * 0.55, 0], [-r, r * 1.05 - flap], [0, r * 0.62]]);
+      ctx.fillStyle = lit;
+      ctx.fill();
+      eye(r * 0.15, r * 0.24, shell);
+    } else if (e.type === 'lancer') {
+      polygon([[r, -r * 0.45], [r, r * 0.45], [r * 0.1, r], [-r * 0.9, r * 0.62], [-r * 0.55, 0], [-r * 0.9, -r * 0.62], [r * 0.1, -r]]);
+      solid();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.3, 0);
+      ctx.lineTo(r + 7, 0);
+      ctx.stroke();
+      eye(-r * 0.1, r * 0.26, lit);
+    } else if (e.type === 'sniper') {
+      polygon([[r + 5, 0], [0, -r * 0.85], [-r, 0], [0, r * 0.85]]);
+      solid();
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(r * 0.25, 0);
+      ctx.lineTo(0, r * 0.85);
+      ctx.stroke();
+      eye(r * 0.25, e.telegraphing ? r * 0.42 : r * 0.24, lit);
+    } else if (e.type === 'leech') {
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + 0.3;
+        const curl = a + Math.sin(time * 7 + i + e.id) * 0.35;
+        ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+        ctx.lineTo(Math.cos(curl) * r * 1.35, Math.sin(curl) * r * 1.35);
+      }
+      ctx.stroke();
+      polygon(ringOf(7, r * 0.72));
+      solid();
+      eye(r * 0.12, r * 0.32, lit);
+    } else if (e.type === 'splitter') {
+      polygon(ringOf(6, r, 0.2));
+      solid();
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (Math.PI * 2 * i) / 3 + 0.35;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.95);
+      }
+      ctx.stroke();
+      eye(0, r * (0.26 + Math.sin(time * 5 + e.id) * 0.05), lit);
+    } else if (e.type === 'boss_warden') {
+      for (const turn of [0, Math.PI / 4]) {
+        polygon(ringOf(4, r * 1.04, turn));
+        solid();
+      }
+      ctx.lineWidth = 2;
+      polygon(ringOf(8, r * 0.62, time * 0.5));
+      ctx.stroke();
+      eye(r * 0.12, r * 0.32, lit);
+    } else if (e.type === 'boss_leviathan') {
+      // Segmented serpent head with trailing plates
+      for (let i = 3; i >= 1; i--) {
+        const sway = Math.sin(time * 3 - i * 0.8) * r * 0.16;
+        polygon(ringOf(6, r * (0.72 - i * 0.12)).map(([x, y]) => [x - r * 0.52 * i, y + sway]));
+        solid();
+      }
+      polygon([[r * 1.15, -r * 0.2], [r * 1.15, r * 0.2], [r * 0.3, r * 0.92], [-r * 0.7, r * 0.7], [-r * 0.45, 0], [-r * 0.7, -r * 0.7], [r * 0.3, -r * 0.92]]);
+      solid();
+      for (const side of [-1, 1]) {
+        polygon([[r * 0.35, side * r * 0.86], [-r * 0.1, side * r * 1.35], [-r * 0.25, side * r * 0.76]]);
+        solid();
+      }
+      eye(r * 0.45, r * 0.27, lit);
+    } else if (e.type === 'boss_umbra') {
+      polygon(Array.from({ length: 24 }, (_, i) => {
+        const a = (Math.PI * 2 * i) / 24 + time * 0.25;
+        const d = i % 2 ? r * 0.74 : r * 1.08;
+        return [Math.cos(a) * d, Math.sin(a) * d];
+      }));
+      solid();
+      ctx.lineWidth = 2;
+      polygon(ringOf(3, r * 0.58, -time * 0.8));
+      ctx.stroke();
+      polygon(ringOf(3, r * 0.58, -time * 0.8 + Math.PI));
+      ctx.stroke();
+      eye(0, r * 0.24, lit);
+    }
+  }
   let pixelScale = 1;
 
   // The game always draws in 1280x720 units; a sharper backing canvas only changes how crisp that looks
@@ -3827,6 +4358,9 @@ function createRenderer(canvas) {
       }
     }
 
+    drawTetherTrail(state, midColor);
+    drawGlow(core.x, core.y, core.radius * 4.5, midColor, 0.5);
+
     // Outer plasma glow
     ctx.lineCap = 'round';
     ctx.strokeStyle = outerColor;
@@ -3914,6 +4448,8 @@ function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ship.x, ship.y);
 
+    drawGlow(0, 0, ship.radius * 2.6, chassis.color, 0.45);
+
     // Shield halo
     if (ship.shield > 0) {
       const shRatio = Math.min(1, ship.shield / Math.max(1, ship.maxShield));
@@ -3936,8 +4472,9 @@ function createRenderer(canvas) {
     if (speedRatio > 0.08) {
       ctx.fillStyle = ship.dashTimer > 0 ? '#22d3ee' : chassis.accent;
       ctx.beginPath();
+      const flicker = 1 + Math.sin(state.time * 55) * 0.18;
       ctx.moveTo(-12, -5);
-      ctx.lineTo(-18 - speedRatio * 14, 0);
+      ctx.lineTo(-18 - speedRatio * 16 * flicker, 0);
       ctx.lineTo(-12, 5);
       ctx.closePath();
       ctx.fill();
@@ -3976,6 +4513,19 @@ function createRenderer(canvas) {
     }
     ctx.fill();
     ctx.stroke();
+
+    // Panel lines and wing lights
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-7, -8);
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-7, 8);
+    ctx.stroke();
+    ctx.fillStyle = chassis.accent;
+    ctx.fillRect(-10, -11, 4, 3);
+    ctx.fillRect(-10, 8, 4, 3);
 
     // Cockpit core
     ctx.fillStyle = '#ffffff';
@@ -4053,6 +4603,31 @@ function createRenderer(canvas) {
         ctx.stroke();
       }
 
+      if (e.type === 'boss_umbra') {
+        // The pull: rings falling inward, faint while it winds up
+        if (e.pullWindup > 0 || e.pullTimer > 0) {
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 4; k++) {
+            const f = 1 - ((state.time * 1.1 + k / 4) % 1);
+            ctx.strokeStyle = `rgba(165, 180, 252, ${(e.pullTimer > 0 ? 0.6 : 0.28) * (1 - f * 0.7)})`;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius + f * 330, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        // The veil: unbroken means bolts do little
+        if (e.exposedTimer <= 0) {
+          ctx.strokeStyle = 'rgba(199, 210, 254, 0.8)';
+          ctx.lineWidth = 5;
+          ctx.setLineDash([26, 9]);
+          ctx.lineDashOffset = -state.time * 40;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.radius + 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
+
       ctx.translate(e.x, e.y);
 
       // Elite ring indicator
@@ -4093,49 +4668,7 @@ function createRenderer(canvas) {
 
       ctx.save();
       ctx.rotate(e.facing);
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 1.8;
-
-      ctx.beginPath();
-      if (e.type === 'swarmer' || e.type === 'shard') {
-        ctx.moveTo(e.radius + 3, 0);
-        ctx.lineTo(-e.radius, -e.radius * 0.78);
-        ctx.lineTo(-e.radius * 0.55, 0);
-        ctx.lineTo(-e.radius, e.radius * 0.78);
-        ctx.closePath();
-      } else if (e.type === 'sniper') {
-        ctx.moveTo(e.radius + 4, 0);
-        ctx.lineTo(-e.radius, -e.radius);
-        ctx.lineTo(-e.radius, e.radius);
-        ctx.closePath();
-      } else if (e.type === 'splitter' || e.isBoss) {
-        const sides = e.isBoss ? 8 : 6;
-        for (let i = 0; i < sides; i++) {
-          const a = (Math.PI * 2 * i) / sides;
-          const px = Math.cos(a) * e.radius;
-          const py = Math.sin(a) * e.radius;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-      } else {
-        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      ctx.stroke();
-
-      // Splitter internal fracture lines
-      if (e.type === 'splitter') {
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-e.radius * 0.7, -4);
-        ctx.lineTo(e.radius * 0.7, 4);
-        ctx.moveTo(0, -e.radius * 0.75);
-        ctx.lineTo(0, e.radius * 0.75);
-        ctx.stroke();
-      }
+      drawEnemyHull(e, fill, state.time);
       ctx.restore();
 
       // Non-boss damaged mini HP bar
@@ -4388,6 +4921,17 @@ function createRenderer(canvas) {
       );
     }
 
+    // --- TETHER CHAIN ---
+    if (state.chain >= 2) {
+      const cy = 14 + panelH + (touch ? 34 : 26);
+      const right = ARENA_WIDTH - pad - 14;
+      drawHudText(
+        `${state.chain} CHAIN  ×${getChainMultiplier(state.chain).toFixed(1)}`,
+        right, cy, touch ? 28 : 20, '#facc15', 'right'
+      );
+      drawHudBar(right - 150, cy + 8, 150, 4, state.chainTimer / CHAIN_WINDOW, '#facc15');
+    }
+
     // --- WAVE ANNOUNCE BANNER ---
     if (state.waveBannerTimer > 0) {
       const alpha = Math.min(1, state.waveBannerTimer * 1.2);
@@ -4484,12 +5028,7 @@ function createRenderer(canvas) {
 
     ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
-    // Background gradient
-    const bg = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-    bg.addColorStop(0, '#050814');
-    bg.addColorStop(1, '#0b1329');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+    ctx.drawImage(backdrop, 0, 0);
 
     // Decaying trauma camera shake (summed sines, visual offset only — per game-feel skill)
     const shakeMag = settings?.reduceShake ? 0 : state.trauma * state.trauma * 11;
@@ -4501,6 +5040,7 @@ function createRenderer(canvas) {
 
     drawGravityGrid(state, settings);
     drawTetherAndCore(state, mults, settings);
+    drawCrowdGlow(state);
     drawProjectilesAndEffects(state);
     drawEnemies(state, settings);
     drawShip(state, settings);
@@ -4620,6 +5160,7 @@ const TIPS = [
   ['Sniper', 'A Sniper locks its aim just before firing. Dash sideways when the line turns white.'],
   ['Leech', 'Leeches ride the Core. Anchor and Recall, or Nova Vent, to shake them off.'],
   ['Beam', 'Your Core blocks the Leviathan beam. Keep it between you and the boss, or dash through.'],
+  ['Umbra', 'The Umbra Weaver shrugs off bolts until your tether or a slam tears its veil. Slip through the gap in its rings.'],
   ['Leviathan', 'Dashing drags the tether through spears and vaporizes them.'],
   ['Warden', 'In overdrive the Warden shows a line before it lunges. Step off the line, then slam it.'],
   ['Shard', 'Finish Splitters with the tether, a slam or a vent and they leave no shards.'],
@@ -4662,6 +5203,40 @@ function notifyMableRoundEnd(score) {
   }
 }
 
+// On Mable the host injects window.Mable, which also draws the leaderboard into the summary screen.
+// Everywhere else, and if that call fails, the plain round_end message is sent instead.
+function getMableRound() {
+  try {
+    return window.Mable?.round || null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function startMableRound() {
+  try {
+    getMableRound()?.start?.();
+  } catch (_) {
+    // The round still ends through the plain message
+  }
+}
+
+function endMableRound(score) {
+  const round = getMableRound();
+  if (typeof round?.end !== 'function' || !Number.isFinite(score)) {
+    notifyMableRoundEnd(score);
+    return;
+  }
+  const board = document.getElementById('go-leaderboard');
+  try {
+    board.hidden = false;
+    round.end({ score: Math.max(0, Math.floor(score)), leaderboard: board });
+  } catch (_) {
+    board.hidden = true;
+    notifyMableRoundEnd(score);
+  }
+}
+
 const canvas = document.getElementById('game-canvas');
 const renderer = createRenderer(canvas);
 
@@ -4679,10 +5254,31 @@ const overlayReady = () => performance.now() - overlayOpenedAt >= OVERLAY_GUARD_
 
 const audio = createAudioEngine(false);
 
+// Short pulses on touch devices, only for things that happen to your own two bodies
+const VIBRATION = {
+  hull_hit: 60,
+  shield_hit: 20,
+  dash: 12,
+  core_anchor: 15,
+  tether_kill: 10,
+  nova_vent: 45,
+  overheat_lockout: [40, 40, 40],
+  boss_kill: [50, 40, 90],
+  game_over: [90, 50, 140],
+};
+const canVibrate = typeof navigator.vibrate === 'function';
+function vibrate(type) {
+  if (canVibrate && touch.active && VIBRATION[type] && !game.getSave().settings.hapticsOff) {
+    navigator.vibrate(VIBRATION[type]);
+  }
+}
+
 const game = createGame({
-  onRoundEnd: notifyMableRoundEnd,
+  onRoundEnd: endMableRound,
   onEvent: (type, detail) => {
     audio.handleGameEvent(type, detail);
+    vibrate(type);
+    if (type === 'run_start') startMableRound();
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
@@ -5089,6 +5685,15 @@ function launchNewRun() {
   startRunWithSeed(getSelectedSeed());
 }
 
+function continueRun() {
+  pointer.active = false;
+  pointer.down = false;
+  if (game.resumeRun()) {
+    selectedChassis = game.state.chassisId;
+    syncOverlays(true);
+  }
+}
+
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
   workshopOpen = false;
@@ -5115,6 +5720,12 @@ function renderTitlePanel() {
 
   const muteBtn = document.getElementById('btn-mute-title');
   muteBtn.textContent = audio.isMuted() ? '🔇 AUDIO: MUTED' : '🔊 AUDIO: ON';
+
+  const resumable = game.getResumable();
+  const continueBtn = document.getElementById('btn-continue');
+  continueBtn.hidden = !resumable;
+  if (resumable) continueBtn.textContent = `▶ CONTINUE WAVE ${resumable.wave}`;
+  document.getElementById('btn-launch').classList.toggle('btn-primary', !resumable);
 
   const container = document.getElementById('chassis-cards');
   const hadFocus = container.contains(document.activeElement);
@@ -5233,6 +5844,9 @@ function renderPausePanel() {
   document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
   document.getElementById('btn-toggle-mute').textContent = `Audio: ${audio.isMuted() ? 'MUTED' : 'ON'}`;
   document.getElementById('btn-toggle-music').textContent = `Music: ${save.settings.musicOff ? 'OFF' : 'ON'}`;
+  const hapticsBtn = document.getElementById('btn-toggle-haptics');
+  hapticsBtn.hidden = !(canVibrate && touch.active);
+  hapticsBtn.textContent = `Vibration: ${save.settings.hapticsOff ? 'OFF' : 'ON'}`;
 }
 
 function renderGameOverPanel() {
@@ -5253,7 +5867,7 @@ function renderGameOverPanel() {
     <div class="summary-box"><div class="label">Solar Cores Earned</div><div class="val" style="color:#fb923c">+${sum.earnedCores} ☀</div></div>
     <div class="summary-box"><div class="label">Wave • Time</div><div class="val">${sum.wave} • ${formatDuration(sum.seconds)}</div></div>
     <div class="summary-box"><div class="label">Hostiles Destroyed</div><div class="val">${sum.kills}</div></div>
-    <div class="summary-box"><div class="label">Tether &amp; Clean Severs</div><div class="val" style="color:#38bdf8">${sum.tetherKills} (${sum.cleanSevers} clean)</div></div>
+    <div class="summary-box"><div class="label">Tether Kills • Best Chain</div><div class="val" style="color:#38bdf8">${sum.tetherKills} • ${sum.bestChain}</div></div>
   `;
 
   const banner = document.getElementById('go-unlock-banner');
@@ -5281,7 +5895,8 @@ function syncOverlays(force = false) {
 
   if (!elTitle.hidden) {
     renderTitlePanel();
-    document.getElementById('btn-launch').focus({ preventScroll: true });
+    const continueBtn = document.getElementById('btn-continue');
+    (continueBtn.hidden ? document.getElementById('btn-launch') : continueBtn).focus({ preventScroll: true });
   } else if (!elWorkshop.hidden) {
     renderWorkshopPanel();
     document.getElementById('btn-close-workshop').focus({ preventScroll: true });
@@ -5298,6 +5913,7 @@ function syncOverlays(force = false) {
 
 // Wire button listeners
 document.getElementById('btn-launch').addEventListener('click', launchNewRun);
+document.getElementById('btn-continue').addEventListener('click', continueRun);
 document.getElementById('btn-seed-mode').addEventListener('click', () => {
   const modes = challengeSeed ? ['random', 'daily', 'challenge'] : ['random', 'daily'];
   seedMode = modes[(modes.indexOf(seedMode) + 1) % modes.length];
@@ -5352,6 +5968,10 @@ document.getElementById('btn-toggle-music').addEventListener('click', () => {
   game.updateSettings({ musicOff });
   renderPausePanel();
 });
+document.getElementById('btn-toggle-haptics').addEventListener('click', () => {
+  game.updateSettings({ hapticsOff: !game.getSave().settings.hapticsOff });
+  renderPausePanel();
+});
 document.getElementById('btn-resume-run').addEventListener('click', togglePause);
 document.getElementById('btn-abort-run').addEventListener('click', () => game.abandonRun());
 
@@ -5389,6 +6009,31 @@ if (loadingEl) {
 document.getElementById('howto').open = game.getSave().runs === 0 && window.innerHeight > 500;
 
 syncOverlays(true);
+
+// --- FULL SCREEN & INSTALL ---
+const installed = window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+const fullscreenBtn = document.getElementById('btn-fullscreen');
+fullscreenBtn.hidden = installed || !touch.active || !document.fullscreenEnabled;
+fullscreenBtn.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await screen.orientation?.lock?.('landscape');
+  } catch (_) {
+    // Some browsers allow full screen but not the rotation lock
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) pauseIfPlaying();
+});
+
+// Only pages that link the manifest can be installed; the single-file build has no service worker
+if ('serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 // --- GAMEPAD ---
 let padHeld = {};

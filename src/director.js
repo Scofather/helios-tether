@@ -51,7 +51,8 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
   const isBossWave = wave % 3 === 0;
   let bossType = null;
   if (isBossWave) {
-    bossType = wave % 6 === 0 ? 'boss_leviathan' : 'boss_warden';
+    if (wave % 9 === 0) bossType = 'boss_umbra';
+    else bossType = wave % 6 === 0 ? 'boss_leviathan' : 'boss_warden';
   }
 
   const spawns = [];

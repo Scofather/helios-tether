@@ -39,10 +39,19 @@ import {
   writeSave,
   purchaseWorkshopUpgrade,
   recordRunResult,
+  writeCheckpoint,
+  loadCheckpoint,
+  MAX_WAVE_RETRIES,
 } from './storage.js';
 
 export const ARENA_WIDTH = 1280;
 export const ARENA_HEIGHT = 720;
+
+export const CHAIN_WINDOW = 2.6;
+
+export function getChainMultiplier(chain) {
+  return 1 + Math.min(10, Math.max(0, chain - 1)) * 0.1;
+}
 
 export function createGame(options = {}) {
   const {
@@ -53,8 +62,9 @@ export function createGame(options = {}) {
   } = options;
 
   let save = loadSave(storage);
+  const maxRanks = Object.fromEntries(Object.values(UPGRADES).map((u) => [u.id, u.maxRanks]));
+  let checkpoint = loadCheckpoint(maxRanks, storage);
   let roundEndSent = false;
-  let draftRng = Math.random;
   let lootRng = Math.random;
   let lastHeatZone = 'cold';
   let lastTuningKey = '';
@@ -72,6 +82,10 @@ export function createGame(options = {}) {
     kills: 0,
     tetherKills: 0,
     cleanSevers: 0,
+    // Tether kills in quick succession; each link adds 10% score, up to double
+    chain: 0,
+    chainTimer: 0,
+    bestChain: 0,
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -221,7 +235,62 @@ export function createGame(options = {}) {
     }
   }
 
-  function loadWave(waveNum) {
+  function saveCheckpoint(next) {
+    checkpoint = next;
+    writeCheckpoint(checkpoint, storage);
+  }
+
+  function snapshotRun(tries) {
+    return {
+      seed: state.seed,
+      chassisId: state.chassisId,
+      wave: state.wave,
+      score: state.score,
+      kills: state.kills,
+      tetherKills: state.tetherKills,
+      cleanSevers: state.cleanSevers,
+      bestChain: state.bestChain,
+      level: state.level,
+      flux: state.flux,
+      nextLevelFlux: state.nextLevelFlux,
+      hp: Math.ceil(state.ship.hp),
+      shield: Math.floor(state.ship.shield),
+      time: Math.round(state.time),
+      upgrades: { ...state.acquiredUpgrades },
+      tries,
+    };
+  }
+
+  /** The interrupted run on offer, if any. Reloading to replay one wave is capped. */
+  function getResumable() {
+    return checkpoint && checkpoint.tries < MAX_WAVE_RETRIES ? checkpoint : null;
+  }
+
+  function resumeRun() {
+    const from = getResumable();
+    if (!from) return false;
+    checkpoint = null; // it continues, so startRun must not bank it
+    startRun(from.chassisId, { seed: from.seed });
+    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time']) {
+      state[key] = from[key];
+    }
+    state.acquiredUpgrades = { ...from.upgrades };
+    recomputeStats();
+    state.ship.hp = Math.min(from.hp, state.ship.maxHp);
+    state.ship.shield = Math.min(from.shield, state.ship.maxShield);
+    loadWave(from.wave, from.tries + 1);
+    return true;
+  }
+
+  // Starting fresh over an interrupted run still pays out what that run earned
+  function bankCheckpoint() {
+    if (!checkpoint) return;
+    save = recordRunResult(save, { ...checkpoint, today: getDailySeedString(), aborted: true }).save;
+    writeSave(save, storage);
+    saveCheckpoint(null);
+  }
+
+  function loadWave(waveNum, tries = 0) {
     state.wave = waveNum;
     state.waveElapsed = 0;
     state.waveBannerTimer = 2.0;
@@ -229,14 +298,15 @@ export function createGame(options = {}) {
     const plan = buildWavePlan(waveNum, waveRng);
     state.isBossWave = plan.isBossWave;
     state.pendingSpawns = plan.spawns.map((s) => ({ ...s }));
+    if (waveNum >= 2) saveCheckpoint(snapshotRun(tries));
     emit('wave_start', { wave: waveNum, isBossWave: plan.isBossWave, bossType: plan.bossType });
   }
 
   function startRun(chassisId = state.chassisId, opts = {}) {
+    bankCheckpoint();
     const chosenId = save.unlockedChassis.includes(chassisId) ? chassisId : 'vanguard';
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
-    draftRng = createSeededRng(`${state.seed}:draft`);
     lootRng = createSeededRng(`${state.seed}:loot`);
     lastHeatZone = 'cold';
     roundEndSent = false;
@@ -247,6 +317,9 @@ export function createGame(options = {}) {
     state.kills = 0;
     state.tetherKills = 0;
     state.cleanSevers = 0;
+    state.chain = 0;
+    state.chainTimer = 0;
+    state.bestChain = 0;
     state.level = 1;
     state.flux = 0;
     state.nextLevelFlux = 55;
@@ -334,12 +407,23 @@ export function createGame(options = {}) {
     if (res.killed) {
       state.kills += 1;
       const isTetherSource = sourceType === 'tether' || sourceType === 'slam' || sourceType === 'arc';
-      if (isTetherSource) state.tetherKills += 1;
+      let chainMult = 1;
+      if (isTetherSource) {
+        state.tetherKills += 1;
+        state.chain += 1;
+        state.chainTimer = CHAIN_WINDOW;
+        state.bestChain = Math.max(state.bestChain, state.chain);
+        chainMult = getChainMultiplier(state.chain);
+        if (state.chain % 5 === 0) {
+          addFloatingText(state.ship.x, state.ship.y - 40, `${state.chain} CHAIN! ×${chainMult.toFixed(1)}`, '#facc15', 1.4);
+          emit('chain', { chain: state.chain });
+        }
+      }
       if (res.cleanSever) state.cleanSevers += 1;
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
-      const gainedScore = Math.round(enemy.score * severMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
+      const gainedScore = Math.round(enemy.score * severMult * chainMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
       state.score += gainedScore;
 
       const fluxValue = Math.max(
@@ -462,6 +546,7 @@ export function createGame(options = {}) {
     const isNewBest = Math.floor(state.score) > save.bestScore;
     save = recorded.save;
     writeSave(save, storage);
+    saveCheckpoint(null);
 
     state.lastRunSummary = {
       score: state.score,
@@ -469,6 +554,7 @@ export function createGame(options = {}) {
       kills: state.kills,
       tetherKills: state.tetherKills,
       cleanSevers: state.cleanSevers,
+      bestChain: state.bestChain,
       seed: state.seed,
       chassisId: state.chassisId,
       seconds: state.time,
@@ -700,6 +786,8 @@ export function createGame(options = {}) {
     const core = state.core;
     const mults = getReactorMultipliers(state.reactor);
 
+    state.chainTimer = Math.max(0, state.chainTimer - dt);
+    if (state.chainTimer === 0) state.chain = 0;
     ship.invulnTimer = Math.max(0, ship.invulnTimer - dt);
     ship.dashCooldownTimer = Math.max(0, ship.dashCooldownTimer - dt);
     ship.fireTimer = Math.max(0, ship.fireTimer - dt);
@@ -1022,6 +1110,11 @@ export function createGame(options = {}) {
       }
       addEnemies(aiOut.spawned);
       for (const cue of aiOut.cues) emit(cue, {});
+      if (e.pullTimer > 0 && ship.dashTimer <= 0) {
+        const pull = normalize(e.x - ship.x, e.y - ship.y);
+        ship.x = clamp(ship.x + pull.x * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_WIDTH - ship.radius);
+        ship.y = clamp(ship.y + pull.y * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_HEIGHT - ship.radius);
+      }
       if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
         damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
         if (state.mode === 'gameover') return;
@@ -1101,6 +1194,8 @@ export function createGame(options = {}) {
       state.flux -= state.nextLevelFlux;
       state.level += 1;
       state.nextLevelFlux = Math.round(state.nextLevelFlux * 1.28 + 20);
+      // Seeded per level, so a resumed run drafts the same cards it would have
+      const draftRng = createSeededRng(`${state.seed}:draft:${state.level}`);
       const choices = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
       if (choices.length > 0) {
         state.upgradeChoices = choices;
@@ -1132,6 +1227,8 @@ export function createGame(options = {}) {
     state,
     getSave: () => save,
     startRun,
+    resumeRun,
+    getResumable,
     step,
     selectUpgrade,
     togglePause,

@@ -59,7 +59,7 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 - **Sniper Prism** — Paints a `1.1s` crimson laser sightline before firing a high-velocity rail bolt.
 - **Leech Weaver** — Hunts and latches onto your Helios Core, siphoning Shield/Heat until shaken off by a **Recall Slam** or **Nova Vent**.
 - **Volatile Splitter** — Fragments into 3 fast Micro-Shards if killed by cannon fire, but **Clean Severs** (`0` shards + `+50%` score & Flux) when destroyed by your Tether, Core Slam, or Nova Vent.
-- **Sector Bosses** — **Eclipse Warden** (Wave 3 rotating dual-shield juggernaut) and **Chrono Leviathan** (Wave 6 spear-fan, spiral-orb, and drone-pod titan), followed by Wave 7+ **Elite Escalation** (*Haste*, *Armored*, *Volatile*). In overdrive the Warden marks a lane before it lunges, and the Leviathan sweeps a beam that your **Helios Core blocks**. From Wave 7 every enemy also hits harder and moves faster each wave, so no run lasts forever.
+- **Sector Bosses** — **Eclipse Warden** (Wave 3 rotating dual-shield juggernaut), **Chrono Leviathan** (Wave 6 spear-fan, spiral-orb, and drone-pod titan) and **Umbra Weaver** (Wave 9; its veil stops bolts until your tether tears it), with Wave 7+ **Elite Escalation** (*Haste*, *Armored*, *Volatile*). In overdrive the Warden marks a lane before it lunges, and the Leviathan sweeps a beam that your **Helios Core blocks**. From Wave 7 every enemy also hits harder and moves faster each wave, so no run lasts forever.
 
 ---
 
@@ -85,7 +85,7 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── renderer.js     # 1280x720 gravity-warped grid, vector/glow visuals & canvas HUD
 │   └── main.js         # Input controller, keyboard-navigable screen stack & Mable hooks
 ├── scripts/
-│   ├── build.js        # Bundles everything into self-contained dist/index.html
+│   ├── build.js        # Bundles dist/index.html and generates the offline sw.js
 │   └── simulate.js     # Scripted pilots play whole runs to check balance
 └── tests/              # Unit, integration, balance, build, and regression tests (node:test)
 ```
@@ -96,7 +96,7 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 # Run the full test suite
 npm test
 
-# Build self-contained single-file dist/index.html
+# Build self-contained single-file dist/index.html and the offline sw.js (commit both)
 npm run build
 
 # Balance check: how far each scripted pilot gets (runs per pilot, chassis)
@@ -116,7 +116,9 @@ To play locally, serve the root directory with any static HTTP server (or open `
 - **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. The stick centres wherever your thumb lands, the buttons light up when ready, and the cannon stops short of overheating. No verb needs simultaneous precise input.
 - **First run:** a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
 - **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
-- **Interruptions:** switching tab or app pauses the run.
+- **Install on a phone:** open the site in Chrome → ⋮ → **Install app**. It runs full screen in landscape and works offline.
+- **Interruptions:** switching tab or app pauses the run. If the page closes, **CONTINUE** picks it up at the start of that wave.
+- **Chains:** quick successive tether kills raise your score up to 2×.
 - **Daily and challenge seeds:** the title screen's seed button switches to the daily seed and shows your best for the day. `?seed=SOLAR-1234` in the link starts a challenge on that seed; **COPY RESULT** shares yours.
 - **Performance:** 1280×720 canvas on touch devices, up to 1.5× on sharp desktop displays, particle cap 220, `100dvh` + `touch-action:none` for resize/orientation safety, Web Audio unlocks on first gesture (tap/click/key).
 - **Feedback:** use the **PLAYTEST FEEDBACK** button on the title screen or the tester-suggestion issue template; triage log in `docs/tester-suggestions.md`. Cold-test protocol (3–5 new players, first 60s, no README) is in that doc — results not yet recorded, so phone clarity is improved but **not yet proven on a real device**.

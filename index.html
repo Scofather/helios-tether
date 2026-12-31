@@ -14,6 +14,9 @@
   <title>Helios Tether — Tactical Solar Arena Roguelite</title>
   <script data-mable-local-debug src="mable-debug.js"></script>
   <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
+  <meta name="theme-color" content="#050814" />
+  <link data-web-app rel="manifest" href="manifest.webmanifest" />
+  <link data-web-app rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -79,7 +82,11 @@
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
-            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
+            <div class="btn-group launch-group">
+              <button id="btn-fullscreen" type="button" class="btn" hidden aria-label="Full screen">⛶</button>
+              <button id="btn-continue" type="button" class="btn btn-primary" hidden></button>
+              <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -127,6 +134,7 @@
             <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
             <button id="btn-toggle-mute" type="button" class="btn">Audio: ON</button>
             <button id="btn-toggle-music" type="button" class="btn">Music: ON</button>
+            <button id="btn-toggle-haptics" type="button" class="btn" hidden>Vibration: ON</button>
           </div>
           <div class="action-row" style="margin-top:18px;">
             <button id="btn-abort-run" type="button" class="btn">END RUN &amp; BANK CORES</button>
@@ -146,6 +154,7 @@
             <div class="badge">SEED <strong id="go-seed">—</strong></div>
           </div>
           <div id="go-stats" class="summary-grid"></div>
+          <div id="go-leaderboard" hidden></div>
           <p id="go-unlock-banner" class="card-meta" style="font-size:14px;margin:8px 0 16px;"></p>
           <div class="action-row">
             <div class="btn-group">

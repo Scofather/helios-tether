@@ -1,4 +1,6 @@
 export const SAVE_KEY = 'mable:helios-tether';
+export const RUN_KEY = 'mable:helios-tether:run';
+export const MAX_WAVE_RETRIES = 3;
 
 export const WORKSHOP_ITEMS = {
   hull: {
@@ -63,6 +65,7 @@ export function createDefaultSave() {
       reduceFlash: false,
       muted: false,
       musicOff: false,
+      hapticsOff: false,
     },
   };
 }
@@ -118,6 +121,7 @@ export function loadSave(storageLike = undefined) {
         reduceFlash: Boolean(s.rf),
         muted: Boolean(s.m),
         musicOff: Boolean(s.mo),
+        hapticsOff: Boolean(s.ho),
       },
     };
   } catch (_) {
@@ -150,6 +154,7 @@ export function writeSave(saveData, storageLike = undefined) {
         rf: saveData.settings?.reduceFlash ? 1 : 0,
         m: saveData.settings?.muted ? 1 : 0,
         mo: saveData.settings?.musicOff ? 1 : 0,
+        ho: saveData.settings?.hapticsOff ? 1 : 0,
       },
     };
     const serialized = JSON.stringify(compact);
@@ -225,4 +230,46 @@ export function recordRunResult(saveData, { score, wave, tetherKills, seed = '',
   }
 
   return { save: next, earnedCores, unlockedNow };
+}
+
+// --- INTERRUPTED RUN --- one small snapshot per wave start, so a closed tab costs a wave, not the run
+
+function resolveStorage(storageLike) {
+  if (storageLike !== undefined) return storageLike;
+  return typeof window !== 'undefined' ? window.localStorage : null;
+}
+
+export function writeCheckpoint(checkpoint, storageLike = undefined) {
+  try {
+    const target = resolveStorage(storageLike);
+    if (!target) return false;
+    // Emptied rather than removed: hosts only have to support getItem/setItem
+    target.setItem(RUN_KEY, checkpoint ? JSON.stringify({ v: 1, ...checkpoint }) : '');
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/** Returns a checkpoint with every field checked, or null. `maxRanks` maps upgrade id -> rank cap. */
+export function loadCheckpoint(maxRanks, storageLike = undefined) {
+  try {
+    const raw = resolveStorage(storageLike)?.getItem(RUN_KEY);
+    if (!raw || raw.length > 1024) return null;
+    const p = JSON.parse(raw);
+    const numbers = ['wave', 'score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'hp', 'shield', 'time', 'tries'];
+    if (p?.v !== 1 || !numbers.every((k) => Number.isFinite(p[k]) && p[k] >= 0)) return null;
+    if (p.wave < 2 || p.wave > 999 || p.hp <= 0 || p.nextLevelFlux < 1) return null;
+    if (typeof p.seed !== 'string' || !/^[A-Z0-9-]{1,24}$/.test(p.seed)) return null;
+    if (!['vanguard', 'scythe', 'bastion'].includes(p.chassisId)) return null;
+    const upgrades = {};
+    for (const [id, rank] of Object.entries(p.upgrades || {})) {
+      if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
+    }
+    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
+    for (const k of numbers) clean[k] = p[k];
+    return clean;
+  } catch (_) {
+    return null;
+  }
 }

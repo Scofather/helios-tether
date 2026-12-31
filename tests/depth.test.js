@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../src/game.js';
-import { createEnemy, stepEnemyAI, getBeamSegment, beamHitsCircle } from '../src/enemies.js';
-import { getThreatLevel, getDailySeedString } from '../src/director.js';
-import { createDefaultSave, loadSave, writeSave, recordRunResult, SAVE_KEY } from '../src/storage.js';
+import { createGame, getChainMultiplier } from '../src/game.js';
+import { createEnemy, stepEnemyAI, applyDamageToEnemy, getBeamSegment, beamHitsCircle } from '../src/enemies.js';
+import { buildWavePlan, getThreatLevel, getDailySeedString } from '../src/director.js';
+import { createDefaultSave, loadSave, writeSave, recordRunResult, SAVE_KEY, RUN_KEY, MAX_WAVE_RETRIES } from '../src/storage.js';
 import { readGamepad } from '../src/gamepad.js';
 import { splitFrame, parseSeedParam, formatDuration, buildShareText, getDeathTip } from '../src/session.js';
 import { simulateRun } from '../scripts/simulate.js';
@@ -217,4 +217,105 @@ test('session helpers: frame splitting, challenge links, share text and tips', (
   assert.match(getDeathTip('Haste Aegis Lancer'), /Lancer/);
   assert.match(getDeathTip('Splitter Micro-Shard'), /no shards/);
   assert.ok(getDeathTip('').length > 0);
+});
+
+function clearWave(game) {
+  game.state.pendingSpawns = [];
+  game.state.enemies = [];
+  const wave = game.state.wave;
+  for (let i = 0; i < 80 && game.state.wave === wave; i++) game.step(1 / 60, {});
+}
+
+test('an interrupted run resumes at its wave with its build, a limited number of times', () => {
+  const storage = makeMemoryStorage();
+  const first = createGame({ storage });
+  first.startRun('scythe', { seed: 'RESUME-1' });
+  assert.equal(first.getResumable(), null, 'nothing to resume on wave 1');
+  first.state.acquiredUpgrades = { nanite_repair: 2 };
+  first.recomputeStats();
+  first.state.score = 4000;
+  first.state.ship.hp = 55;
+  clearWave(first);
+  assert.ok(storage.getItem(RUN_KEY).length < 1024);
+
+  for (let i = 0; i < MAX_WAVE_RETRIES; i++) {
+    const reloaded = createGame({ storage });
+    assert.equal(reloaded.getResumable().wave, 2);
+    assert.equal(reloaded.resumeRun(), true);
+    const { state } = reloaded;
+    assert.equal(state.seed, 'RESUME-1');
+    assert.equal(state.chassisId, 'scythe');
+    assert.equal(state.wave, 2);
+    assert.equal(state.ship.maxHp, 120);
+    assert.equal(state.ship.hp, first.state.ship.hp);
+    assert.ok(state.score >= 4000);
+    assert.equal(reloaded.getSave().solarCores, 0, 'continuing pays nothing yet');
+  }
+
+  const last = createGame({ storage });
+  assert.equal(last.getResumable(), null, 'the same wave cannot be reloaded forever');
+  last.startRun('vanguard');
+  assert.ok(last.getSave().solarCores > 40, 'the old run is paid out');
+  assert.equal(last.getSave().runs, 1);
+  last.abandonRun();
+  assert.equal(createGame({ storage }).getResumable(), null);
+});
+
+test('damaged or tampered run snapshots are ignored', () => {
+  const good = {
+    v: 1, seed: 'A-1', chassisId: 'vanguard', wave: 4, score: 1, kills: 1, tetherKills: 0, cleanSevers: 0, bestChain: 0,
+    level: 2, flux: 0, nextLevelFlux: 90, hp: 50, shield: 0, time: 60, tries: 0, upgrades: { razor_filament: 99, bogus: 1 },
+  };
+  const load = (raw) => {
+    const storage = makeMemoryStorage();
+    storage.setItem(RUN_KEY, raw);
+    return createGame({ storage }).getResumable();
+  };
+  assert.deepEqual(load(JSON.stringify(good)).upgrades, { razor_filament: 3 });
+  for (const bad of ['', 'nope', 'null', JSON.stringify({ ...good, hp: 0 }), JSON.stringify({ ...good, wave: 'x' }), JSON.stringify({ ...good, seed: '<b>' })]) {
+    assert.equal(load(bad), null);
+  }
+  assert.doesNotThrow(() => createGame({ storage: { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } } }).startRun());
+});
+
+test('tether kills chain for score, up to double, and the chain lapses', () => {
+  assert.equal(getChainMultiplier(1), 1);
+  assert.equal(getChainMultiplier(99), 2);
+  const game = startGame();
+  const { ship, core } = game.state;
+  const victims = [0.35, 0.5, 0.65].map((t) => {
+    const e = createEnemy('swarmer', ship.x + (core.x - ship.x) * t, ship.y);
+    e.hp = 1;
+    return e;
+  });
+  game.state.enemies = victims;
+  game.state.pendingSpawns = [{ type: 'swarmer', delay: 999, scale: 1 }];
+  game.step(1 / 60, {});
+  assert.equal(game.state.chain, 3);
+  assert.equal(game.state.score, 30 + 33 + 36);
+  for (let i = 0; i < 60 * 3; i++) game.step(1 / 60, {});
+  assert.equal(game.state.chain, 0);
+  assert.equal(game.state.bestChain, 3);
+});
+
+test('umbra weaver: wave 9 boss, veiled against bolts until the tether tears it, rings leave a gap', () => {
+  assert.deepEqual([3, 6, 9, 12, 18].map((w) => buildWavePlan(w).bossType),
+    ['boss_warden', 'boss_leviathan', 'boss_umbra', 'boss_leviathan', 'boss_umbra']);
+  const boss = createEnemy('boss_umbra', 640, 200);
+  assert.equal(applyDamageToEnemy(boss, 100, 'cannon').dealt, 20);
+  applyDamageToEnemy(boss, 10, 'tether');
+  assert.equal(applyDamageToEnemy(boss, 100, 'cannon').dealt, 100);
+
+  boss.attackTimer = 0.01;
+  const context = { ship: { x: 640, y: 600 }, core: { x: 500, y: 600, radius: 20, mode: 'orbit' } };
+  const ring = stepEnemyAI(boss, context, 1 / 60).projectiles;
+  assert.ok(ring.length >= 20 && ring.length < 26, `ring should have an opening, got ${ring.length} of 26`);
+
+  const game = startGame();
+  const puller = createEnemy('boss_umbra', 640, 100);
+  puller.pullTimer = 1;
+  game.state.enemies = [puller];
+  const y = game.state.ship.y;
+  for (let i = 0; i < 30; i++) game.step(1 / 60, {});
+  assert.ok(game.state.ship.y < y - 50, 'the pull drags an idle ship in');
 });
