@@ -20,6 +20,29 @@ async function fly(player, turn, thumb) {
   await player.holdKeys([KEYS.x[x], KEYS.y[y]].filter(Boolean), 1000);
 }
 
+// Some screens take minutes of good play to reach. These run in the page and set up the moment just before,
+// so that the game itself opens the screen. Each is repeated until it does, so it must be safe to run twice.
+const skipTo = {
+  bossWaveCleared() {
+    const { state } = window.__HELIOS_GAME__;
+    state.isBossWave = true;
+    state.pendingSpawns = [];
+    state.enemies = [];
+  },
+  lastWingLost() {
+    const { night } = window.__LANTERN__;
+    night.lives = 1;
+    night.inv = 0;
+    night.hurt('playtest');
+  },
+  bossBeaten() {
+    const { night } = window.__LANTERN__;
+    night.practice = null;
+    if (night.boss) night.bossBeaten();
+    else Object.assign(night, { watch: 2, watchTime: 999 }); // the last watch is over, so the boss comes
+  },
+};
+
 const helios = {
   name: 'Helios Tether',
   path: '/index.html?seed=PLAYTEST',
@@ -58,7 +81,9 @@ const helios = {
     await player.pause({ button: '#tb-pause', name: 'paused', scope: '#overlay-pause', mode: 'paused' });
     await player.press('#btn-resume-run');
     await player.resumed();
-    await player.pause({ button: '#tb-pause', mode: 'paused' });
+    await player.skip(skipTo.bossWaveCleared, { mode: 'pact', name: 'pact', scope: '#overlay-pact' });
+    await player.press('#pact-cards button');
+    await player.pause({ button: '#tb-pause', name: 'paused with a pact', scope: '#overlay-pause', mode: 'paused' });
     await player.press('#btn-abort-run');
     await player.look('run over', '#overlay-gameover');
     await player.press('#btn-go-hangar');
@@ -98,6 +123,15 @@ const lantern = {
     await player.look('folding screen', '#map');
     await player.press('#back');
     await player.look('title after a night', '#title');
+    await player.press('#begin');
+    await player.skip(skipTo.lastWingLost, { mode: 'end', name: 'night over', scope: '#end' });
+    await player.press('#again');
+    // A first dawn pays a charm, and the folding screen then shows the saved land
+    await player.skip(skipTo.bossBeaten, { mode: 'end', name: 'dawn', scope: '#end' });
+    await player.press('#again');
+    await player.look('charm', '#charm');
+    await player.press('#choices button');
+    await player.look('folding screen (one land saved)', '#map');
   },
 };
 

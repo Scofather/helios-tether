@@ -114,6 +114,21 @@ function createPlayer({ page, touch, cdp, game, seconds, shoot }) {
     throw new Error(`expected the game to be "${mode}", but it is "${(await status()).mode}"`);
   }
 
+  // Brings on a screen that takes long play to reach, by way of one of the set-ups in games.js
+  async function skip(setUp, { mode, name, scope }) {
+    for (let i = 0; i < 80; i++) {
+      const now = (await status()).mode;
+      if (now === mode) {
+        await look(name, scope);
+        return;
+      }
+      if (now === 'playing') await page.evaluate(setUp);
+      else if (game.interruptions[now]) await backToPlay();
+      await wait(100);
+    }
+    throw new Error(`the "${name}" screen did not come up; the game is "${(await status()).mode}"`);
+  }
+
   // Gets past level-ups, charms and lost runs, looking at each kind once
   async function backToPlay() {
     for (let i = 0; i < 40; i++) {
@@ -137,6 +152,7 @@ function createPlayer({ page, touch, cdp, game, seconds, shoot }) {
     screens,
     look,
     press,
+    skip,
     key: (code) => page.keyboard.press(code),
     async holdKeys(codes, ms) {
       for (const code of codes) await page.keyboard.down(code);

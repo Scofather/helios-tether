@@ -24,4 +24,5 @@
 - Plain JavaScript, to match the repo.
 - Playwright is the only development dependency. `npm test` does not need it.
 - The 44px limit is the size the games' own phone styles already use.
+- Helios's pact and Lantern's night over, dawn and charm take minutes of good play. The playtest sets up the moment just before, through the hooks the games already expose, and the game opens the screen itself.
 - Not added to CI: a full run takes minutes and is for reading, not gating.
