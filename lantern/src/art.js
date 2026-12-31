@@ -699,6 +699,7 @@ export function createPainter(canvas) {
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
     for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
+    if (s.job === 'windows' && dawn === 0) for (const o of scene.items) if (o.k === 'house') windows(o, s.plants[o.i]);
     if (s.boat && dawn === 0) boatRoute(s, s.boat);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
@@ -845,6 +846,35 @@ export function createPainter(canvas) {
     g.globalAlpha = 1;
     shape(g, curve([[-34, -26], [-28, -19], [-34, -12], [-40, -19], [-34, -26]], 4), b.glow > 0 ? '#fff0b0' : '#ffb347');
     g.restore();
+  }
+
+  // Lit, two warm windows. Out, a faint roofline, so the street can always be found.
+  function windows(o, h) {
+    if (!h || h.ash || h.fire > 0) return;
+    g.save();
+    g.translate(o.x, o.y);
+    g.scale(o.size, o.size);
+    for (const a of [-24, 24]) {
+      const flicker = h.snuff > 0 ? 0.55 + sin(t * 40) * 0.4 : 1;
+      g.globalAlpha = 1;
+      g.fillStyle = h.on ? '#8a4a20' : '#1d1430';
+      g.fillRect(a - 13, -12, 26, 30);
+      g.globalAlpha = h.on ? flicker : 0.32 + sin(t * 2.2 + o.i) * 0.1;
+      g.fillStyle = h.on ? '#ffe48f' : '#c98a4a';
+      for (const [q, r] of [[-11, -10], [2, -10], [-11, 5], [2, 5]]) g.fillRect(a + q, r, 9, 11);
+    }
+    if (!h.on) {
+      g.globalAlpha = 0.38;
+      g.strokeStyle = '#ffb347';
+      g.lineWidth = 2.5;
+      g.setLineDash([5, 8]);
+      g.beginPath();
+      for (const [x, y] of [[-66, -20], [-42, -38], [-30, -74], [30, -74], [42, -38], [66, -20]]) g.lineTo(x, y);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+    g.globalAlpha = 1;
   }
 
   function smoulder(o) {

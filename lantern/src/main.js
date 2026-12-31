@@ -70,7 +70,7 @@ function buzz(pattern) {
 }
 
 function report(type, d) {
-  audio.play(type);
+  audio.play(type, d);
   const { fx } = painter;
   if (type === 'hint') {
     if (save.hints.includes(d.key)) return;
@@ -92,6 +92,8 @@ function report(type, d) {
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
+  else if (type === 'window' && d.all) { fx.ring(d.x, d.y, 200, '#ffe48f'); buzz([15, 40, 15]); }
+  else if (type === 'scorching') { say('Not beside a house! If it burns, it costs you a wing.', 3, true); buzz(30); }
   else if (type === 'landed') { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }

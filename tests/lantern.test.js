@@ -125,7 +125,7 @@ test('each newcomer does its own thing', () => {
 });
 
 test('street lamps catch from the lantern and burn out', () => {
-  const { s, run, seen } = night({ land: 3 });
+  const { s, run, seen } = night({ land: 3, endless: true });
   assert.equal(s.posts.length, 4);
   const [p] = s.posts;
   assert.equal(s.litAt(p.x, p.y), 0);
@@ -688,4 +688,62 @@ test('marsh: one sweep of the lantern across the boat clears its riders', () => 
     s.step(1 / 60);
   }
   assert.equal(s.foes.length, 0);
+});
+
+test('city: passing lights a house, monsters put it out, and a whole street hurries the moon', () => {
+  const { s, run, seen } = night({ land: 3 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  assert.equal(s.houses().length, 8);
+  assert.equal(s.posts.length, 0);
+  const crawl = s.moonPace();
+  assert.ok(crawl > 0 && crawl < 0.5);
+  const [h] = s.houses();
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: h.x + 20, y: h.y });
+  Object.assign(s.lamp, { x: h.x + 100, y: h.y });
+  run(0.1);
+  assert.equal(h.on, true);
+  assert.equal(s.litAt(h.x, h.y - 14), 1);
+
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: 700, y: 280 });
+  Object.assign(s.lamp, { x: 700, y: 380 });
+  const f = s.addFoe('crawler', h.x + 90, h.y);
+  f.id *= 3; // the ones that go for windows
+  run(5);
+  assert.equal(h.on, false);
+  assert.equal(seen('snuffed'), 1);
+  for (const o of s.houses()) o.on = true;
+  assert.ok(s.moonPace() > 1.15);
+  assert.equal(night({ land: 3, endless: true }).s.moonPace(), 1);
+});
+
+test('city: only a careless lantern burns a house; it costs one wing and never shines again', () => {
+  const { s, run, seen } = night({ land: 3 });
+  s.spawnT = 1e9;
+  const [h] = s.houses();
+  const grass = s.plants.find((p) => p.burns && !p.house);
+  Object.assign(grass, { x: h.x + 60, y: h.y, fire: 7 });
+  const lives = s.lives;
+  for (const o of [s.moth, s.aim]) Object.assign(o, { x: 900, y: 280 });
+  run(6);
+  assert.equal(h.fire <= 0 && !h.ash, true, 'fire in the grass leaves houses alone');
+  s.foes = [];
+  s.spawnT = 1e9;
+  Object.assign(s.lamp, { x: h.x, y: h.y - 16, vx: 0, vy: 0 });
+  s.toggle();
+  run(0.8);
+  assert.equal(seen('scorching'), 1, 'there is time to pull it away');
+  run(1.2);
+  assert.equal(s.lives, lives);
+  run(1);
+  assert.equal(s.lives, lives - 1);
+  s.toggle();
+  s.spawnT = 1e9;
+  run(8);
+  assert.equal(h.ash, true);
+  assert.equal(s.lives, lives - 1);
+  for (const o of s.houses()) o.on = !o.ash;
+  assert.ok(s.moonPace() < 1.05, 'burning houses is no shortcut');
+  const back = createNight({ land: 3, width: 1240, from: s.snapshot() });
+  assert.deepEqual(back.houses().map((o) => o.on), s.houses().map((o) => !o.ash));
 });

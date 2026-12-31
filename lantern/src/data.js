@@ -42,7 +42,9 @@ export const LANDS = [
     decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
   },
   {
-    id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4,
+    id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4, job: 'windows',
+    // Where its houses stand, as shares of the land. Anything past the last one is a stone.
+    street: [[0.1, 0.34], [0.3, 0.2], [0.55, 0.2], [0.8, 0.27], [0.9, 0.56], [0.68, 0.74], [0.42, 0.68], [0.17, 0.77]],
     mix: [[['crawler', 2], ['crow', 2], ['angler', 1]], [['crawler', 2], ['crow', 2], ['mask', 2], ['angler', 1]], [['crawler', 2], ['mask', 2], ['snuffer', 1], ['crow', 2], ['angler', 1]]],
     bands: ['#ecc078', '#d49c6c', '#b57a86', '#94668f'], edge: '#ffe9b8', shade: '#3f2a5c', trunk: '#4a3270', soft: '#6f5196', bloom: '#ffb84d', top: '#ffe2a4', night: '#0b0812', tint: '#7d5a94',
     decor: ['house', 'grass', 'house', 'stone', 'house', 'grass'],
@@ -72,11 +74,18 @@ export const CHARMS = {
 
 /** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1. */
 export function layScenery(land, width) {
-  const { decor } = LANDS[land];
-  return Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
+  const { decor, street } = LANDS[land];
+  const items = Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
     i, k: decor[i % decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
     u: (i * 0.7549 + 0.12 + land * 0.17) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
   }));
+  if (street) {
+    items.filter((o) => o.k === 'house').forEach((o, n) => {
+      if (street[n]) Object.assign(o, { u: street[n][0], y: WORLD_H * street[n][1] });
+      else o.k = 'stone';
+    });
+  }
+  return items;
 }
 export const BURNS = new Set(['grass', 'reed', 'tree', 'pine', 'house', 'spire']);
 

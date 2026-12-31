@@ -532,7 +532,9 @@ const LANDS = [
     decor: ['reed', 'lily', 'reed', 'pool', 'grass', 'lily'],
   },
   {
-    id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4,
+    id: 'city', name: 'The Paper City', boss: 'twins', bossHint: 'Two of them, and one light.', posts: 4, job: 'windows',
+    // Where its houses stand, as shares of the land. Anything past the last one is a stone.
+    street: [[0.1, 0.34], [0.3, 0.2], [0.55, 0.2], [0.8, 0.27], [0.9, 0.56], [0.68, 0.74], [0.42, 0.68], [0.17, 0.77]],
     mix: [[['crawler', 2], ['crow', 2], ['angler', 1]], [['crawler', 2], ['crow', 2], ['mask', 2], ['angler', 1]], [['crawler', 2], ['mask', 2], ['snuffer', 1], ['crow', 2], ['angler', 1]]],
     bands: ['#ecc078', '#d49c6c', '#b57a86', '#94668f'], edge: '#ffe9b8', shade: '#3f2a5c', trunk: '#4a3270', soft: '#6f5196', bloom: '#ffb84d', top: '#ffe2a4', night: '#0b0812', tint: '#7d5a94',
     decor: ['house', 'grass', 'house', 'stone', 'house', 'grass'],
@@ -562,11 +564,18 @@ const CHARMS = {
 
 /** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1. */
 function layScenery(land, width) {
-  const { decor } = LANDS[land];
-  return Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
+  const { decor, street } = LANDS[land];
+  const items = Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
     i, k: decor[i % decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
     u: (i * 0.7549 + 0.12 + land * 0.17) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
   }));
+  if (street) {
+    items.filter((o) => o.k === 'house').forEach((o, n) => {
+      if (street[n]) Object.assign(o, { u: street[n][0], y: WORLD_H * street[n][1] });
+      else o.k = 'stone';
+    });
+  }
+  return items;
 }
 const BURNS = new Set(['grass', 'reed', 'tree', 'pine', 'house', 'spire']);
 
@@ -828,6 +837,7 @@ const FIRE_SECONDS = 7;
 const CAMPFIRE_SECONDS = 22;
 const CROSSING_SECONDS = 17; // for a boat nobody bothers and the light never leaves
 const STERN_LAMP_SECONDS = 3; // how long a boat's own lamp keeps going once your light has touched it
+const SNUFF_SECONDS = 1.3; // how long one of them needs at a window to put it out
 const MOON_PACE = [0.4, 0.6, 0.85, 1.15]; // by how many campfires burn
 const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
@@ -882,6 +892,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.lights = () => [
     { x: s.lamp.x, y: s.lamp.y, r: lightRadius() },
     ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * (p.camp ? 0.5 + p.lit * 0.5 : Math.min(1, p.lit)) })),
+    ...s.plants.filter((p) => p.on && p.house).map((p) => ({ x: p.x, y: p.y - 14, r: 74 })),
     ...s.plants.filter((p) => p.fire > 0).map((p) => ({ x: p.x, y: p.y - 18, r: 132 * Math.min(1, p.fire, (FIRE_SECONDS - p.fire) * 2 + 0.3) })),
   ];
 
@@ -904,9 +915,46 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.job = (!endless && LANDS[land].job) || '';
   s.moonPace = () => {
     if (!s.job || s.boss) return 1;
+    if (s.job === 'windows') {
+      const lit = s.houses().filter((h) => h.on).length / s.houses().length;
+      return 0.4 + lit * 0.65 + (lit === 1 ? 0.15 : 0);
+    }
     if (s.job === 'boat') return s.boat?.v > 0 ? 0.4 + s.boat.v : 0.4;
     return MOON_PACE[s.posts.filter((p) => p.lit > 0).length];
   };
+
+  // Every house counts, burned ones too: a burned house is a window that will never shine again
+  s.houses = () => s.plants.filter((p) => p.house);
+  function stepHouses(dt) {
+    if (s.job !== 'windows') return;
+    const { moth, lamp } = s;
+    for (const h of s.plants) {
+      if (!h.house || h.ash || h.fire > 0) continue;
+      const y = h.y - 14;
+      if (h.heat <= 0) h.warned = false;
+      else if (h.heat > 0.2 && !h.warned) {
+        h.warned = true;
+        emit('scorching', { x: h.x, y });
+      }
+      if (h.on) {
+        const near = s.foes.some((f) => (f.k === 'crawler' || f.k === 'blotling') && Math.hypot(f.x - h.x, f.y - y) < 48);
+        h.snuff = near ? h.snuff + dt / SNUFF_SECONDS : 0;
+        if (h.snuff < 1) continue;
+        h.on = false;
+        h.snuff = 0;
+        emit('snuffed', { x: h.x, y });
+        hint('snuffed', 'They put the windows out. Keep them off the houses.');
+      } else if (!s.foes.some((f) => f.k !== 'angler' && Math.hypot(f.x - h.x, f.y - y) < 40) && (s.lampTouches(h.x, y, 40) || (!s.down && Math.hypot(moth.x - h.x, moth.y - y) < 46))) {
+        h.on = true;
+        const all = s.houses().filter((o) => !o.ash).every((o) => o.on);
+        emit('window', { x: h.x, y, all, lit: s.houses().filter((o) => o.on).length });
+        if (all && s.shone !== s.watch) {
+          s.shone = s.watch; // once a watch, a whole street of light gives some back
+          s.fuel = Math.min(1, s.fuel + 0.3);
+        }
+      }
+    }
+  }
 
   // One paper boat a watch, from one shore to the other. Even watches go right, odd ones go left.
   function launchBoat() {
@@ -945,6 +993,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   }
 
   function placePosts() {
+    s.posts = [];
+    if (s.job === 'windows') return; // the windows are its street lamps
     if (s.job === 'fires') {
       s.posts = [[0.18, 0.34], [0.82, 0.3], [0.5, 0.68]].map(([u, v]) => ({ x: W * u, y: H * v, lit: from ? 1 : 0, camp: true }));
       return;
@@ -953,7 +1003,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
   function plantLand() {
-    s.plants = layScenery(s.land, W).map((o) => ({ i: o.i, x: o.u * W, y: o.y, burns: BURNS.has(o.k), heat: 0, fire: 0, ash: false }));
+    s.plants = layScenery(s.land, W).map((o) => ({ i: o.i, x: o.u * W, y: o.y, burns: BURNS.has(o.k), house: o.k === 'house', on: !!from && s.job === 'windows', snuff: 0, heat: 0, fire: 0, ash: false }));
   }
   plantLand();
 
@@ -967,7 +1017,10 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   if (from) {
     // Picks up at the start of the watch the page was closed in
     for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath', 'freed']) s[k] = from[k];
-    for (const i of from.ash) if (s.plants[i]) s.plants[i].ash = true;
+    for (const i of from.ash) if (s.plants[i]) {
+      s.plants[i].ash = true;
+      s.plants[i].on = false;
+    }
     s.scorched = from.ash.length;
     s.lives = Math.min(from.lives, maxLives());
     s.inv = 2;
@@ -1126,8 +1179,13 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     p.heat = 0;
     p.bite = 0;
     p.spread = false;
+    p.on = false;
     s.scorched += 1;
     emit('ignite', { x: p.x, y: p.y });
+    if (p.house && s.job === 'windows') {
+      s.inv = 0; // someone lived there: nothing shields you from this one
+      s.hurt('house');
+    }
   }
   function stepFire(dt) {
     const dry = omen === 'drought';
@@ -1136,8 +1194,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       if (!p.burns || p.ash) continue;
       if (p.fire <= 0) {
         const near = s.down && Math.hypot(p.x - lamp.x, p.y - 16 - lamp.y) < 58;
-        p.heat = clamp(p.heat + (near ? dt / (dry ? 0.9 : 1.8) : -dt), 0, 1);
-        if (near && p.heat > 0.25) hint('scorch', 'Paper burns. Leave the lantern there and it will catch.');
+        p.heat = clamp(p.heat + (near ? dt / (dry ? 0.9 : p.house && s.job ? 2.6 : 1.8) : -dt), 0, 1);
+        if (near && p.heat > 0.25 && !(p.house && s.job)) hint('scorch', 'Paper burns. Leave the lantern there and it will catch.');
         if (p.heat >= 1) ignite(p);
         continue;
       }
@@ -1152,7 +1210,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       if (!p.spread && p.fire < FIRE_SECONDS - (dry ? 1.2 : 2.4)) {
         p.spread = true;
         const reach = (dry ? 175 : 115) + s.wind.on * 60;
-        for (const o of s.plants) if (o.burns && !o.ash && o.fire <= 0 && Math.hypot(o.x - p.x, o.y - p.y) < reach) ignite(o);
+        for (const o of s.plants) if (o.burns && !(o.house && s.job) && !o.ash && o.fire <= 0 && Math.hypot(o.x - p.x, o.y - p.y) < reach) ignite(o);
       }
       if (p.fire <= 0) {
         p.ash = true;
@@ -1231,6 +1289,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.watchTime += dt * s.moonPace();
     if (s.job === 'fires' && s.time > 3) hint('fires', 'Light the campfires. The more that burn, the faster the night goes.');
     if (s.job === 'boat' && s.time > 3) hint('boat', 'The paper boat moves only in your light. See it across.');
+    if (s.job === 'windows' && s.time > 3) hint('windows', 'Light the windows. The brighter the street, the faster the night.');
     const step = s.watch % 3;
     const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
@@ -1272,7 +1331,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.82 + s.land * 0.05);
     const lured = s.down && s.downTime < LURE_SECONDS && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
     const boarding = s.boat && !lured && f.k === 'crawler' && f.id % 3 === 0;
-    const target = boarding ? s.boat : lured || f.k === 'snuffer' ? lamp : moth;
+    const home = s.job === 'windows' && !s.boss && !lured && f.k === 'crawler' && f.id % 3 === 0 && s.plants.reduce((a, h) => (h.house && h.on && (!a || Math.hypot(h.x - f.x, h.y - 14 - f.y) < Math.hypot(a.x - f.x, a.y - 14 - f.y)) ? h : a), null);
+    const target = home ? { x: home.x, y: home.y - 14 } : boarding ? s.boat : lured || f.k === 'snuffer' ? lamp : moth;
     const ax = target.x - f.x;
     const ay = target.y - f.y;
     const d = Math.hypot(ax, ay) || 1;
@@ -1285,7 +1345,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     if (f.k === 'crawler' || f.k === 'blotling') {
       const a = Math.atan2(ay, ax) + Math.sin(s.time * f.sp * 2 + f.id * 7) * 0.55;
       const v = pace * (lured ? 1.28 : 1);
-      if (d > (boarding ? 32 : lured ? 54 : 0)) [vx, vy] = [Math.cos(a) * v, Math.sin(a) * v];
+      if (d > (boarding || home ? 32 : lured ? 54 : 0)) [vx, vy] = [Math.cos(a) * v, Math.sin(a) * v];
     } else if (f.k === 'crow') {
       if (f.dive > 0) {
         f.dive -= dt;
@@ -1369,7 +1429,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     }
     const v = s.lampSpeed();
     // Busy with the boat, they are easy to hit: the string swings wide of whatever is close in
-    const open = boarding && d < 60 ? 34 : 0;
+    const open = (boarding || home) && d < 60 ? 34 : 0;
     if (f.cd <= 0 && s.lampStrikes(f.x, f.y, f.r + open)) s.hitFoe(f, lamp.vx / v, lamp.vy / v);
     else if (s.down && has('hotGlass') && Math.hypot(f.x - lamp.x, f.y - lamp.y) < 84) {
       f.burn += dt;
@@ -1485,6 +1545,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     stepFire(dt);
     stepMoths(dt);
     stepBoat(dt);
+    stepHouses(dt);
     if (s.mode !== 'play') return;
     for (const f of [...s.foes]) if (!f.dead) stepFoe(f, dt);
     s.foes = s.foes.filter((f) => !f.dead);
@@ -2395,6 +2456,7 @@ function createPainter(canvas) {
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
     for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
+    if (s.job === 'windows' && dawn === 0) for (const o of scene.items) if (o.k === 'house') windows(o, s.plants[o.i]);
     if (s.boat && dawn === 0) boatRoute(s, s.boat);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
@@ -2541,6 +2603,35 @@ function createPainter(canvas) {
     g.globalAlpha = 1;
     shape(g, curve([[-34, -26], [-28, -19], [-34, -12], [-40, -19], [-34, -26]], 4), b.glow > 0 ? '#fff0b0' : '#ffb347');
     g.restore();
+  }
+
+  // Lit, two warm windows. Out, a faint roofline, so the street can always be found.
+  function windows(o, h) {
+    if (!h || h.ash || h.fire > 0) return;
+    g.save();
+    g.translate(o.x, o.y);
+    g.scale(o.size, o.size);
+    for (const a of [-24, 24]) {
+      const flicker = h.snuff > 0 ? 0.55 + sin(t * 40) * 0.4 : 1;
+      g.globalAlpha = 1;
+      g.fillStyle = h.on ? '#8a4a20' : '#1d1430';
+      g.fillRect(a - 13, -12, 26, 30);
+      g.globalAlpha = h.on ? flicker : 0.32 + sin(t * 2.2 + o.i) * 0.1;
+      g.fillStyle = h.on ? '#ffe48f' : '#c98a4a';
+      for (const [q, r] of [[-11, -10], [2, -10], [-11, 5], [2, 5]]) g.fillRect(a + q, r, 9, 11);
+    }
+    if (!h.on) {
+      g.globalAlpha = 0.38;
+      g.strokeStyle = '#ffb347';
+      g.lineWidth = 2.5;
+      g.setLineDash([5, 8]);
+      g.beginPath();
+      for (const [x, y] of [[-66, -20], [-42, -38], [-30, -74], [30, -74], [42, -38], [66, -20]]) g.lineTo(x, y);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+    g.globalAlpha = 1;
   }
 
   function smoulder(o) {
@@ -2779,6 +2870,9 @@ function createAudio() {
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
     grab: () => { hiss(700, 250, 0.2, 0.14); tone(220, 150, 0.22, 0.14); },
     landed: () => [2, 4, 6, 9].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.09)),
+    window: (d) => pluck(SCALE[2 + Math.min(7, d?.lit || 0)], 0.12),
+    snuffed: () => { hiss(1600, 500, 0.18, 0.12); tone(300, 170, 0.18, 0.1, 'sine'); },
+    scorching: () => [0, 0.16].forEach((at) => tone(620, 540, 0.12, 0.16, 'triangle', at)),
     fireout: () => { hiss(1400, 300, 0.45, 0.16); tone(330, 170, 0.3, 0.12, 'sine'); },
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
@@ -2812,7 +2906,7 @@ function createAudio() {
 
   return {
     wake,
-    play: (name) => on && PLAY[name]?.(),
+    play: (name, d) => on && PLAY[name]?.(d),
     setOn(v) {
       on = v;
       if (out) out.gain.value = v ? LEVEL : 0;
@@ -2906,7 +3000,7 @@ function buzz(pattern) {
 }
 
 function report(type, d) {
-  audio.play(type);
+  audio.play(type, d);
   const { fx } = painter;
   if (type === 'hint') {
     if (save.hints.includes(d.key)) return;
@@ -2928,6 +3022,8 @@ function report(type, d) {
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
+  else if (type === 'window' && d.all) { fx.ring(d.x, d.y, 200, '#ffe48f'); buzz([15, 40, 15]); }
+  else if (type === 'scorching') { say('Not beside a house! If it burns, it costs you a wing.', 3, true); buzz(30); }
   else if (type === 'landed') { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }

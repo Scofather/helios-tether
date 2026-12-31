@@ -76,6 +76,16 @@ export const PLAYERS = {
     PLAYERS.keen(s, rng);
     if (!s.job || s.boss) return;
     const m = s.moth;
+    if (s.job === 'windows') {
+      if (s.down && s.houses().some((h) => h.heat > 0.35)) s.toggle();
+      if (s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      const dark = s.houses().filter((h) => !h.on && !h.ash && h.fire <= 0).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];
+      if (!dark) return;
+      const d = Math.hypot(dark.x - m.x, dark.y - 14 - m.y) || 1;
+      s.aim.x = m.x + ((dark.x - m.x) / d) * 110 + (s.aim.x - m.x) * 0.35;
+      s.aim.y = m.y + ((dark.y - 14 - m.y) / d) * 110 + (s.aim.y - m.y) * 0.35;
+      return;
+    }
     if (s.job === 'boat') {
       const b = s.boat;
       if (!b || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
