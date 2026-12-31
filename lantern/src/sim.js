@@ -443,7 +443,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
         s.fuel = Math.min(1, s.fuel + 0.25);
         s.flock.push({ x: lost.x, y: lost.y, a: 0 });
         s.lost = null;
-        emit('freed', { x: lost.x, y: lost.y, freed: s.freed });
+        emit('freed', { x: lost.x, y: lost.y, freed: s.freed, who: s.watch % 3 });
       }
     }
     s.flock.forEach((f, i) => {

@@ -1,10 +1,16 @@
 import { LANDS, CHARMS, MOTHS_PER_NIGHT, OMENS } from './data.js';
+import { FOLK } from './folk.js';
 
 export const SAVE_KEY = 'lantern:save';
 
+const countBits = (n) => n.toString(2).split('1').length - 1;
+
 export const defaultSave = () => ({
   wings: LANDS.map(() => 0), // most wings left at dawn, per land; 0 means not saved yet
-  moths: LANDS.map(() => 0), // most lost moths brought home from each land
+  moths: LANDS.map(() => 0), // how many lost moths have come home from each land
+  folk: LANDS.map(() => 0), // which ones, a bit for each
+  met: LANDS.map(() => 0), // which have told you their story
+  lantern: '', // the village lantern you carry, or your own
   green: LANDS.map(() => false), // saved at least once without burning any of it
   daily: { day: 0, best: 0 },
   charms: [], best: 0, bestTime: 0, hints: [],
@@ -36,7 +42,12 @@ export function loadSave(storage) {
     d.wings = d.wings.map((_, i) => Math.min(4, num(p.wings?.[i])));
     // A land counts only if every one before it is saved
     for (let i = 1; i < d.wings.length; i++) if (!d.wings[i - 1]) d.wings[i] = 0;
-    d.moths = d.moths.map((_, i) => Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i])));
+    const everyone = (1 << MOTHS_PER_NIGHT) - 1;
+    // Saves from before the village only counted: the first ones lost are the ones who came home
+    d.folk = d.folk.map((_, i) => (num(p.folk?.[i]) & everyone) || (1 << Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i]))) - 1);
+    d.moths = d.folk.map(countBits);
+    d.met = d.met.map((_, i) => num(p.met?.[i]) & d.folk[i]);
+    d.lantern = LANDS.some(({ id }, i) => FOLK[id]?.lantern.id === p.lantern && d.moths[i] === MOTHS_PER_NIGHT) ? p.lantern : '';
     d.green = d.green.map((_, i) => p.green?.[i] === true && d.wings[i] > 0);
     d.daily = { day: num(p.daily?.day), best: num(p.daily?.best) };
     d.charms = Array.isArray(p.charms) ? [...new Set(p.charms)].filter((c) => Object.hasOwn(CHARMS, c)).slice(0, LANDS.length) : [];
@@ -66,9 +77,16 @@ export const allSaved = (save) => save.wings.every((w) => w > 0);
 /** Every land but the last pays one charm. Counted from what is saved, so closing the page cannot lose one. */
 export const charmsOwed = (save) => Math.max(0, Math.min(LANDS.length - 1, save.wings.filter(Boolean).length) - save.charms.length);
 
+/** A freed moth is home at once, whatever becomes of the night. Returns whether they are new to the village. */
+export function bringHome(save, land, who) {
+  if (save.folk[land] & (1 << who)) return false;
+  save.folk[land] |= 1 << who;
+  save.moths[land] = countBits(save.folk[land]);
+  return true;
+}
+
 /** Records a dawn. Returns whether this land is newly saved, which earns a charm. */
-export function recordDawn(save, land, wings, { freed = 0, scorched = 1 } = {}) {
-  save.moths[land] = Math.max(save.moths[land], freed);
+export function recordDawn(save, land, wings, { scorched = 1 } = {}) {
   if (!scorched) save.green[land] = true;
   const first = save.wings[land] === 0;
   save.wings[land] = Math.max(save.wings[land], Math.max(1, wings));

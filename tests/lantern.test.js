@@ -5,7 +5,9 @@ import vm from 'node:vm';
 import { createNight, rollCharms, createRng } from '../lantern/src/sim.js';
 import { LANDS, FOES, CHARMS, WATCH_SECONDS, WORLD_H, OMENS, BURNS, MOTHS_PER_NIGHT, layScenery, omenOf, dayNumber } from '../lantern/src/data.js';
 import { createBoss } from '../lantern/src/bosses.js';
-import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, mothsHome, recordDaily, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
+import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, mothsHome, bringHome, recordDaily, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
+import { FOLK } from '../lantern/src/folk.js';
+import { villageSpots } from '../lantern/src/village.js';
 import { createStick } from '../lantern/src/stick.js';
 import { playNight, charmsFor } from '../scripts/simulate-lantern.js';
 import { buildLantern } from '../scripts/build.js';
@@ -572,9 +574,12 @@ test('omens: everyone gets the same one each day, with the same charms, and each
 
 test('keepsakes: the best of each land is remembered, and one day at a time', () => {
   const save = defaultSave();
-  recordDawn(save, 0, 3, { freed: 2, scorched: 1 });
+  assert.equal(bringHome(save, 0, 0), true);
+  assert.equal(bringHome(save, 0, 2), true);
+  assert.equal(bringHome(save, 0, 2), false, 'already home');
+  recordDawn(save, 0, 3, { scorched: 1 });
   assert.deepEqual([save.moths[0], save.green[0]], [2, false]);
-  recordDawn(save, 0, 1, { freed: 1, scorched: 0 });
+  recordDawn(save, 0, 1, { scorched: 0 });
   assert.deepEqual([save.wings[0], save.moths[0], save.green[0]], [3, 2, true]);
   assert.equal(mothsHome(save), 2);
   assert.equal(recordDaily(save, 100, 50), true);
@@ -817,4 +822,37 @@ test('balance: every job is worth doing, but skipping it is not certain defeat',
   }
   assert.ok(wins.keeper > wins.keen * 1.3, JSON.stringify(wins));
   assert.ok(wins.keen > 0);
+});
+
+const stored = (data) => loadSave({ getItem: () => JSON.stringify(data) });
+
+test('village: earlier rescues move in, and what is stored is checked', () => {
+  const old = stored({ wings: [3, 0, 0, 0, 0], moths: [2, 1, 0, 0, 0] });
+  assert.deepEqual([old.folk, old.moths, old.lantern], [[3, 1, 0, 0, 0], [2, 1, 0, 0, 0], '']);
+  const now = stored({ moths: [9, 0, 0, 0, 0], folk: [5, 0, 0, 0, 0], met: [7, 7], lantern: 'orchard' });
+  assert.deepEqual([now.folk[0], now.moths[0], now.met[0], now.met[1], now.lantern], [5, 2, 5, 0, ''], 'the lantern needs all three');
+  assert.equal(stored({ folk: [7], lantern: 'orchard' }).lantern, 'orchard');
+  assert.equal(stored({ folk: [7], lantern: '__proto__' }).lantern, '');
+});
+
+test('village: each moth is lost in their own watch, and is there to talk to once home', () => {
+  const n = night();
+  n.s.inv = 1e9;
+  Object.assign(n.s.lamp, { x: n.s.lost.x, y: n.s.lost.y });
+  Object.assign(n.s.moth, { x: n.s.lost.x + 40, y: n.s.lost.y });
+  Object.assign(n.s.aim, { x: n.s.lost.x + 40, y: n.s.lost.y });
+  n.run(2.5);
+  assert.equal(n.events.find(([t]) => t === 'freed')[1].who, 0);
+
+  const save = defaultSave();
+  assert.equal(villageSpots(save, 1240).length, 0);
+  bringHome(save, 0, 2);
+  assert.deepEqual(villageSpots(save, 1240).map((o) => o.moth.name), [FOLK.orchard.moths[2].name]);
+  bringHome(save, 0, 0);
+  bringHome(save, 0, 1);
+  for (const width of [812, 1240, 1288]) {
+    const spots = villageSpots(save, width);
+    assert.deepEqual(spots.map((o) => o.kind), ['moth', 'moth', 'moth', 'lantern']);
+    assert.ok(spots.every((o) => o.x > 14 && o.x < width - 14 && o.y > 100 && o.y < 440), JSON.stringify(spots.map((o) => [o.x, o.y])));
+  }
 });

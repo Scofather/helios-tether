@@ -15,7 +15,7 @@ const seeded = (s) => {
   return () => ((a = (a * 16807 + 11) % 2147483647) & 65535) / 65536;
 };
 
-function curve(p, n = 6) {
+export function curve(p, n = 6) {
   const out = [];
   for (let i = 0; i < p.length - 1; i++) {
     const [a, b, c, d] = [p[i - 1] || p[i], p[i], p[i + 1], p[i + 2] || p[i + 1]];
@@ -30,7 +30,7 @@ function curve(p, n = 6) {
 }
 
 /** One stroke of a loaded brush: fat in the middle, dry at the ends. */
-function brush(x, p, w, col, seed = 1) {
+export function brush(x, p, w, col, seed = 1) {
   const c = curve(p);
   const r = seeded(seed);
   const left = [];
@@ -49,7 +49,7 @@ function brush(x, p, w, col, seed = 1) {
   shape(x, [...left, ...right], col);
 }
 
-function shape(x, pts, col) {
+export function shape(x, pts, col) {
   x.fillStyle = col;
   x.beginPath();
   pts.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])));
@@ -57,7 +57,7 @@ function shape(x, pts, col) {
   x.fill();
 }
 
-function blob(x, cx, cy, rx, ry, col, seed = 1, ragged = rough || 0.02) {
+export function blob(x, cx, cy, rx, ry, col, seed = 1, ragged = rough || 0.02) {
   const r = seeded(seed);
   const pts = [];
   for (let i = 0; i < 18; i++) {
@@ -432,7 +432,7 @@ const BOSS = {
 
 const FLOCK = ['#8fb6b0', '#d98a9a', '#b79be0', '#e0b46a'];
 
-function wings(x, t, wing, under, spot) {
+export function wings(x, t, wing, under, spot) {
   const u = 0.55 + 0.45 * sin(t * 17);
   for (const q of [1, -1]) {
     brush(x, [[-3, 0], [-16, q * 19 * u], [-32, q * 24 * u]], 20, under, 4);
@@ -443,22 +443,41 @@ function wings(x, t, wing, under, spot) {
   blob(x, 13, 0, 6.5, 6, wing, 9);
 }
 
-function lantern(x, lamp, big) {
+// Lanterns from the village. They look different, and light the dark exactly alike.
+const SKINS = {
+  '': { glow: GLOW },
+  orchard: { glow: '255,150,112', body: '#e2483d', heart: '#ffb08a', ribs: '#8f1f2c', cap: '#4a2a1c' },
+};
+
+export function lantern(x, lamp, big, skin = '') {
+  const look = SKINS[skin] || SKINS[''];
   x.save();
   x.translate(lamp.x, lamp.y);
   x.rotate(Math.max(-0.7, Math.min(0.7, lamp.vx * 0.0016)));
   if (big) x.scale(1.28, 1.28);
-  blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
-  blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
-  x.strokeStyle = '#b5641e';
+  if (skin === 'orchard') {
+    shape(x, curve([[0, -21], [13, -29], [28, -18], [28, 4], [15, 25], [0, 22], [-15, 25], [-28, 4], [-28, -18], [-13, -29], [0, -21]], 5), look.body);
+    blob(x, 0, 2, 15, 17, look.heart, 3, 0.02);
+    blob(x, 0, 4, 8, 10, '#fff3c4', 3, 0.02);
+  } else {
+    blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
+    blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
+  }
+  x.strokeStyle = look.ribs || '#b5641e';
   x.lineWidth = 1.6;
   for (const y of [-15, -5, 5, 15]) {
     x.beginPath();
     x.ellipse(0, y, 24 * Math.sqrt(1 - (y / 28) ** 2), 4, 0, 0, Math.PI);
     x.stroke();
   }
-  x.fillStyle = '#64294f';
-  x.fillRect(-11, -32, 22, 7);
+  if (skin === 'orchard') {
+    brush(x, [[0, -22], [1, -32], [5, -40]], 6, look.cap, 5);
+    shape(x, curve([[4, -34], [16, -46], [32, -41], [20, -31], [4, -34]], 5), '#4fb089');
+  } else {
+    x.fillStyle = '#64294f';
+    x.fillRect(-11, -32, 22, 7);
+  }
+  x.fillStyle = look.cap || '#64294f';
   x.fillRect(-10, 25, 20, 6);
   brush(x, [[0, 30], [2, 42], [-2, 56]], 8, MARK, 4);
   x.restore();
@@ -621,6 +640,7 @@ export function createPainter(canvas) {
   }
 
   function draw(s, opts = {}) {
+    const { glow } = SKINS[opts.lantern] || SKINS[''];
     if (!scene || scene.land !== s.land || scene.W !== s.W || scene.depth !== s.depth()) scene = buildLand(s.land, s.W, Math.min(1.6, scale), s.depth());
     const { p } = scene;
     const { lamp, moth, boss } = s;
@@ -719,7 +739,7 @@ export function createPainter(canvas) {
     g.lineCap = 'round';
     for (let i = 1; i < trail.length; i++) {
       g.globalAlpha = (i / trail.length) * 0.4 * (1 - dawn);
-      g.strokeStyle = `rgb(${GLOW})`;
+      g.strokeStyle = `rgb(${glow})`;
       g.lineWidth = i * 2.4;
       g.beginPath();
       g.moveTo(...trail[i - 1]);
@@ -736,8 +756,8 @@ export function createPainter(canvas) {
     g.stroke();
     g.setLineDash([]);
     const q = g.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, 130);
-    q.addColorStop(0, `rgba(${GLOW},.8)`);
-    q.addColorStop(1, `rgba(${GLOW},0)`);
+    q.addColorStop(0, `rgba(${glow},.8)`);
+    q.addColorStop(1, `rgba(${glow},0)`);
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.25 + 0.35 * s.fuel;
     g.fillStyle = q;
@@ -763,7 +783,7 @@ export function createPainter(canvas) {
       g.arc(lamp.x, lamp.y, 48, -Math.PI / 2, -Math.PI / 2 + TAU * s.lure());
       g.stroke();
     }
-    lantern(g, lamp, s.charms.includes('bigLantern'));
+    lantern(g, lamp, s.charms.includes('bigLantern'), opts.lantern);
     for (const [i, f] of s.flock.entries()) {
       g.save();
       g.translate(f.x, f.y);

@@ -257,6 +257,7 @@ body.lefty .round {
 }
 
 #map header,
+#village header,
 #map footer {
   display: flex;
   align-items: center;
@@ -436,6 +437,64 @@ body.lefty .round {
     justify-content: center;
   }
 }
+
+#map header .row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* --- the village: drawn on the canvas, with real buttons over what can be touched --- */
+#village {
+  justify-content: space-between;
+  background: none;
+}
+
+#folk {
+  position: absolute;
+  inset: 0;
+}
+
+#folk button {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  min-height: 0;
+  margin: -32px 0 0 -32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+#village header,
+#tale {
+  position: relative;
+  z-index: 1;
+}
+
+#village header {
+  pointer-events: none;
+}
+
+#village header button {
+  pointer-events: auto;
+}
+
+#tale {
+  max-width: 720px;
+  min-height: 3.2em;
+  align-content: center;
+  padding: 8px 18px;
+  border-radius: 3px;
+  background: #1c0f1fe0;
+  font-size: 16px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+#tale b {
+  color: var(--light);
+}
 </style>
 </head>
 <body>
@@ -452,15 +511,22 @@ body.lefty .round {
     <div class="row">
       <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
+      <button id="tovillage" type="button" hidden>The village</button>
       <button id="options" type="button">Settings</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
     </div>
   </section>
 
   <section id="map" class="screen" hidden>
-    <header><h2>The folding screen</h2><button id="back" type="button">Back</button></header>
+    <header><h2>The folding screen</h2><div class="row"><button id="mapvillage" type="button" hidden>The village</button><button id="back" type="button">Back</button></div></header>
     <div id="panels"></div>
     <footer><p id="held"></p><div class="row"><button id="daily" type="button"></button><button id="long" type="button"></button></div></footer>
+  </section>
+
+  <section id="village" class="screen" hidden>
+    <header><h2>The village</h2><button id="unvillage" type="button">Back</button></header>
+    <div id="folk"></div>
+    <p id="tale" role="status" aria-live="polite"></p>
   </section>
 
   <section id="charm" class="screen" hidden>
@@ -594,6 +660,26 @@ const omenOf = (day) => Object.keys(OMENS)[day % Object.keys(OMENS).length];
 const dayNumber = (ms = Date.now()) => Math.floor(ms / 86400000);
 
 return { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS, layScenery, BURNS, MOTHS_PER_NIGHT, OMENS, omenOf, dayNumber };
+})();
+
+const __folk = (() => {
+// Who lives in the village. A moth is known by its land and by the watch it was lost in.
+// Lands without an entry here still count their moths; their houses are not built yet.
+const FOLK = {
+  orchard: {
+    house: 'The apple house',
+    moths: [
+      { name: 'Pim', size: 0.72, wing: '#ffd9cf', under: '#d9504a', spot: '#fffaf0', tale: 'I pick the apples. The ink came up through the roots before anyone saw it. For a week, every apple tasted of words.' },
+      { name: 'Odile', size: 0.82, wing: '#fff6e2', under: '#5f9a88', spot: '#2b5560', tale: 'I fold the paper. We made this whole world by hand, every hill of it, and left one corner blank for later. That is where the ink came in.' },
+      { name: 'Old Bram', size: 0.98, wing: '#e8c48a', under: '#8a5a3c', spot: '#3a2340', tale: 'I kept the lanterns. Somebody came to borrow one, the night it began. She said she had something long to write, and she never brought it back.' },
+    ],
+    lantern: { id: 'orchard', name: 'The apple lantern', tale: 'Bram made it from the first good apple of the year.' },
+  },
+};
+
+const LANTERNS = Object.values(FOLK).map((f) => f.lantern.id);
+
+return { FOLK, LANTERNS };
 })();
 
 const __bosses = (() => {
@@ -1266,7 +1352,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
         s.fuel = Math.min(1, s.fuel + 0.25);
         s.flock.push({ x: lost.x, y: lost.y, a: 0 });
         s.lost = null;
-        emit('freed', { x: lost.x, y: lost.y, freed: s.freed });
+        emit('freed', { x: lost.x, y: lost.y, freed: s.freed, who: s.watch % 3 });
       }
     }
     s.flock.forEach((f, i) => {
@@ -1652,12 +1738,18 @@ return { TAU, clamp, turnTo, createRng, rollCharms, createNight };
 
 const __save = (() => {
 const { LANDS, CHARMS, MOTHS_PER_NIGHT, OMENS } = __data;
+const { FOLK } = __folk;
 
 const SAVE_KEY = 'lantern:save';
 
+const countBits = (n) => n.toString(2).split('1').length - 1;
+
 const defaultSave = () => ({
   wings: LANDS.map(() => 0), // most wings left at dawn, per land; 0 means not saved yet
-  moths: LANDS.map(() => 0), // most lost moths brought home from each land
+  moths: LANDS.map(() => 0), // how many lost moths have come home from each land
+  folk: LANDS.map(() => 0), // which ones, a bit for each
+  met: LANDS.map(() => 0), // which have told you their story
+  lantern: '', // the village lantern you carry, or your own
   green: LANDS.map(() => false), // saved at least once without burning any of it
   daily: { day: 0, best: 0 },
   charms: [], best: 0, bestTime: 0, hints: [],
@@ -1689,7 +1781,12 @@ function loadSave(storage) {
     d.wings = d.wings.map((_, i) => Math.min(4, num(p.wings?.[i])));
     // A land counts only if every one before it is saved
     for (let i = 1; i < d.wings.length; i++) if (!d.wings[i - 1]) d.wings[i] = 0;
-    d.moths = d.moths.map((_, i) => Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i])));
+    const everyone = (1 << MOTHS_PER_NIGHT) - 1;
+    // Saves from before the village only counted: the first ones lost are the ones who came home
+    d.folk = d.folk.map((_, i) => (num(p.folk?.[i]) & everyone) || (1 << Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i]))) - 1);
+    d.moths = d.folk.map(countBits);
+    d.met = d.met.map((_, i) => num(p.met?.[i]) & d.folk[i]);
+    d.lantern = LANDS.some(({ id }, i) => FOLK[id]?.lantern.id === p.lantern && d.moths[i] === MOTHS_PER_NIGHT) ? p.lantern : '';
     d.green = d.green.map((_, i) => p.green?.[i] === true && d.wings[i] > 0);
     d.daily = { day: num(p.daily?.day), best: num(p.daily?.best) };
     d.charms = Array.isArray(p.charms) ? [...new Set(p.charms)].filter((c) => Object.hasOwn(CHARMS, c)).slice(0, LANDS.length) : [];
@@ -1719,9 +1816,16 @@ const allSaved = (save) => save.wings.every((w) => w > 0);
 /** Every land but the last pays one charm. Counted from what is saved, so closing the page cannot lose one. */
 const charmsOwed = (save) => Math.max(0, Math.min(LANDS.length - 1, save.wings.filter(Boolean).length) - save.charms.length);
 
+/** A freed moth is home at once, whatever becomes of the night. Returns whether they are new to the village. */
+function bringHome(save, land, who) {
+  if (save.folk[land] & (1 << who)) return false;
+  save.folk[land] |= 1 << who;
+  save.moths[land] = countBits(save.folk[land]);
+  return true;
+}
+
 /** Records a dawn. Returns whether this land is newly saved, which earns a charm. */
-function recordDawn(save, land, wings, { freed = 0, scorched = 1 } = {}) {
-  save.moths[land] = Math.max(save.moths[land], freed);
+function recordDawn(save, land, wings, { scorched = 1 } = {}) {
   if (!scorched) save.green[land] = true;
   const first = save.wings[land] === 0;
   save.wings[land] = Math.max(save.wings[land], Math.max(1, wings));
@@ -1744,7 +1848,7 @@ function recordLongNight(save, score, time) {
   return better;
 }
 
-return { SAVE_KEY, defaultSave, MAX_RETURNS, loadSave, writeSave, isOpen, allSaved, charmsOwed, recordDawn, mothsHome, recordDaily, recordLongNight };
+return { SAVE_KEY, defaultSave, MAX_RETURNS, loadSave, writeSave, isOpen, allSaved, charmsOwed, bringHome, recordDawn, mothsHome, recordDaily, recordLongNight };
 })();
 
 const __stick = (() => {
@@ -2256,22 +2360,41 @@ function wings(x, t, wing, under, spot) {
   blob(x, 13, 0, 6.5, 6, wing, 9);
 }
 
-function lantern(x, lamp, big) {
+// Lanterns from the village. They look different, and light the dark exactly alike.
+const SKINS = {
+  '': { glow: GLOW },
+  orchard: { glow: '255,150,112', body: '#e2483d', heart: '#ffb08a', ribs: '#8f1f2c', cap: '#4a2a1c' },
+};
+
+function lantern(x, lamp, big, skin = '') {
+  const look = SKINS[skin] || SKINS[''];
   x.save();
   x.translate(lamp.x, lamp.y);
   x.rotate(Math.max(-0.7, Math.min(0.7, lamp.vx * 0.0016)));
   if (big) x.scale(1.28, 1.28);
-  blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
-  blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
-  x.strokeStyle = '#b5641e';
+  if (skin === 'orchard') {
+    shape(x, curve([[0, -21], [13, -29], [28, -18], [28, 4], [15, 25], [0, 22], [-15, 25], [-28, 4], [-28, -18], [-13, -29], [0, -21]], 5), look.body);
+    blob(x, 0, 2, 15, 17, look.heart, 3, 0.02);
+    blob(x, 0, 4, 8, 10, '#fff3c4', 3, 0.02);
+  } else {
+    blob(x, 0, 0, 24, 28, '#ffcf6e', 2, 0.02);
+    blob(x, 0, 2, 15, 20, '#fff3c4', 3, 0.02);
+  }
+  x.strokeStyle = look.ribs || '#b5641e';
   x.lineWidth = 1.6;
   for (const y of [-15, -5, 5, 15]) {
     x.beginPath();
     x.ellipse(0, y, 24 * Math.sqrt(1 - (y / 28) ** 2), 4, 0, 0, Math.PI);
     x.stroke();
   }
-  x.fillStyle = '#64294f';
-  x.fillRect(-11, -32, 22, 7);
+  if (skin === 'orchard') {
+    brush(x, [[0, -22], [1, -32], [5, -40]], 6, look.cap, 5);
+    shape(x, curve([[4, -34], [16, -46], [32, -41], [20, -31], [4, -34]], 5), '#4fb089');
+  } else {
+    x.fillStyle = '#64294f';
+    x.fillRect(-11, -32, 22, 7);
+  }
+  x.fillStyle = look.cap || '#64294f';
   x.fillRect(-10, 25, 20, 6);
   brush(x, [[0, 30], [2, 42], [-2, 56]], 8, MARK, 4);
   x.restore();
@@ -2434,6 +2557,7 @@ function createPainter(canvas) {
   }
 
   function draw(s, opts = {}) {
+    const { glow } = SKINS[opts.lantern] || SKINS[''];
     if (!scene || scene.land !== s.land || scene.W !== s.W || scene.depth !== s.depth()) scene = buildLand(s.land, s.W, Math.min(1.6, scale), s.depth());
     const { p } = scene;
     const { lamp, moth, boss } = s;
@@ -2532,7 +2656,7 @@ function createPainter(canvas) {
     g.lineCap = 'round';
     for (let i = 1; i < trail.length; i++) {
       g.globalAlpha = (i / trail.length) * 0.4 * (1 - dawn);
-      g.strokeStyle = `rgb(${GLOW})`;
+      g.strokeStyle = `rgb(${glow})`;
       g.lineWidth = i * 2.4;
       g.beginPath();
       g.moveTo(...trail[i - 1]);
@@ -2549,8 +2673,8 @@ function createPainter(canvas) {
     g.stroke();
     g.setLineDash([]);
     const q = g.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, 130);
-    q.addColorStop(0, `rgba(${GLOW},.8)`);
-    q.addColorStop(1, `rgba(${GLOW},0)`);
+    q.addColorStop(0, `rgba(${glow},.8)`);
+    q.addColorStop(1, `rgba(${glow},0)`);
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.25 + 0.35 * s.fuel;
     g.fillStyle = q;
@@ -2576,7 +2700,7 @@ function createPainter(canvas) {
       g.arc(lamp.x, lamp.y, 48, -Math.PI / 2, -Math.PI / 2 + TAU * s.lure());
       g.stroke();
     }
-    lantern(g, lamp, s.charms.includes('bigLantern'));
+    lantern(g, lamp, s.charms.includes('bigLantern'), opts.lantern);
     for (const [i, f] of s.flock.entries()) {
       g.save();
       g.translate(f.x, f.y);
@@ -2887,7 +3011,243 @@ function drawKeepsakes(x, w, moths, of, green) {
   brush(x, [[cx - 17, 70], [cx - 3, 52], [cx + 7, 39]], 3, '#e6fff2', 1);
 }
 
-return { INK, buildLand, paintVista, createPainter, drawWing, drawKeepsakes };
+return { INK, curve, brush, shape, blob, buildLand, paintVista, wings, lantern, createPainter, drawWing, drawKeepsakes };
+})();
+
+const __village = (() => {
+const { WORLD_H, LANDS } = __data;
+const { FOLK } = __folk;
+const { shape, blob, brush, curve, wings, lantern } = __art;
+
+const PLOTS = LANDS.length;
+const NEST = [[-92, -172], [14, -230], [98, -140]]; // where each of a house's moths likes to hover
+
+const plotX = (land, W) => W * (0.155 + (land * 0.7) / (PLOTS - 1));
+const groundY = (x) => 428 + 12 * Math.sin(x / 170 + 1);
+
+/** Everything in the village that can be touched, in world units. */
+function villageSpots(save, W) {
+  const spots = [];
+  LANDS.forEach(({ id }, land) => {
+    const folk = FOLK[id];
+    if (!folk) return;
+    const [x, y] = [plotX(land, W), groundY(plotX(land, W))];
+    folk.moths.forEach((moth, who) => {
+      if (save.folk[land] & (1 << who)) spots.push({ kind: 'moth', land, who, moth, x: x + NEST[who][0], y: y + NEST[who][1] });
+    });
+    if (save.moths[land] === folk.moths.length) spots.push({ kind: 'lantern', land, lantern: folk.lantern, x: x + 134, y: y - 30 });
+  });
+  return spots;
+}
+
+function createVillage() {
+  let still = null; // everything that never moves, painted once
+  let key = '';
+  let t = 0;
+
+  /** Cut paper: a shadow, a lit edge, then the sheet itself. */
+  function cut(g, pts, col, edge = '#ffe9b8') {
+    shape(g, pts.map(([x, y]) => [x + 6, y + 7]), '#1a0c2c70');
+    shape(g, pts.map(([x, y]) => [x - 2, y - 2]), edge);
+    shape(g, pts, col);
+  }
+
+  function hill(g, W, base, high, wave, shift, col, edge) {
+    const top = [];
+    for (let x = -20; x <= W + 20; x += 20) top.push([x, base + high * Math.sin(x / wave + shift) + high * 0.4 * Math.sin(x / (wave * 0.37) + shift * 2)]);
+    cut(g, [...top, [W + 20, WORLD_H + 20], [-20, WORLD_H + 20]], col, edge);
+  }
+
+  function backdrop(g, W) {
+    g.fillStyle = '#241640';
+    g.fillRect(0, 0, W, WORLD_H);
+    for (let i = 0; i < 46; i++) {
+      g.globalAlpha = 0.25 + ((i * 37) % 10) / 16;
+      blob(g, (i * 0.618 * W) % W, 12 + ((i * 89) % 260), 1.8, 1.8, '#ffe9bd', i);
+    }
+    g.globalAlpha = 1;
+    blob(g, W * 0.72, 118, 47, 47, '#1a0c2c70', 3);
+    blob(g, W * 0.72 - 5, 112, 46, 46, '#fff3d0', 3);
+    blob(g, W * 0.72 + 8, 104, 9, 8, '#e9d6a8', 5);
+    blob(g, W * 0.72 - 20, 124, 13, 11, '#e9d6a8', 6);
+    hill(g, W, 300, 34, 210, 0.6, '#3b2459', '#6b4a86');
+    hill(g, W, 356, 24, 260, 2.4, '#4d3768', '#8a6a9c');
+    const top = [];
+    for (let x = -20; x <= W + 20; x += 16) top.push([x, groundY(x) - 10]);
+    cut(g, [...top, [W + 20, WORLD_H + 20], [-20, WORLD_H + 20]], '#3d6b64', '#a9d3b0');
+    hill(g, W, 500, 9, 150, 1.4, '#2f5557', '#7fae98');
+  }
+
+  /** A plot with nobody home yet: the shape of a house, waiting to be folded. */
+  function outline(g, x, y) {
+    g.strokeStyle = '#ffe9bd66';
+    g.lineWidth = 2.5;
+    g.setLineDash([7, 9]);
+    g.beginPath();
+    for (const [a, b] of [[-52, 0], [-52, -62], [-70, -62], [0, -128], [70, -62], [52, -62], [52, 0], [-52, 0]]) g.lineTo(x + a, y + b);
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  function appleTree(g, x, y) {
+    brush(g, [[x, y + 6], [x + 5, y - 46], [x - 3, y - 96]], 20, '#64294f', 3);
+    brush(g, [[x + 3, y - 50], [x + 26, y - 74], [x + 34, y - 96]], 10, '#64294f', 4);
+    for (const [a, b, r, s] of [[-24, -104, 34, 1], [22, -118, 38, 2], [2, -146, 32, 3]]) {
+      blob(g, x + a + 5, y + b + 6, r, r * 0.8, '#1a0c2c60', s, 0.08);
+      blob(g, x + a - 2, y + b - 2, r, r * 0.8, '#a6dcb4', s, 0.08);
+      blob(g, x + a, y + b, r, r * 0.8, '#3f8f78', s, 0.08);
+    }
+    for (const [a, b] of [[-36, -96], [-10, -112], [14, -136], [36, -108], [18, -100], [-4, -152]]) blob(g, x + a, y + b, 7, 7, '#e8433f', a + 60);
+  }
+
+  // One moth folds the walls and roof, two plant the garden, three finish it
+  function appleHouse(g, x, y, stage) {
+    g.save();
+    g.translate(x, y);
+    if (stage > 2) cut(g, [[34, -118], [34, -166], [56, -166], [56, -104]], '#b7604f', '#ffd9b0');
+    cut(g, [[-56, 4], [-60, -74], [60, -74], [56, 4]], '#f4b272');
+    shape(g, [[-60, -74], [60, -74], [59, -60], [-59, -60]], '#c9774e');
+    const apple = curve([[0, -134], [34, -152], [76, -130], [84, -92], [62, -66], [0, -60], [-62, -66], [-84, -92], [-76, -130], [-34, -152], [0, -134]], 6);
+    cut(g, apple, '#d9443f', '#ffb49a');
+    shape(g, curve([[-66, -118], [-46, -138], [-26, -138], [-46, -120], [-58, -96], [-66, -118]], 5), '#f0786a');
+    brush(g, [[0, -134], [3, -152], [12, -168]], 9, '#64294f', 5);
+    cut(g, curve([[12, -160], [32, -178], [56, -172], [38, -154], [12, -160]], 5), '#4fb089', '#c8f0c8');
+    cut(g, curve([[-15, 4], [-15, -34], [0, -48], [15, -34], [15, 4]], 5), '#7c3b5e', '#ffd9b0');
+    blob(g, 8, -18, 2.6, 2.6, '#ffd98c', 2);
+    for (const q of [-37, 37]) {
+      blob(g, q, -32, 14, 14, '#64294f', 4);
+      if (stage < 2) blob(g, q, -32, 10.5, 10.5, '#3a2340', 4);
+    }
+    if (stage > 1) {
+      for (let i = 0; i < 7; i++) {
+        const a = -92 + i * 11 + (i > 3 ? 106 : 0);
+        cut(g, [[a, 14], [a, -8], [a + 3.5, -13], [a + 7, -8], [a + 7, 14]], '#ffe9bd', '#ffffff');
+      }
+      for (const [a, b, c] of [[-84, 26, '#e8433f'], [-62, 32, '#ffd98c'], [-38, 25, '#f28ba0'], [34, 28, '#ffd98c'], [58, 33, '#e8433f'], [80, 25, '#f28ba0']]) {
+        brush(g, [[a, b + 12], [a + 1, b + 5], [a, b]], 3, '#a6dcb4', a);
+        blob(g, a, b, 6, 6, c, a + 100, 0.2);
+        blob(g, a, b, 2, 2, '#fffaf0', a);
+      }
+    }
+    if (stage > 2) {
+      // Bunting, and a pole for the lantern
+      g.strokeStyle = '#ffe9bd';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-60, -72);
+      g.quadraticCurveTo(0, -44, 60, -72);
+      g.stroke();
+      for (let i = 1; i < 8; i++) {
+        const u = i / 8;
+        const [a, b] = [-60 + 120 * u, -72 + 56 * u * (1 - u)];
+        shape(g, [[a - 6, b], [a + 6, b], [a, b + 12]], ['#ffe9bd', '#4fb089', '#ffd98c'][i % 3]);
+      }
+      brush(g, [[112, 12], [113, -50], [111, -92]], 9, '#64294f', 7);
+      brush(g, [[110, -88], [124, -94], [138, -88]], 7, '#64294f', 8);
+    }
+    g.restore();
+  }
+
+  function paintStill(save, W, scale) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * scale);
+    c.height = Math.round(WORLD_H * scale);
+    const g = c.getContext('2d');
+    g.scale(scale, scale);
+    backdrop(g, W);
+    LANDS.forEach(({ id }, land) => {
+      const x = plotX(land, W);
+      const y = groundY(x);
+      const stage = FOLK[id] ? save.moths[land] : 0;
+      if (stage && save.green[land]) appleTree(g, x - 124, y - 2);
+      if (stage) appleHouse(g, x, y, stage);
+      else outline(g, x, y);
+    });
+    return c;
+  }
+
+  function draw(g, save, { W, scale, dt, calm }) {
+    t += calm ? dt * 0.4 : dt;
+    const now = [W, scale, save.moths, save.green].join();
+    if (now !== key) [still, key] = [paintStill(save, W, scale), now];
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.drawImage(still, 0, 0);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+
+    LANDS.forEach(({ id }, land) => {
+      const [x, y] = [plotX(land, W), groundY(plotX(land, W))];
+      const stage = save.moths[land];
+      if (!FOLK[id]) {
+        // Home, but still waiting for a house of their own
+        for (let i = 0; i < stage; i++) moth(g, { size: 0.62, wing: '#fff6e2', under: '#8fb6b0', spot: '#c79bff' }, x + (i - 1) * 44, y - 60 - (i % 2) * 34, land * 3 + i);
+        return;
+      }
+      if (stage > 1) for (const q of [-37, 37]) {
+        glow(g, x + q, y - 32, 52, 0.5 + 0.06 * Math.sin(t * 5 + q));
+        blob(g, x + q, y - 32, 10.5, 10.5, '#ffe48f', 4);
+        g.fillStyle = '#64294f';
+        g.fillRect(x + q - 1.2, y - 43, 2.4, 22);
+        g.fillRect(x + q - 11, y - 33.2, 22, 2.4);
+      }
+      if (stage > 2) for (let i = 0; i < 4; i++) {
+        const u = (t * 0.16 + i / 4) % 1;
+        g.globalAlpha = 0.5 * (1 - u);
+        blob(g, x + 45 + Math.sin(u * 5 + i) * 9 + u * 16, y - 172 - u * 84, 7 + u * 13, 6 + u * 11, '#fff6e2', i, 0.12);
+        g.globalAlpha = 1;
+      }
+    });
+    for (const o of villageSpots(save, W)) {
+      if (o.kind === 'lantern') {
+        const carried = save.lantern === o.lantern.id;
+        glow(g, o.x, o.y, 78, carried ? 0.75 : 0.4);
+        g.save();
+        g.globalAlpha = 1;
+        g.translate(o.x + 4, o.y);
+        g.scale(0.92, 0.92);
+        lantern(g, { x: 0, y: 0, vx: Math.sin(t * 1.3) * 70 }, false, o.lantern.id);
+        g.restore();
+        if (carried) ring(g, o.x + 4, o.y + 4, 50, '#ffffff');
+        continue;
+      }
+      if (!(save.met[o.land] & (1 << o.who))) ring(g, o.x, o.y, 44 + Math.sin(t * 3) * 4, '#ffd98c');
+      moth(g, o.moth, o.x, o.y, o.land * 3 + o.who);
+    }
+  }
+
+  function moth(g, look, x, y, n) {
+    g.save();
+    g.translate(x + Math.sin(t * 0.9 + n * 2) * 9, y + Math.sin(t * 1.7 + n) * 7);
+    g.rotate(-Math.PI / 2 + Math.sin(t * 0.8 + n) * 0.22);
+    g.scale(look.size, look.size);
+    wings(g, t * 0.42 + n, look.wing, look.under, look.spot);
+    blob(g, 0, 0, 16, 6.5, '#ffdc96', 8);
+    g.restore();
+  }
+
+  function glow(g, x, y, r, a) {
+    const q = g.createRadialGradient(x, y, 0, x, y, r);
+    q.addColorStop(0, `rgba(255,190,100,${a})`);
+    q.addColorStop(1, 'rgba(255,170,90,0)');
+    g.fillStyle = q;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  function ring(g, x, y, r, col) {
+    g.strokeStyle = col;
+    g.lineWidth = 2.5;
+    g.setLineDash([5, 8]);
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  return { draw };
+}
+
+return { villageSpots, createVillage };
 })();
 
 const __audio = (() => {
@@ -3053,9 +3413,11 @@ const __main = (() => {
 const { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, dayNumber } = __data;
 const { createNight, rollCharms, clamp } = __sim;
 const { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } = __art;
+const { FOLK } = __folk;
+const { createVillage, villageSpots } = __village;
 const { createAudio } = __audio;
 const { createStick } = __stick;
-const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, recordDaily, MAX_RETURNS } = __save;
+const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, bringHome, recordDaily, MAX_RETURNS } = __save;
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -3094,6 +3456,7 @@ function resize() {
   view.style.height = `${WORLD_H * unit}px`;
   painter.resize(worldW, Math.min(1.6, unit * Math.min(2, window.devicePixelRatio || 1)));
   if (night && night.W !== worldW) night.resize(worldW);
+  if (screen === 'village') placeFolk();
 }
 
 // ---- telling the player things ----
@@ -3142,7 +3505,7 @@ function report(type, d) {
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
-  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
+  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); welcome(d); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'window' && d.all) { fx.ring(d.x, d.y, 200, '#ffe48f'); buzz([15, 40, 15]); }
   else if (type === 'scorching') { say('Not beside a house! If it burns, it costs you a wing.', 3, true); buzz(30); }
@@ -3172,8 +3535,61 @@ function coach(step) {
   else say(LESSONS[byTouch() ? (save.settings.stick ? 'touch' : 'drag') : 'keys'][step], 60, true);
 }
 
+// Home the moment they are free: nothing that happens to you afterwards can take it back
+function welcome({ freed, who }) {
+  const name = FOLK[LANDS[night.land].id]?.moths[who].name;
+  const first = bringHome(save, night.land, who);
+  if (first) {
+    night.rescued.push(name || 'A lost moth');
+    keep();
+  }
+  if (name) say(first ? `${name} is free, and flies home to the village.` : `${name} had wandered off again.`, 5);
+  else say(freed < MOTHS_PER_NIGHT ? `One flies home with you: ${freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5);
+}
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+// ---- the village ----
+const village = createVillage();
+let villageFrom = 'title';
+function openVillage() {
+  if (screen === 'title' || screen === 'map') villageFrom = screen;
+  audio.play('page');
+  $('tale').textContent = mothsHome(save) ? 'Tap a moth to hear what they remember.' : 'Nobody is home yet. Find the moths lost in the dark, and they will build here.';
+  show('village');
+  placeFolk();
+}
+function tell(name, text) {
+  const b = document.createElement('b');
+  b.textContent = `${name}. `;
+  $('tale').replaceChildren(b, text);
+}
+function placeFolk() {
+  const r = view.getBoundingClientRect();
+  $('folk').replaceChildren(...villageSpots(save, worldW).map((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.left = `${r.left + o.x * unit}px`;
+    b.style.top = `${r.top + o.y * unit}px`;
+    b.setAttribute('aria-label', o.kind === 'moth' ? `Talk to ${o.moth.name}` : o.lantern.name);
+    b.addEventListener('click', () => {
+      if (o.kind === 'moth') {
+        audio.play('post');
+        save.met[o.land] |= 1 << o.who;
+        tell(o.moth.name, o.moth.tale);
+      } else {
+        const take = save.lantern !== o.lantern.id;
+        audio.play(take ? 'freed' : 'setdown');
+        save.lantern = take ? o.lantern.id : '';
+        tell(o.lantern.name, take ? `${o.lantern.tale} You carry it now. Tap again to go back to your own.` : 'Back on its pole. You carry your own lantern again.');
+      }
+      keep();
+    });
+    return b;
+  }));
+}
+
 // ---- screens ----
-const SCREENS = ['title', 'map', 'charm', 'end', 'rest'];
+const SCREENS = ['title', 'village', 'map', 'charm', 'end', 'rest'];
 let shownAt = 0;
 function show(name) {
   if (name === 'title') {
@@ -3183,6 +3599,7 @@ function show(name) {
     $('begin').classList.toggle('main', !n);
     $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
     const home = mothsHome(save);
+    $('tovillage').hidden = !home && !save.wings[0];
     const all = LANDS.length * MOTHS_PER_NIGHT;
     $('home').hidden = !home;
     $('home').textContent = home === all ? 'Every lost moth is home.' : `${home} of ${all} lost moths are home.`;
@@ -3233,6 +3650,7 @@ function startNight(land, endless = false, from = null, day = 0) {
   const lesson = !save.hints.includes('fly');
   night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: day ? day * 7919 + 13 : Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson, omen: day ? omenOf(day) : '' });
   night.day = day;
+  night.rescued = []; // new to the village tonight
   returns = from ? from.returns + 1 : 0;
   remember = false;
   if (from && returns < MAX_RETURNS) writeNight();
@@ -3295,6 +3713,7 @@ function finish(won, d) {
   } else {
     text = n.boss ? 'You were close. It was already bleeding.' : `You lasted ${clock(n.time)} and burned ${n.kills}.`;
     if (n.boss && n.boss.hp === n.boss.max) text = LANDS[n.land].bossHint;
+    if (n.rescued.length) text += ` ${listed(n.rescued)} made it home.`;
   }
   keep();
   mableRound('end', n.score());
@@ -3369,6 +3788,7 @@ function openMap() {
   $('daily').hidden = saved < LONG_NIGHT_OPENS;
   $('daily').textContent = `Tonight's omen: ${omen.name}${save.daily.day === day ? `. Best ${save.daily.best.toLocaleString()}` : ''}`;
   $('daily').title = omen.desc;
+  $('mapvillage').hidden = !mothsHome(save) && !save.wings[0];
   show('map');
   $('panels').children[next === -1 ? 0 : next].focus({ preventScroll: true });
 }
@@ -3552,6 +3972,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Escape') {
     if (screen === 'rest') $('resume').click();
     else if (screen === 'map') show('title');
+    else if (screen === 'village') $('unvillage').click();
   } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
     const all = [...document.querySelectorAll('.screen:not([hidden]) button:not(:disabled):not([hidden])')];
     const at = all.indexOf(document.activeElement);
@@ -3597,6 +4018,9 @@ $('return').addEventListener('click', () => {
   startNight(n.land, n.endless, n, n.omen ? n.day : 0);
 });
 $('options').addEventListener('click', () => openRest('title'));
+$('tovillage').addEventListener('click', openVillage);
+$('mapvillage').addEventListener('click', openVillage);
+$('unvillage').addEventListener('click', () => (villageFrom === 'map' ? openMap() : show('title')));
 $('back').addEventListener('click', () => show('title'));
 $('daily').addEventListener('click', () => startDaily(dayNumber()));
 $('long').addEventListener('click', () => startNight(0, true));
@@ -3747,10 +4171,11 @@ function frame(now) {
       open();
     }
   }
-  const drawn = s || (screen === 'map' ? null : demo);
+  if (screen === 'village') village.draw(view.getContext('2d'), save, { W: worldW, scale: view.width / worldW, dt, calm: save.settings.calm });
+  const drawn = s || (screen === 'map' || screen === 'village' ? null : demo);
   if (drawn) {
     if (!(screen === 'rest' && s)) painter.step(dt, drawn);
-    painter.draw(drawn, save.settings);
+    painter.draw(drawn, { ...save.settings, lantern: save.lantern });
     if (s && live && !pending) drawHud(s);
   }
   audio.setMood({ playing: live && !pending, danger: s?.boss ? 1 : 0 });
@@ -3762,7 +4187,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && document.q
 }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches && !save.hints.length) save.settings.calm = true;
 
-window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap }; // for automated checks
+window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap, openVillage }; // for automated checks
 applyHand();
 resize();
 stepDemo(1 / 60);

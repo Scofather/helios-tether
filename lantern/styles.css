@@ -241,6 +241,7 @@ body.lefty .round {
 }
 
 #map header,
+#village header,
 #map footer {
   display: flex;
   align-items: center;
@@ -419,4 +420,62 @@ body.lefty .round {
     flex-wrap: wrap;
     justify-content: center;
   }
+}
+
+#map header .row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* --- the village: drawn on the canvas, with real buttons over what can be touched --- */
+#village {
+  justify-content: space-between;
+  background: none;
+}
+
+#folk {
+  position: absolute;
+  inset: 0;
+}
+
+#folk button {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  min-height: 0;
+  margin: -32px 0 0 -32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+
+#village header,
+#tale {
+  position: relative;
+  z-index: 1;
+}
+
+#village header {
+  pointer-events: none;
+}
+
+#village header button {
+  pointer-events: auto;
+}
+
+#tale {
+  max-width: 720px;
+  min-height: 3.2em;
+  align-content: center;
+  padding: 8px 18px;
+  border-radius: 3px;
+  background: #1c0f1fe0;
+  font-size: 16px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+#tale b {
+  color: var(--light);
 }
