@@ -121,7 +121,7 @@ npm run playtest
 npm run playtest -- --game lantern --size "phone upright" --seconds 10
 ```
 
-`npm run playtest` writes `playtest-report/index.html`, with every screenshot and a list of problems: script errors, blank or frozen pictures, cut-off or squeezed text, and buttons that are off-screen, covered, overlapping or too small for a thumb. It exits 1 if it finds any. Phones are emulated, and words drawn inside the game picture are not measured.
+`npm run playtest` writes `playtest-report/index.html`, with every screenshot and a list of problems: script errors, blank or frozen pictures, cut-off or squeezed text, and buttons that are off-screen, covered, overlapping or too small for a thumb. It exits 1 if it finds any. It skips ahead to the screens that take long play to reach: Helios's pact, and Lantern's night over, dawn and charm. Phones are emulated, and words drawn inside the game picture are not measured.
 
 To play locally, serve the root directory with any static HTTP server (or open `dist/index.html` directly in any modern desktop browser).
 
