@@ -114,7 +114,14 @@ npm run build
 
 # Balance check: how far each scripted pilot gets (runs per pilot, chassis)
 npm run simulate -- 24 vanguard
+
+# Play both games in a real browser at four sizes and report what looks broken (about 90 seconds)
+npm install && npx playwright install chromium   # first time only
+npm run playtest
+npm run playtest -- --game lantern --size "phone upright" --seconds 10
 ```
+
+`npm run playtest` writes `playtest-report/index.html`, with every screenshot and a list of problems: script errors, blank or frozen pictures, cut-off or squeezed text, and buttons that are off-screen, covered, overlapping or too small for a thumb. It exits 1 if it finds any. Phones are emulated, and words drawn inside the game picture are not measured.
 
 To play locally, serve the root directory with any static HTTP server (or open `dist/index.html` directly in any modern desktop browser).
 

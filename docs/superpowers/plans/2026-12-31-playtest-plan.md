@@ -16,4 +16,4 @@
 - [x] Probe, journeys and runner
 - [x] Prove it catches a real bug: run it on the version before 05879cb
 - [x] Prove it catches a frozen picture, a script error and a covered button by breaking a scratch copy
-- [x] README, changelog, full test suite
+- [x] README, full test suite

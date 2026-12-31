@@ -7,7 +7,7 @@
 **It reports**
 - script errors, failed requests, and steps it could not complete
 - a blank picture, one that freezes during play, or a game that keeps moving while paused
-- text cut off, spilling out of its box, or squeezed into a very narrow column
+- text cut off, spilling out of its box, or squeezed into a very narrow column, or behind a button
 - buttons off-screen, covered or overlapping
 - on phones, touch targets under 44px
 
