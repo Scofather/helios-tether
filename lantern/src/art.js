@@ -190,7 +190,7 @@ function inkBounds(c) {
  * Brushwork is far too slow to redo each frame. Scenery stands still, so all of it is painted once
  * onto one clear sheet; only the shadows move, and those are small trimmed cut-outs.
  */
-export function buildLand(land, W, scale) {
+export function buildLand(land, W, scale, depth = 0) {
   const H = WORLD_H;
   const p = LANDS[land];
   const sheet = () => {
@@ -200,11 +200,16 @@ export function buildLand(land, W, scale) {
   };
   const paper = sheet();
   paintPaper(paper.getContext('2d'), land, W, H);
+  if (depth) {
+    const x = paper.getContext('2d');
+    x.fillStyle = `rgba(28,4,30,${depth * 0.24})`;
+    x.fillRect(0, 0, W, H);
+  }
   const front = sheet();
   const f = front.getContext('2d');
   const cuts = new Map();
   const soft = 0.4 * scale; // shadows need little detail
-  const items = layScenery(land, W).map((o) => ({ ...o, x: o.u * W })).sort((a, b) => a.y - b.y);
+  const items = layScenery(land, W, depth).map((o) => ({ ...o, x: o.u * W })).sort((a, b) => a.y - b.y);
   const paint = (x, o, dx, dy, flat) => {
     x.save();
     x.translate(dx, dy);
@@ -242,7 +247,7 @@ export function buildLand(land, W, scale) {
     }
     o.cut = cuts.get(o.n);
   }
-  return { land, W, H, p, paper, front, items, stand, burnt: 0 };
+  return { land, depth, W, H, p, paper, front, items, stand, burnt: 0 };
 }
 
 const stampShadow = (g, o, x, y) => g.drawImage(o.cut.c, x + o.cut.dx, y + o.cut.dy, o.cut.w, o.cut.h);
@@ -467,6 +472,7 @@ export function createPainter(canvas) {
   let scene = null;
   let scale = 1;
   let shake = 0;
+  let fall = 0; // 1 as you drop down the well, 0 once you have landed
   let dawn = 0;
   let t = 0;
   const blots = [];
@@ -485,10 +491,11 @@ export function createPainter(canvas) {
       if (blots.length > 240) blots.splice(0, blots.length - 240);
     },
     ring: (x, y, r = 100, col = '#ffe0a0') => rings.push({ x, y, r, col, t: 0 }),
+    fall: () => { fall = 1; blots.length = 0; },
     shake: (v) => { shake = Math.max(shake, v); },
     clear() {
       blots.length = sparks.length = rings.length = trail.length = words.length = 0;
-      dawn = shake = 0;
+      dawn = shake = fall = 0;
     },
   };
 
@@ -504,6 +511,7 @@ export function createPainter(canvas) {
   function step(dt, s) {
     t += dt;
     shake = Math.max(0, shake - dt * 2.6);
+    fall = Math.max(0, fall - dt / 0.9);
     if (s.mode === 'won') dawn = Math.min(1, dawn + dt / 2.6);
     for (const b of blots) b.t += dt;
     for (const p of sparks) {
@@ -613,7 +621,7 @@ export function createPainter(canvas) {
   }
 
   function draw(s, opts = {}) {
-    if (!scene || scene.land !== s.land || scene.W !== s.W) scene = buildLand(s.land, s.W, Math.min(1.6, scale));
+    if (!scene || scene.land !== s.land || scene.W !== s.W || scene.depth !== s.depth()) scene = buildLand(s.land, s.W, Math.min(1.6, scale), s.depth());
     const { p } = scene;
     const { lamp, moth, boss } = s;
     const ash = s.plants.filter((o) => o.ash);
@@ -698,6 +706,10 @@ export function createPainter(canvas) {
     // Everything from here on glows, so the dark does not hide it
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
+    for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
+    if (s.job === 'windows' && dawn === 0) for (const o of scene.items) if (o.k === 'house') windows(o, s.plants[o.i]);
+    if (s.seal && dawn === 0) seal(s, s.seal);
+    if (s.boat && dawn === 0) boatRoute(s, s.boat);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
@@ -775,6 +787,60 @@ export function createPainter(canvas) {
       g.fillRect(o.x, o.y, 4, 4);
     }
     g.globalAlpha = 1;
+    if (fall > 0) {
+      // Black, then the new floor opens out around you
+      g.fillStyle = '#050206';
+      g.beginPath();
+      g.rect(-20, -20, s.W + 40, s.H + 40);
+      g.arc(moth.x, moth.y, (1 - fall) ** 2 * Math.hypot(s.W, s.H), 0, TAU, true);
+      g.fill();
+    }
+  }
+
+  function seal(s, o) {
+    const r = 58;
+    if (o.open) {
+      // A torn hole, with a little light coming up from below
+      rough = 0.12;
+      blob(g, o.x, o.y, r + 7, (r + 7) * 0.8, '#ffc79a', 71, 0.3);
+      blob(g, o.x, o.y + 3, r, r * 0.78, '#12050f', 72, 0.3);
+      rough = 0;
+      const q = g.createRadialGradient(o.x, o.y + 8, 0, o.x, o.y + 8, r * 0.8);
+      q.addColorStop(0, `rgba(255,150,80,${0.45 + sin(t * 3) * 0.15})`);
+      q.addColorStop(1, 'rgba(255,120,60,0)');
+      g.fillStyle = q;
+      g.fillRect(o.x - r, o.y - r, r * 2, r * 2);
+    } else {
+      const boil = o.hot ? 1 + sin(t * 19) * 0.03 : 1 + sin(t * 1.8) * 0.02;
+      rough = 0.14;
+      blob(g, o.x, o.y, r * boil, r * 0.8 * boil, '#5a2145', 73, 0.3);
+      blob(g, o.x, o.y, r * 0.9 * boil, r * 0.7 * boil, INK, 74, 0.35);
+      rough = 0;
+      brush(g, [[o.x - 26, o.y - 14], [o.x, o.y + 4], [o.x + 28, o.y - 10]], 5, '#a8455f', 6);
+      brush(g, [[o.x - 20, o.y + 16], [o.x + 2, o.y + 2], [o.x + 20, o.y + 20]], 5, '#a8455f', 7);
+      if (o.burnt > 0) blob(g, o.x, o.y, r * 0.8 * o.burnt, r * 0.62 * o.burnt, o.hot ? '#ff9b3d' : '#a8523a', 75, 0.35);
+      if (o.hot) for (let i = 0; i < 5; i++) {
+        const u = (t * 0.9 + i / 5) % 1;
+        g.globalAlpha = 1 - u;
+        blob(g, o.x + sin(i * 2.4 + t) * 34, o.y - u * 66, 4 + u * 8, 4 + u * 7, i % 2 ? '#ff9b3d' : '#c9a58c', i, 0.1);
+      }
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 3;
+    g.globalAlpha = 0.4 + sin(t * 2.6) * 0.18;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(o.x, o.y, r + 18, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+    if (o.open || !o.burnt) return;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(o.x, o.y, r + 18, -Math.PI / 2, -Math.PI / 2 + TAU * o.burnt);
+    g.stroke();
   }
 
   function flames(o) {
@@ -787,6 +853,91 @@ export function createPainter(canvas) {
         shape(g, curve([[x - w * 0.42 * size, o.y + 6], [x - w * 0.36 * size, o.y - top * 0.4], [x + lean, o.y + 4 - top], [x + w * 0.36 * size, o.y - top * 0.4], [x + w * 0.42 * size, o.y + 6]], 4), col);
       }
     }
+  }
+
+  // Lit, it stands taller the longer it has left. Out, its coals still show you the way back.
+  function campGlow(o) {
+    if (o.lit > 0) {
+      flames({ x: o.x, y: o.y + 6, i: o.x, fire: 0.42 + o.lit * 0.58 });
+      return;
+    }
+    const beat = 0.55 + sin(t * 2.4 + o.x) * 0.25;
+    g.globalAlpha = beat;
+    for (const q of [-13, 0, 12]) blob(g, o.x + q, o.y + 7 - (q ? 0 : 5), 8, 5, '#ff7a3d', q + 20, 0.2);
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(o.x, o.y, 54, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+  }
+
+  // A folded paper boat. In the dark only its little stern light shows.
+  function boatRoute(s, b) {
+    const far = s.boatAt(1);
+    g.fillStyle = '#ffd98c';
+    for (let q = Math.ceil(b.p * 26 + 1); q < 26; q++) {
+      const o = s.boatAt(q / 26);
+      g.globalAlpha = 0.16 + 0.3 * Math.max(0, 1 - (q / 26 - b.p) * 4);
+      g.beginPath();
+      g.arc(o.x, o.y, 3, 0, TAU);
+      g.fill();
+    }
+    g.globalAlpha = 0.5 + sin(t * 2.4) * 0.2;
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(far.x, far.y, 40, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+
+    const shake = b.held ? sin(t * 34) * 2.5 : 0;
+    g.save();
+    g.translate(b.x + shake, b.y + sin(t * 2) * 2.5);
+    g.scale(b.dir * 1.15, 1.15);
+    g.rotate(sin(t * 1.6) * 0.05 + (b.held ? sin(t * 17) * 0.07 : 0));
+    g.globalAlpha = 0.3 + 0.7 * Math.min(1, Math.max(b.lit * 1.6, b.glow));
+    shape(g, [[-2, -40], [22, -2], [-22, -2]], '#fff6e0');
+    shape(g, [[-2, -40], [-2, -2], [-22, -2]], '#e2cda8');
+    shape(g, [[-40, -10], [-22, 14], [22, 14], [42, -12], [20, -1], [-20, -1]], '#fffaf0');
+    shape(g, [[-40, -10], [-22, 14], [0, 14], [-20, -1]], '#e8d6b4');
+    shape(g, [[-22, 14], [22, 14], [29, 5], [-29, 5]], '#d9564e');
+    g.globalAlpha = 1;
+    shape(g, curve([[-34, -26], [-28, -19], [-34, -12], [-40, -19], [-34, -26]], 4), b.glow > 0 ? '#fff0b0' : '#ffb347');
+    g.restore();
+  }
+
+  // Lit, two warm windows. Out, a faint roofline, so the street can always be found.
+  function windows(o, h) {
+    if (!h || h.ash || h.fire > 0) return;
+    g.save();
+    g.translate(o.x, o.y);
+    g.scale(o.size, o.size);
+    for (const a of [-24, 24]) {
+      const flicker = h.snuff > 0 ? 0.55 + sin(t * 40) * 0.4 : 1;
+      g.globalAlpha = 1;
+      g.fillStyle = h.on ? '#8a4a20' : '#1d1430';
+      g.fillRect(a - 13, -12, 26, 30);
+      g.globalAlpha = h.on ? flicker : 0.32 + sin(t * 2.2 + o.i) * 0.1;
+      g.fillStyle = h.on ? '#ffe48f' : '#c98a4a';
+      for (const [q, r] of [[-11, -10], [2, -10], [-11, 5], [2, 5]]) g.fillRect(a + q, r, 9, 11);
+    }
+    if (!h.on) {
+      g.globalAlpha = 0.38;
+      g.strokeStyle = '#ffb347';
+      g.lineWidth = 2.5;
+      g.setLineDash([5, 8]);
+      g.beginPath();
+      for (const [x, y] of [[-66, -20], [-42, -38], [-30, -74], [30, -74], [42, -38], [66, -20]]) g.lineTo(x, y);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+    g.globalAlpha = 1;
   }
 
   function smoulder(o) {
@@ -822,6 +973,11 @@ export function createPainter(canvas) {
 
   function post(o) {
     const p = scene.p;
+    if (o.camp) {
+      for (const [a, b] of [[-26, 16], [26, 16]]) brush(g, [[o.x + a, o.y + b], [o.x, o.y + 8], [o.x - a * 0.7, o.y - 2]], 9, p.trunk, 3);
+      for (const q of [-30, -11, 10, 29]) blob(g, o.x + q, o.y + 18 + (Math.abs(q) < 15 ? 5 : 0), 10, 7, p.shade, q + 40, 0.2);
+      return;
+    }
     shape(g, [[o.x - 9, o.y + 30], [o.x - 5, o.y - 6], [o.x + 5, o.y - 6], [o.x + 9, o.y + 30]], p.trunk);
     shape(g, [[o.x - 24, o.y - 30], [o.x, o.y - 48], [o.x + 24, o.y - 30]], p.trunk);
     shape(g, [[o.x - 15, o.y - 5], [o.x - 17, o.y - 30], [o.x + 17, o.y - 30], [o.x + 15, o.y - 5]], o.lit > 0 ? '#fff0b8' : p.shade);

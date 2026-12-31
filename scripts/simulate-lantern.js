@@ -5,7 +5,7 @@ import { createNight, createRng } from '../lantern/src/sim.js';
 import { LANDS } from '../lantern/src/data.js';
 import { rollCharms } from '../lantern/src/sim.js';
 
-const PLAYERS = {
+export const PLAYERS = {
   still: () => {},
   // Sets the lantern down and hides in the far corner
   hider: (s) => {
@@ -70,6 +70,50 @@ const PLAYERS = {
     const round = s.foes.filter((f) => Math.hypot(f.x - s.lamp.x, f.y - s.lamp.y) < 90).length;
     if (!s.down && !b && s.foes.length > 5 && rng() < (s.charms.includes('hotGlass') ? 0.2 : 0.05)) s.toggle();
     else if (s.down && (round >= 3 || best < 90 || b)) s.toggle();
+  },
+  // The same player, who also does the land's job
+  keeper: (s, rng) => {
+    PLAYERS.keen(s, rng);
+    if (!s.job || s.boss) return;
+    const m = s.moth;
+    if (s.job === 'windows') {
+      if (s.down && s.houses().some((h) => h.heat > 0.35)) s.toggle();
+      if (s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      const dark = s.houses().filter((h) => !h.on && !h.ash && h.fire <= 0).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];
+      if (!dark) return;
+      const d = Math.hypot(dark.x - m.x, dark.y - 14 - m.y) || 1;
+      s.aim.x = m.x + ((dark.x - m.x) / d) * 110 + (s.aim.x - m.x) * 0.35;
+      s.aim.y = m.y + ((dark.y - 14 - m.y) / d) * 110 + (s.aim.y - m.y) * 0.35;
+      return;
+    }
+    if (s.job === 'seals') {
+      const o = s.seal;
+      const d = Math.hypot(o.x - m.x, o.y - m.y) || 1;
+      if (s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      if (o.open && s.down) s.toggle();
+      const want = o.open || d > 150 ? 1.2 : d < 80 ? -0.4 : 0.35;
+      s.aim.x += ((o.x - m.x) / d) * 120 * want;
+      s.aim.y += ((o.y - m.y) / d) * 120 * want;
+      return;
+    }
+    if (s.job === 'boat') {
+      const b = s.boat;
+      if (!b || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 105)) return;
+      const d = Math.hypot(b.x - m.x, b.y - m.y) || 1;
+      const want = d < 90 ? -0.5 : b.glow < 0.6 ? 1.1 : b.held ? 0.5 : 0;
+      s.aim.x += ((b.x - m.x) / d) * 120 * want;
+      s.aim.y += ((b.y - m.y) / d) * 120 * want;
+      return;
+    }
+    const p = s.posts.reduce((a, b) => (b.lit < a.lit ? b : a));
+    if (p.lit > 0.4 || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 110)) return;
+    if (s.down) s.toggle();
+    // Aim past it, so that the lantern trailing behind goes over it
+    const d = Math.hypot(p.x - m.x, p.y - m.y) || 1;
+    const [ux, uy] = [(p.x - m.x) / d, (p.y - m.y) / d];
+    const reach = d < 60 ? 170 : 130;
+    s.aim.x = m.x + ux * reach * 0.8 + (s.aim.x - m.x) * 0.35;
+    s.aim.y = m.y + uy * reach * 0.8 + (s.aim.y - m.y) * 0.35;
   },
 };
 

@@ -23,7 +23,7 @@ function readNight(n) {
   if (!whole(n.returns, MAX_RETURNS - 1) || !Array.isArray(n.charms)) return null;
   return {
     land: n.land, endless: n.endless === true, watch: n.watch, kills: n.kills, bosses: n.bosses, lives: n.lives, time: n.time,
-    fuel: n.fuel, breath: n.breath === true, freed: n.freed ?? 0, ash: n.ash ?? [], omen: Object.hasOwn(OMENS, n.omen) ? n.omen : '', day: whole(n.day, 1e6) ? n.day : 0, returns: n.returns, charms: [...new Set(n.charms)].filter((c) => Object.hasOwn(CHARMS, c)),
+    fuel: n.fuel, breath: n.breath === true, freed: n.freed ?? 0, ash: n.ash ?? [], scorched: whole(n.scorched, 999) ? n.scorched : 0, omen: Object.hasOwn(OMENS, n.omen) ? n.omen : '', day: whole(n.day, 1e6) ? n.day : 0, returns: n.returns, charms: [...new Set(n.charms)].filter((c) => Object.hasOwn(CHARMS, c)),
   };
 }
 
