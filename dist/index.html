@@ -797,6 +797,7 @@ body {
 
           <details id="howto" class="howto">
             <summary>HOW TO PLAY</summary>
+            <p><button id="btn-training-howto" type="button" class="btn">🎓 PLAY THE ONE-MINUTE TRAINING</button></p>
             <p><strong>You are two bodies:</strong> the ship you steer and the Helios Core on its plasma tether. Enemies crossing the tether take damage, so positioning <em>is</em> the weapon.</p>
             <p><strong>Heat:</strong> firing builds it. 40–84% is Overclock (stronger tether, 1.5× flux). 100% locks your reactor, so Nova Vent before then.</p>
             <p><strong>A run:</strong> survive escalating waves with a boss every third one, and draft a module at each level. When your hull hits 0, spend the Solar Cores you earned in the Workshop and go again.</p>
@@ -821,6 +822,7 @@ body {
             </div>
             <div class="btn-group launch-group">
               <button id="btn-fullscreen" type="button" class="btn" hidden aria-label="Full screen">⛶</button>
+              <button id="btn-training" type="button" class="btn">🎓 TRAINING</button>
               <button id="btn-continue" type="button" class="btn btn-primary" hidden></button>
               <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
             </div>
@@ -1329,7 +1331,7 @@ const ENEMY_TYPES = {
     contactDamage: 12,
     score: 30,
     flux: 10,
-    color: '#f43f5e',
+    color: '#ff5f7e',
   },
   lancer: {
     type: 'lancer',
@@ -1441,6 +1443,17 @@ const ENEMY_TYPES = {
     pullDuration: 1.5,
     pullSpeed: 165,
   },
+};
+
+// Shown the first time a player ever meets each type. `bit` is its place in the save: never reorder.
+const FIRST_SIGHT = {
+  lancer: { bit: 0, tip: 'Its shield stops bolts from the front. Use the tether.' },
+  sniper: { bit: 1, tip: 'It locks its aim just before firing. Sidestep the line.' },
+  leech: { bit: 2, tip: 'It drains your Core. Recall or vent to shake it off.' },
+  splitter: { bit: 3, tip: 'Shot, it bursts into shards. The tether kills it cleanly.' },
+  boss_warden: { bit: 4, tip: 'Hit between its turning shields, or use the tether.' },
+  boss_leviathan: { bit: 5, tip: 'Later it sweeps a beam. Hide behind your Core.' },
+  boss_umbra: { bit: 6, tip: 'Bolts barely scratch it until the tether tears its veil.' },
 };
 
 const WARDEN_LUNGE_WINDUP = 0.5;
@@ -2567,6 +2580,7 @@ function createDefaultSave() {
     tetherKills: 0,
     solarCores: 0,
     contracts: 0,
+    seenEnemies: 0,
     dailySeed: '',
     dailyBest: 0,
     unlockedChassis: ['vanguard', 'scythe'],
@@ -2625,6 +2639,7 @@ function loadSave(storageLike = undefined) {
       tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
       solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
       contracts: Number.isInteger(parsed.a) ? parsed.a & ALL_CONTRACTS_MASK : 0,
+      seenEnemies: Number.isInteger(parsed.e) ? parsed.e & 127 : 0,
       dailySeed: typeof parsed.d === 'string' && /^DAILY-\d{4}-\d\d-\d\d$/.test(parsed.d) ? parsed.d : '',
       dailyBest: Number.isFinite(parsed.db) ? Math.max(0, Math.floor(parsed.db)) : 0,
       unlockedChassis: [...unlocked],
@@ -2660,6 +2675,7 @@ function writeSave(saveData, storageLike = undefined) {
       tk: Math.floor(saveData.tetherKills || 0),
       sc: Math.floor(saveData.solarCores || 0),
       a: saveData.contracts || 0,
+      e: saveData.seenEnemies || 0,
       d: saveData.dailySeed || '',
       db: Math.floor(saveData.dailyBest || 0),
       u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
@@ -2803,6 +2819,71 @@ function loadCheckpoint(maxRanks, storageLike = undefined) {
   }
 }
 
+// --- src/training.js ---
+// A one-minute lesson in an arena that cannot kill you. Each step is finished by doing it.
+// `foes` are inert targets kept on the field; the cannon stays off until the step that teaches it.
+const TRAINING_STEPS = [
+  {
+    id: 'move',
+    keys: 'Fly around with WASD or the arrow keys.',
+    touch: 'Drag your left thumb to fly around.',
+    goal: 500,
+    progress: (t) => t.travelled,
+    foes: [],
+  },
+  {
+    id: 'tether',
+    keys: 'The glowing tether is your main weapon. Drag it across all three drones.',
+    touch: 'The glowing tether is your main weapon. Drag it across all three drones.',
+    goal: 3,
+    progress: (t) => t.tetherKills,
+    foes: ['swarmer', 'swarmer', 'swarmer'],
+  },
+  {
+    id: 'dash',
+    keys: 'SHIFT dashes. Nothing can hurt you mid-dash, and it whips the Core around. Dash twice.',
+    touch: 'DASH: nothing can hurt you mid-dash, and it whips the Core around. Dash twice.',
+    goal: 2,
+    progress: (t) => t.dashes,
+    foes: ['swarmer', 'swarmer'],
+  },
+  {
+    id: 'slam',
+    keys: 'E plants the Core. Fly past a target, then press E again to slam the Core through it.',
+    touch: 'ANCHOR plants the Core. Fly past a target, then tap RECALL to slam the Core through it.',
+    goal: 1,
+    progress: (t) => t.slams,
+    slamOnly: true, // or the tether would cut the targets down on the way past
+    foes: ['lancer', 'lancer', 'lancer'],
+  },
+  {
+    id: 'vent',
+    keys: 'Hold SPACE to fire. Shots build heat. Once VENT lights up, press R to blast and refill your shield.',
+    touch: 'Your cannon now fires itself and builds heat. When VENT lights up, tap it to blast and refill your shield.',
+    goal: 1,
+    progress: (t) => t.vents,
+    foes: ['splitter', 'splitter', 'lancer'],
+  },
+];
+const TRAINING_DONE_SECONDS = 2.6;
+function createTraining() {
+  return { step: 0, doneTimer: 0, travelled: 0, tetherKills: 0, dashes: 0, slams: 0, vents: 0 };
+}
+function getTrainingStep(training) {
+  return TRAINING_STEPS[training.step] || null;
+}
+
+/** Moves on when the current goal is met. Returns true on a step change. */
+function advanceTraining(training) {
+  const step = getTrainingStep(training);
+  if (!step || step.progress(training) < step.goal) return false;
+  training.step += 1;
+  // Each lesson counts from zero, so an early dash or slam does not skip the one that explains it
+  Object.assign(training, { travelled: 0, tetherKills: 0, dashes: 0, slams: 0, vents: 0 });
+  return true;
+}
+const cannonAllowed = (training) => !training || training.step >= TRAINING_STEPS.length - 1;
+
 // --- src/game.js ---
 const ARENA_WIDTH = 1280;
 const ARENA_HEIGHT = 720;
@@ -2858,6 +2939,7 @@ function createGame(options = {}) {
     waveHullDamage: 0,
     waveShots: 0,
     contractsDone: [],
+    training: null, // set while the lesson runs instead of waves
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -3013,10 +3095,17 @@ function createGame(options = {}) {
       e.contactDamage = Math.round(e.contactDamage * damageMult);
       if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
+      const intro = FIRST_SIGHT[e.type];
+      if (intro && !state.training && !(save.seenEnemies & (1 << intro.bit))) {
+        save.seenEnemies |= 1 << intro.bit;
+        writeSave(save, storage);
+        emit('first_sight', { name: ENEMY_TYPES[e.type].name, tip: intro.tip });
+      }
     }
   }
 
   function checkContracts(moment = {}) {
+    if (state.training) return;
     const done = findCompletedContracts(save.contracts, {
       wave: state.wave,
       bestChain: state.bestChain,
@@ -3114,7 +3203,8 @@ function createGame(options = {}) {
   }
 
   function startRun(chassisId = state.chassisId, opts = {}) {
-    bankCheckpoint();
+    // The lesson leaves an interrupted run waiting
+    if (!opts.training) bankCheckpoint();
     const chosenId = save.unlockedChassis.includes(chassisId) ? chassisId : 'vanguard';
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
@@ -3194,8 +3284,53 @@ function createGame(options = {}) {
     state.waveClearTimer = 0;
 
     recomputeStats();
+    if (opts.training) {
+      Object.assign(state, {
+        training: createTraining(), wave: 1, theme: null, wind: null, isBossWave: false, pendingSpawns: [], waveBannerTimer: 0,
+      });
+      emit('training_start', {});
+      return;
+    }
+    state.training = null;
     loadWave(1);
     emit('run_start', { chassisId: chosenId, seed: state.seed });
+  }
+
+  function endTraining(finished) {
+    state.training = null;
+    state.enemies = [];
+    state.mode = 'title';
+    emit('training_end', { finished });
+  }
+
+  function stepTraining(dt, moved) {
+    const { training, ship } = state;
+    training.travelled += moved;
+    if (!getTrainingStep(training)) {
+      training.doneTimer += dt;
+      if (training.doneTimer >= TRAINING_DONE_SECONDS) endTraining(true);
+      return;
+    }
+    if (advanceTraining(training)) {
+      for (const e of state.enemies) spawnBurst(e.x, e.y, e.color, 6, 120);
+      state.enemies = [];
+      emit('training_step', { step: training.step });
+    }
+    // Keep the lesson's targets on the field: still, harmless, and never on top of the ship
+    const foes = getTrainingStep(training)?.foes || [];
+    const spots = [[330, 350], [950, 350], [640, 590], [330, 560], [950, 560]];
+    while (state.enemies.length < foes.length) {
+      const [x, y] = spots.find(([sx, sy]) =>
+        vecLen(sx - ship.x, sy - ship.y) > 170 && state.enemies.every((e) => vecLen(sx - e.x, sy - e.y) > 60)
+      ) || spots[state.enemies.length];
+      const e = createEnemy(foes[state.enemies.length], x, y);
+      e.contactDamage = 0;
+      e.isTarget = true;
+      if (getTrainingStep(training).slamOnly) e.tetherHitCooldown = 1;
+      e.facing = Math.atan2(ship.y - y, ship.x - x);
+      addEnemies([e]);
+      addRing(x, y, 40, e.color, 0.35);
+    }
   }
 
   function findNearestEnemy(x, y, maxDist = Infinity, exclude = -1) {
@@ -3231,6 +3366,7 @@ function createGame(options = {}) {
       let chainMult = 1;
       if (isTetherSource) {
         state.tetherKills += 1;
+        if (state.training) state.training.tetherKills += 1;
         state.chain += 1;
         state.chainTimer = CHAIN_WINDOW;
         state.bestChain = Math.max(state.bestChain, state.chain);
@@ -3311,7 +3447,7 @@ function createGame(options = {}) {
   }
 
   function damagePlayer(amount, sourceName) {
-    if (state.mode !== 'playing' || state.ship.invulnTimer > 0 || state.ship.dashTimer > 0) {
+    if (state.training || state.mode !== 'playing' || state.ship.invulnTimer > 0 || state.ship.dashTimer > 0) {
       return;
     }
 
@@ -3657,6 +3793,7 @@ function createGame(options = {}) {
       }
     }
 
+    if (state.training) state.training.vents += 1;
     emit('nova_vent', { cryo: state.stats.hasCryoVent });
     return true;
   }
@@ -3689,6 +3826,10 @@ function createGame(options = {}) {
   /** Ends a run early but banks its score and Solar Cores. */
   function abandonRun() {
     if (state.mode !== 'paused' && state.mode !== 'playing') return false;
+    if (state.training) {
+      endTraining(false);
+      return true;
+    }
     state.killedBy = 'Recalled to hangar';
     enterGameOver({ aborted: true });
     return true;
@@ -3869,6 +4010,7 @@ function createGame(options = {}) {
         core.vy += dashVec.x * 290 - dashVec.y * 110;
       }
       spawnBurst(ship.x, ship.y, '#38bdf8', 10, 180);
+      if (state.training) state.training.dashes += 1;
       emit('dash', {});
     }
 
@@ -3890,6 +4032,8 @@ function createGame(options = {}) {
     // Solar wind pushes the ship, except mid-dash
     const windX = state.wind && ship.dashTimer <= 0 ? state.wind.x : 0;
     const windY = state.wind && ship.dashTimer <= 0 ? state.wind.y : 0;
+    const fromX = ship.x;
+    const fromY = ship.y;
     ship.x = clamp(ship.x + (ship.vx + windX) * dt, ship.radius, ARENA_WIDTH - ship.radius);
     ship.y = clamp(ship.y + (ship.vy + windY) * dt, ship.radius, ARENA_HEIGHT - ship.radius);
 
@@ -3941,7 +4085,7 @@ function createGame(options = {}) {
       Boolean(input.assistFire || ship.autoFire) &&
       state.enemies.length > 0 &&
       canAssistFire(state.reactor, state.stats.heatPerShot);
-    const wantsFire = Boolean(input.fire) || assistFire;
+    const wantsFire = cannonAllowed(state.training) && (Boolean(input.fire) || assistFire);
     if (wantsFire && ship.fireTimer <= 0 && !state.reactor.overheated) {
       const interval = state.stats.fireInterval / Math.max(0.5, mults.fireRateMult);
       ship.fireTimer = interval;
@@ -4115,6 +4259,7 @@ function createGame(options = {}) {
         const slamSeg = distToSegment(e.x, e.y, prevCoreX, prevCoreY, core.x, core.y);
         if (slamSeg.dist <= core.radius + e.radius + 8) {
           e.slamHitCooldown = 0.45;
+          if (state.training) state.training.slams += 1;
           e.latched = false;
           const frozen = e.freezeTimer > 0;
           const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult * (frozen ? 2 : 1));
@@ -4160,6 +4305,11 @@ function createGame(options = {}) {
           handleEnemyDamaged(e, tetherTickDamage, 'tether', 0);
           if (e.hp <= 0) continue;
         }
+      }
+
+      if (e.isTarget) {
+        e.stunTimer = Math.max(e.stunTimer, 0.2); // training targets never act
+        if (getTrainingStep(state.training)?.slamOnly) e.tetherHitCooldown = 1;
       }
 
       // Enemy AI step
@@ -4238,6 +4388,12 @@ function createGame(options = {}) {
     }
     state.enemyProjectiles = survivingEnemyProjectiles;
     if (state.mode === 'gameover') return;
+
+    if (state.training) {
+      state.pickups = [];
+      stepTraining(dt, vecLen(ship.x - fromX, ship.y - fromY));
+      return;
+    }
 
     // 15. Flux Pickups & Level-Up Draft trigger
     for (let i = state.pickups.length - 1; i >= 0; i--) {
@@ -4622,6 +4778,12 @@ function createAudioEngine(initialMuted = false) {
         }
         break;
       }
+      case 'training_step':
+        playTone({ freq: 523.25, endFreq: 783.99, type: 'triangle', duration: 0.2, gain: 0.18, pitchJitter: 0 });
+        break;
+      case 'first_sight':
+        playTone({ freq: 440, endFreq: 440, type: 'sine', duration: 0.12, gain: 0.1, pitchJitter: 0 });
+        break;
       case 'contract':
         for (const [i, freq] of [523.25, 659.25, 783.99, 1046.5].entries()) {
           playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.18, gain: 0.16, pitchJitter: 0, when: later(i * 0.09) });
@@ -4752,6 +4914,29 @@ function createAudioEngine(initialMuted = false) {
   };
 }
 
+// --- src/sectors.js ---
+// One look per stretch between bosses, so distance travelled is visible. The last one is the endless deep.
+const SECTORS = [
+  { base: ['#050814', '#0b1329'], clouds: ['180, 83, 9', '76, 29, 149', '14, 116, 144'], sun: '251, 146, 60', sunAt: [1190, 700, 170] },
+  { base: ['#04100f', '#0a1f24'], clouds: ['4, 90, 70', '14, 116, 144', '30, 64, 175'], sun: '45, 212, 191', sunAt: [110, 640, 130] },
+  { base: ['#0f0514', '#1f0a26'], clouds: ['157, 23, 77', '88, 28, 135', '30, 27, 75'], sun: '232, 121, 249', sunAt: [1150, 90, 210] },
+  { base: ['#100404', '#240a0a'], clouds: ['153, 27, 27', '124, 45, 18', '69, 10, 10'], sun: '248, 113, 113', sunAt: [640, 860, 300] },
+];
+function getSectorIndex(wave) {
+  return Math.min(SECTORS.length - 1, Math.floor((Math.max(1, wave) - 1) / 3));
+}
+
+// Kept low so that enemies in front of the glow still stand out: tests/training.test.js checks the contrast
+const CLOUD_ALPHA = 0.14;
+const SUN_ALPHA = 0.17;
+
+/** The brightest colour a sector's backdrop reaches, right at the edge of its sun, as [r, g, b]. */
+function getBrightestBackdrop(sector) {
+  const parse = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const over = (under, rgb, alpha) => under.map((v, i) => v * (1 - alpha) + Number(rgb.split(',')[i]) * alpha);
+  return over(over(parse(sector.base[1]), sector.clouds[0], CLOUD_ALPHA), sector.sun, SUN_ALPHA);
+}
+
 // --- src/renderer.js ---
 const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
   x: ((i * 173 + 47) % ARENA_WIDTH),
@@ -4766,17 +4951,6 @@ function makeCanvas(width, height) {
   el.width = width;
   el.height = height;
   return el;
-}
-
-// One look per stretch between bosses, so distance travelled is visible. The last one is the endless deep.
-const SECTORS = [
-  { base: ['#050814', '#0b1329'], clouds: ['180, 83, 9', '76, 29, 149', '14, 116, 144'], sun: '251, 146, 60', sunAt: [1190, 700, 170] },
-  { base: ['#04100f', '#0a1f24'], clouds: ['4, 120, 87', '14, 116, 144', '30, 64, 175'], sun: '45, 212, 191', sunAt: [110, 640, 130] },
-  { base: ['#0f0514', '#1f0a26'], clouds: ['157, 23, 77', '88, 28, 135', '30, 27, 75'], sun: '232, 121, 249', sunAt: [1150, 90, 210] },
-  { base: ['#100404', '#240a0a'], clouds: ['153, 27, 27', '124, 45, 18', '69, 10, 10'], sun: '248, 113, 113', sunAt: [640, 860, 300] },
-];
-function getSectorIndex(wave) {
-  return Math.min(SECTORS.length - 1, Math.floor((Math.max(1, wave) - 1) / 3));
 }
 
 // An eclipsed star and its nebula, painted once per sector: free per frame, and it gives the arena a place
@@ -4797,10 +4971,10 @@ function paintBackdrop(sector) {
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
   };
   const [sx, sy, sunRadius] = sector.sunAt;
-  cloud(sx, sy, 620, sector.clouds[0], 0.2);
-  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], 0.2);
+  cloud(sx, sy, 620, sector.clouds[0], CLOUD_ALPHA);
+  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], CLOUD_ALPHA);
   cloud(560, 420, 420, sector.clouds[2], 0.12);
-  cloud(sx, sy, sunRadius * 1.95, sector.sun, 0.34);
+  cloud(sx, sy, sunRadius * 1.95, sector.sun, SUN_ALPHA);
   g.fillStyle = '#060814';
   g.beginPath();
   g.arc(sx, sy, sunRadius, 0, Math.PI * 2);
@@ -6047,6 +6221,13 @@ const TIPS = [
   ['Splitter', 'Finish Splitters with the tether, a slam or a vent and they leave no shards.'],
   ['Swarmer', 'Swarmers chase in a line. Dash past them and let the tether sweep the pack.'],
 ];
+
+/** On every other run after the third, points at a technique the player has not found yet. */
+function getTechniqueNudge(goals, runs) {
+  const unfound = goals.filter((g) => g.technique && !g.done);
+  if (runs < 3 || runs % 2 === 0 || unfound.length === 0) return '';
+  return unfound[Math.floor(runs / 2) % unfound.length].hint;
+}
 function getDeathTip(killedBy = '') {
   const match = TIPS.find(([key]) => killedBy.includes(key));
   return match ? match[1] : 'Vent at 65% heat or more: it hits everything close and refills your shield.';
@@ -6161,6 +6342,14 @@ const game = createGame({
     vibrate(type);
     if (type === 'run_start') startMableRound();
     if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
+    if (type === 'first_sight') showToast(detail.name, detail.tip);
+    if (type === 'training_end') {
+      if (detail.finished) {
+        finishCoach();
+        showToast('🎓 TRAINING COMPLETE', 'You know every move. The rest is practice.');
+      }
+      syncOverlays(true);
+    }
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'pact_offer' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
@@ -6373,7 +6562,7 @@ function nextToast() {
   }
   toastEl.firstElementChild.textContent = next[0];
   toastEl.lastElementChild.textContent = next[1];
-  toastTimer = setTimeout(nextToast, 2800);
+  toastTimer = setTimeout(nextToast, 3400);
 }
 
 // --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
@@ -6406,7 +6595,31 @@ try {
   // Storage blocked: teach every visit
 }
 
+function finishCoach() {
+  coachStep = COACH.length;
+  try {
+    window.localStorage.setItem(COACH_KEY, '1');
+  } catch (_) {
+    // Storage blocked: teach again next visit
+  }
+}
+
+function showTrainingText() {
+  const { training } = game.state;
+  const step = getTrainingStep(training);
+  coachEl.hidden = game.state.mode !== 'playing';
+  const count = step && step.goal > 1 && step.goal < 10 ? ` (${Math.min(step.goal, step.progress(training))}/${step.goal})` : '';
+  const text = step
+    ? `${training.step + 1}/${TRAINING_STEPS.length}  ${step[touch.active ? 'touch' : 'keys']}${count}`
+    : '✓ That is everything. Good hunting.';
+  if (coachEl.textContent !== text) coachEl.textContent = text;
+}
+
 function updateCoach(dt, input) {
+  if (game.state.training) {
+    showTrainingText();
+    return;
+  }
   const show = coachStep < COACH.length && game.state.mode === 'playing';
   if (coachEl.hidden === show) coachEl.hidden = !show;
   if (!show) return;
@@ -6423,11 +6636,7 @@ function updateCoach(dt, input) {
     coachStep += 1;
     coachStepTime = 0;
     if (coachStep === COACH.length) {
-      try {
-        window.localStorage.setItem(COACH_KEY, '1');
-      } catch (_) {
-        // Storage blocked: teach again next visit
-      }
+      finishCoach();
       return;
     }
   }
@@ -6641,6 +6850,15 @@ function continueRun() {
   }
 }
 
+function launchTraining() {
+  if (game.state.mode !== 'title') return;
+  titlePanel = '';
+  pointer.active = false;
+  pointer.down = false;
+  game.startRun(selectedChassis, { training: true });
+  syncOverlays(true);
+}
+
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
   titlePanel = '';
@@ -6673,6 +6891,8 @@ function renderTitlePanel() {
   continueBtn.hidden = !resumable;
   if (resumable) continueBtn.textContent = `▶ CONTINUE WAVE ${resumable.wave}`;
   document.getElementById('btn-launch').classList.toggle('btn-primary', !resumable);
+  // Offered up front until it has been useful; after that it lives under How to Play
+  document.getElementById('btn-training').hidden = save.runs >= 3 || Boolean(resumable);
 
   const container = document.getElementById('chassis-cards');
   const hadFocus = container.contains(document.activeElement);
@@ -6689,7 +6909,7 @@ function renderTitlePanel() {
     btn.innerHTML = `
       <div class="card-title">
         <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
-        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒 LOCKED'}</span>
+        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒'}</span>
       </div>
       <p class="card-desc">${ch.tagline}</p>
       <div class="card-meta">
@@ -6834,7 +7054,9 @@ function renderPactPanel() {
 
 function renderPausePanel() {
   const save = game.getSave();
-  document.getElementById('pause-seed-line').textContent = `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
+  const inTraining = Boolean(game.state.training);
+  document.getElementById('btn-abort-run').textContent = inTraining ? 'LEAVE TRAINING' : 'END RUN & BANK CORES';
+  document.getElementById('pause-seed-line').textContent = inTraining ? 'Training: nothing here can hurt you.' : `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
 
   const entries = Object.entries(game.state.acquiredUpgrades);
   const modEl = document.getElementById('pause-modules');
@@ -6880,13 +7102,17 @@ function renderGameOverPanel() {
   `;
 
   const banner = document.getElementById('go-unlock-banner');
+  const save = game.getSave();
+  const nudge = getTechniqueNudge(CONTRACTS.map((c) => ({ ...c, done: isContractDone(save.contracts, c) })), save.runs);
   const news = [];
   if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
   if (sum.contractsDone.length > 0) news.push(`🏅 GOALS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
     news.length > 0
       ? news.join('  •  ')
-      : `Tip: ${getDeathTip(sum.killedBy)}`;
+      : nudge
+        ? `🔬 Something to try: ${nudge}`
+        : `Tip: ${getDeathTip(sum.killedBy)}`;
 }
 
 function syncOverlays(force = false) {
@@ -6933,6 +7159,8 @@ function syncOverlays(force = false) {
 // Wire button listeners
 document.getElementById('btn-launch').addEventListener('click', launchNewRun);
 document.getElementById('btn-continue').addEventListener('click', continueRun);
+document.getElementById('btn-training').addEventListener('click', launchTraining);
+document.getElementById('btn-training-howto').addEventListener('click', launchTraining);
 document.getElementById('btn-seed-mode').addEventListener('click', () => {
   const modes = challengeSeed ? ['random', 'daily', 'challenge'] : ['random', 'daily'];
   seedMode = modes[(modes.indexOf(seedMode) + 1) % modes.length];

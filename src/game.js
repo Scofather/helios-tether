@@ -22,6 +22,7 @@ import {
   beamHitsCircle,
   coreShieldsFromBeam,
   ENEMY_TYPES,
+  FIRST_SIGHT,
 } from './enemies.js';
 import {
   UPGRADES,
@@ -46,6 +47,7 @@ import {
   MAX_WAVE_RETRIES,
 } from './storage.js';
 import { findCompletedContracts } from './contracts.js';
+import { createTraining, getTrainingStep, advanceTraining, cannonAllowed, TRAINING_DONE_SECONDS } from './training.js';
 import { REPAIR_HULL, rollPacts, applyPacts } from './pacts.js';
 
 export const ARENA_WIDTH = 1280;
@@ -105,6 +107,7 @@ export function createGame(options = {}) {
     waveHullDamage: 0,
     waveShots: 0,
     contractsDone: [],
+    training: null, // set while the lesson runs instead of waves
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -260,10 +263,17 @@ export function createGame(options = {}) {
       e.contactDamage = Math.round(e.contactDamage * damageMult);
       if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
+      const intro = FIRST_SIGHT[e.type];
+      if (intro && !state.training && !(save.seenEnemies & (1 << intro.bit))) {
+        save.seenEnemies |= 1 << intro.bit;
+        writeSave(save, storage);
+        emit('first_sight', { name: ENEMY_TYPES[e.type].name, tip: intro.tip });
+      }
     }
   }
 
   function checkContracts(moment = {}) {
+    if (state.training) return;
     const done = findCompletedContracts(save.contracts, {
       wave: state.wave,
       bestChain: state.bestChain,
@@ -361,7 +371,8 @@ export function createGame(options = {}) {
   }
 
   function startRun(chassisId = state.chassisId, opts = {}) {
-    bankCheckpoint();
+    // The lesson leaves an interrupted run waiting
+    if (!opts.training) bankCheckpoint();
     const chosenId = save.unlockedChassis.includes(chassisId) ? chassisId : 'vanguard';
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
@@ -441,8 +452,53 @@ export function createGame(options = {}) {
     state.waveClearTimer = 0;
 
     recomputeStats();
+    if (opts.training) {
+      Object.assign(state, {
+        training: createTraining(), wave: 1, theme: null, wind: null, isBossWave: false, pendingSpawns: [], waveBannerTimer: 0,
+      });
+      emit('training_start', {});
+      return;
+    }
+    state.training = null;
     loadWave(1);
     emit('run_start', { chassisId: chosenId, seed: state.seed });
+  }
+
+  function endTraining(finished) {
+    state.training = null;
+    state.enemies = [];
+    state.mode = 'title';
+    emit('training_end', { finished });
+  }
+
+  function stepTraining(dt, moved) {
+    const { training, ship } = state;
+    training.travelled += moved;
+    if (!getTrainingStep(training)) {
+      training.doneTimer += dt;
+      if (training.doneTimer >= TRAINING_DONE_SECONDS) endTraining(true);
+      return;
+    }
+    if (advanceTraining(training)) {
+      for (const e of state.enemies) spawnBurst(e.x, e.y, e.color, 6, 120);
+      state.enemies = [];
+      emit('training_step', { step: training.step });
+    }
+    // Keep the lesson's targets on the field: still, harmless, and never on top of the ship
+    const foes = getTrainingStep(training)?.foes || [];
+    const spots = [[330, 350], [950, 350], [640, 590], [330, 560], [950, 560]];
+    while (state.enemies.length < foes.length) {
+      const [x, y] = spots.find(([sx, sy]) =>
+        vecLen(sx - ship.x, sy - ship.y) > 170 && state.enemies.every((e) => vecLen(sx - e.x, sy - e.y) > 60)
+      ) || spots[state.enemies.length];
+      const e = createEnemy(foes[state.enemies.length], x, y);
+      e.contactDamage = 0;
+      e.isTarget = true;
+      if (getTrainingStep(training).slamOnly) e.tetherHitCooldown = 1;
+      e.facing = Math.atan2(ship.y - y, ship.x - x);
+      addEnemies([e]);
+      addRing(x, y, 40, e.color, 0.35);
+    }
   }
 
   function findNearestEnemy(x, y, maxDist = Infinity, exclude = -1) {
@@ -478,6 +534,7 @@ export function createGame(options = {}) {
       let chainMult = 1;
       if (isTetherSource) {
         state.tetherKills += 1;
+        if (state.training) state.training.tetherKills += 1;
         state.chain += 1;
         state.chainTimer = CHAIN_WINDOW;
         state.bestChain = Math.max(state.bestChain, state.chain);
@@ -558,7 +615,7 @@ export function createGame(options = {}) {
   }
 
   function damagePlayer(amount, sourceName) {
-    if (state.mode !== 'playing' || state.ship.invulnTimer > 0 || state.ship.dashTimer > 0) {
+    if (state.training || state.mode !== 'playing' || state.ship.invulnTimer > 0 || state.ship.dashTimer > 0) {
       return;
     }
 
@@ -904,6 +961,7 @@ export function createGame(options = {}) {
       }
     }
 
+    if (state.training) state.training.vents += 1;
     emit('nova_vent', { cryo: state.stats.hasCryoVent });
     return true;
   }
@@ -936,6 +994,10 @@ export function createGame(options = {}) {
   /** Ends a run early but banks its score and Solar Cores. */
   function abandonRun() {
     if (state.mode !== 'paused' && state.mode !== 'playing') return false;
+    if (state.training) {
+      endTraining(false);
+      return true;
+    }
     state.killedBy = 'Recalled to hangar';
     enterGameOver({ aborted: true });
     return true;
@@ -1116,6 +1178,7 @@ export function createGame(options = {}) {
         core.vy += dashVec.x * 290 - dashVec.y * 110;
       }
       spawnBurst(ship.x, ship.y, '#38bdf8', 10, 180);
+      if (state.training) state.training.dashes += 1;
       emit('dash', {});
     }
 
@@ -1137,6 +1200,8 @@ export function createGame(options = {}) {
     // Solar wind pushes the ship, except mid-dash
     const windX = state.wind && ship.dashTimer <= 0 ? state.wind.x : 0;
     const windY = state.wind && ship.dashTimer <= 0 ? state.wind.y : 0;
+    const fromX = ship.x;
+    const fromY = ship.y;
     ship.x = clamp(ship.x + (ship.vx + windX) * dt, ship.radius, ARENA_WIDTH - ship.radius);
     ship.y = clamp(ship.y + (ship.vy + windY) * dt, ship.radius, ARENA_HEIGHT - ship.radius);
 
@@ -1188,7 +1253,7 @@ export function createGame(options = {}) {
       Boolean(input.assistFire || ship.autoFire) &&
       state.enemies.length > 0 &&
       canAssistFire(state.reactor, state.stats.heatPerShot);
-    const wantsFire = Boolean(input.fire) || assistFire;
+    const wantsFire = cannonAllowed(state.training) && (Boolean(input.fire) || assistFire);
     if (wantsFire && ship.fireTimer <= 0 && !state.reactor.overheated) {
       const interval = state.stats.fireInterval / Math.max(0.5, mults.fireRateMult);
       ship.fireTimer = interval;
@@ -1362,6 +1427,7 @@ export function createGame(options = {}) {
         const slamSeg = distToSegment(e.x, e.y, prevCoreX, prevCoreY, core.x, core.y);
         if (slamSeg.dist <= core.radius + e.radius + 8) {
           e.slamHitCooldown = 0.45;
+          if (state.training) state.training.slams += 1;
           e.latched = false;
           const frozen = e.freezeTimer > 0;
           const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult * (frozen ? 2 : 1));
@@ -1407,6 +1473,11 @@ export function createGame(options = {}) {
           handleEnemyDamaged(e, tetherTickDamage, 'tether', 0);
           if (e.hp <= 0) continue;
         }
+      }
+
+      if (e.isTarget) {
+        e.stunTimer = Math.max(e.stunTimer, 0.2); // training targets never act
+        if (getTrainingStep(state.training)?.slamOnly) e.tetherHitCooldown = 1;
       }
 
       // Enemy AI step
@@ -1485,6 +1556,12 @@ export function createGame(options = {}) {
     }
     state.enemyProjectiles = survivingEnemyProjectiles;
     if (state.mode === 'gameover') return;
+
+    if (state.training) {
+      state.pickups = [];
+      stepTraining(dt, vecLen(ship.x - fromX, ship.y - fromY));
+      return;
+    }
 
     // 15. Flux Pickups & Level-Up Draft trigger
     for (let i = state.pickups.length - 1; i >= 0; i--) {

@@ -1,6 +1,14 @@
 # Changelog
 ## Unreleased
 ### Added
+- Training: a one-minute lesson that teaches each move by having you do it. Nothing can hurt you and it leaves a saved run alone. Offered on the title screen for your first runs, and always under How to Play.
+- Each new enemy type introduces itself once, with how to beat it.
+- From the third run on, the summary sometimes hints at a technique you have not found.
+### Fixed
+- Enemies stand out against every backdrop: contrast is now at least 3:1, where red Swarmers had dropped to 1.8.
+
+## 1.5.0
+### Added
 - Solar Pacts: after each boss, choose one of two lasting bargains, each with a gain and a cost, or repair 45 hull. Seven pacts; active ones are listed in the pause menu.
 - Each stretch between bosses has its own backdrop.
 - Devices that cannot keep up in a fight drop the glow effects automatically.

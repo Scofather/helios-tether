@@ -1,6 +1,6 @@
 {
   "name": "helios-tether",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Tactical dual-body arena action-roguelite built around spring-tethered solar core physics and thermal overclock management.",
   "type": "module",
   "scripts": {

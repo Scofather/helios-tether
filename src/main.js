@@ -5,10 +5,11 @@ import { CHASSIS, getChassis } from './chassis.js';
 import { SAVE_KEY, WORKSHOP_ITEMS, getWorkshopCost } from './storage.js';
 import { CONTRACTS, isContractDone } from './contracts.js';
 import { getDailySeedString } from './director.js';
+import { TRAINING_STEPS, getTrainingStep } from './training.js';
 import { PACTS, REPAIR_HULL } from './pacts.js';
 import { getHeatZone } from './reactor.js';
 import { readGamepad } from './gamepad.js';
-import { splitFrame, parseSeedParam, formatDuration, buildShareText, getDeathTip } from './session.js';
+import { splitFrame, parseSeedParam, formatDuration, buildShareText, getDeathTip, getTechniqueNudge } from './session.js';
 
 // Register live Mable local-debug tuning parameters (keyed object schema per mable-debug.js)
 window.__MABLE_TUNING__ = {
@@ -118,6 +119,14 @@ const game = createGame({
     vibrate(type);
     if (type === 'run_start') startMableRound();
     if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
+    if (type === 'first_sight') showToast(detail.name, detail.tip);
+    if (type === 'training_end') {
+      if (detail.finished) {
+        finishCoach();
+        showToast('🎓 TRAINING COMPLETE', 'You know every move. The rest is practice.');
+      }
+      syncOverlays(true);
+    }
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'pact_offer' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
@@ -330,7 +339,7 @@ function nextToast() {
   }
   toastEl.firstElementChild.textContent = next[0];
   toastEl.lastElementChild.textContent = next[1];
-  toastTimer = setTimeout(nextToast, 2800);
+  toastTimer = setTimeout(nextToast, 3400);
 }
 
 // --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
@@ -363,7 +372,31 @@ try {
   // Storage blocked: teach every visit
 }
 
+function finishCoach() {
+  coachStep = COACH.length;
+  try {
+    window.localStorage.setItem(COACH_KEY, '1');
+  } catch (_) {
+    // Storage blocked: teach again next visit
+  }
+}
+
+function showTrainingText() {
+  const { training } = game.state;
+  const step = getTrainingStep(training);
+  coachEl.hidden = game.state.mode !== 'playing';
+  const count = step && step.goal > 1 && step.goal < 10 ? ` (${Math.min(step.goal, step.progress(training))}/${step.goal})` : '';
+  const text = step
+    ? `${training.step + 1}/${TRAINING_STEPS.length}  ${step[touch.active ? 'touch' : 'keys']}${count}`
+    : '✓ That is everything. Good hunting.';
+  if (coachEl.textContent !== text) coachEl.textContent = text;
+}
+
 function updateCoach(dt, input) {
+  if (game.state.training) {
+    showTrainingText();
+    return;
+  }
   const show = coachStep < COACH.length && game.state.mode === 'playing';
   if (coachEl.hidden === show) coachEl.hidden = !show;
   if (!show) return;
@@ -380,11 +413,7 @@ function updateCoach(dt, input) {
     coachStep += 1;
     coachStepTime = 0;
     if (coachStep === COACH.length) {
-      try {
-        window.localStorage.setItem(COACH_KEY, '1');
-      } catch (_) {
-        // Storage blocked: teach again next visit
-      }
+      finishCoach();
       return;
     }
   }
@@ -598,6 +627,15 @@ function continueRun() {
   }
 }
 
+function launchTraining() {
+  if (game.state.mode !== 'title') return;
+  titlePanel = '';
+  pointer.active = false;
+  pointer.down = false;
+  game.startRun(selectedChassis, { training: true });
+  syncOverlays(true);
+}
+
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
   titlePanel = '';
@@ -630,6 +668,8 @@ function renderTitlePanel() {
   continueBtn.hidden = !resumable;
   if (resumable) continueBtn.textContent = `▶ CONTINUE WAVE ${resumable.wave}`;
   document.getElementById('btn-launch').classList.toggle('btn-primary', !resumable);
+  // Offered up front until it has been useful; after that it lives under How to Play
+  document.getElementById('btn-training').hidden = save.runs >= 3 || Boolean(resumable);
 
   const container = document.getElementById('chassis-cards');
   const hadFocus = container.contains(document.activeElement);
@@ -646,7 +686,7 @@ function renderTitlePanel() {
     btn.innerHTML = `
       <div class="card-title">
         <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
-        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒 LOCKED'}</span>
+        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒'}</span>
       </div>
       <p class="card-desc">${ch.tagline}</p>
       <div class="card-meta">
@@ -791,7 +831,9 @@ function renderPactPanel() {
 
 function renderPausePanel() {
   const save = game.getSave();
-  document.getElementById('pause-seed-line').textContent = `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
+  const inTraining = Boolean(game.state.training);
+  document.getElementById('btn-abort-run').textContent = inTraining ? 'LEAVE TRAINING' : 'END RUN & BANK CORES';
+  document.getElementById('pause-seed-line').textContent = inTraining ? 'Training: nothing here can hurt you.' : `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
 
   const entries = Object.entries(game.state.acquiredUpgrades);
   const modEl = document.getElementById('pause-modules');
@@ -837,13 +879,17 @@ function renderGameOverPanel() {
   `;
 
   const banner = document.getElementById('go-unlock-banner');
+  const save = game.getSave();
+  const nudge = getTechniqueNudge(CONTRACTS.map((c) => ({ ...c, done: isContractDone(save.contracts, c) })), save.runs);
   const news = [];
   if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
   if (sum.contractsDone.length > 0) news.push(`🏅 GOALS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
     news.length > 0
       ? news.join('  •  ')
-      : `Tip: ${getDeathTip(sum.killedBy)}`;
+      : nudge
+        ? `🔬 Something to try: ${nudge}`
+        : `Tip: ${getDeathTip(sum.killedBy)}`;
 }
 
 function syncOverlays(force = false) {
@@ -890,6 +936,8 @@ function syncOverlays(force = false) {
 // Wire button listeners
 document.getElementById('btn-launch').addEventListener('click', launchNewRun);
 document.getElementById('btn-continue').addEventListener('click', continueRun);
+document.getElementById('btn-training').addEventListener('click', launchTraining);
+document.getElementById('btn-training-howto').addEventListener('click', launchTraining);
 document.getElementById('btn-seed-mode').addEventListener('click', () => {
   const modes = challengeSeed ? ['random', 'daily', 'challenge'] : ['random', 'daily'];
   seedMode = modes[(modes.indexOf(seedMode) + 1) % modes.length];

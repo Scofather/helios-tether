@@ -3,6 +3,7 @@ import { WAVE_THEMES } from './director.js';
 import { getReactorMultipliers } from './reactor.js';
 import { getChassis } from './chassis.js';
 import { ENEMY_TYPES, getBeamSegment } from './enemies.js';
+import { SECTORS, CLOUD_ALPHA, SUN_ALPHA, getSectorIndex } from './sectors.js';
 
 const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
   x: ((i * 173 + 47) % ARENA_WIDTH),
@@ -17,18 +18,6 @@ function makeCanvas(width, height) {
   el.width = width;
   el.height = height;
   return el;
-}
-
-// One look per stretch between bosses, so distance travelled is visible. The last one is the endless deep.
-const SECTORS = [
-  { base: ['#050814', '#0b1329'], clouds: ['180, 83, 9', '76, 29, 149', '14, 116, 144'], sun: '251, 146, 60', sunAt: [1190, 700, 170] },
-  { base: ['#04100f', '#0a1f24'], clouds: ['4, 120, 87', '14, 116, 144', '30, 64, 175'], sun: '45, 212, 191', sunAt: [110, 640, 130] },
-  { base: ['#0f0514', '#1f0a26'], clouds: ['157, 23, 77', '88, 28, 135', '30, 27, 75'], sun: '232, 121, 249', sunAt: [1150, 90, 210] },
-  { base: ['#100404', '#240a0a'], clouds: ['153, 27, 27', '124, 45, 18', '69, 10, 10'], sun: '248, 113, 113', sunAt: [640, 860, 300] },
-];
-
-export function getSectorIndex(wave) {
-  return Math.min(SECTORS.length - 1, Math.floor((Math.max(1, wave) - 1) / 3));
 }
 
 // An eclipsed star and its nebula, painted once per sector: free per frame, and it gives the arena a place
@@ -49,10 +38,10 @@ function paintBackdrop(sector) {
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
   };
   const [sx, sy, sunRadius] = sector.sunAt;
-  cloud(sx, sy, 620, sector.clouds[0], 0.2);
-  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], 0.2);
+  cloud(sx, sy, 620, sector.clouds[0], CLOUD_ALPHA);
+  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], CLOUD_ALPHA);
   cloud(560, 420, 420, sector.clouds[2], 0.12);
-  cloud(sx, sy, sunRadius * 1.95, sector.sun, 0.34);
+  cloud(sx, sy, sunRadius * 1.95, sector.sun, SUN_ALPHA);
   g.fillStyle = '#060814';
   g.beginPath();
   g.arc(sx, sy, sunRadius, 0, Math.PI * 2);

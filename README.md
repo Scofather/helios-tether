@@ -91,6 +91,8 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── audio.js        # Procedural Web Audio bus mixer, limiter & adaptive 124 BPM synth
 │   ├── gamepad.js      # Standard-mapping controller input
 │   ├── session.js      # Challenge links, shared results, tips & frame splitting
+│   ├── training.js     # The one-minute lesson
+│   ├── sectors.js      # Backdrop colours for each stretch of waves
 │   ├── renderer.js     # 1280x720 gravity-warped grid, vector/glow visuals & canvas HUD
 │   └── main.js         # Input controller, keyboard-navigable screen stack & Mable hooks
 ├── scripts/
@@ -123,7 +125,8 @@ To play locally, serve the root directory with any static HTTP server (or open `
 - **Objective / failure:** survive escalating waves; bosses at Waves 3 and 6, Elite escalation Wave 7+. Hull reaching 0 ends the run → summary screen → one-tap **DEPLOY AGAIN**, or **SAME SEED** to retry the same waves. Ending a run from the pause menu keeps its score and cores. Target run length 5–10 minutes.
 - **Between waves/runs:** level-up drafts 1 of 3 tactical modules; Solar Cores earned each run buy permanent Workshop calibrations.
 - **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. The stick centres wherever your thumb lands, the buttons light up when ready, and the cannon stops short of overheating. Hold **VENT** to keep charging past that, release to blast. No verb needs simultaneous precise input.
-- **First run:** a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
+- **Training:** a one-minute, no-risk lesson on the title screen covers every move.
+- **First run:** without training, a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
 - **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
 - **Install on a phone:** open the site in Chrome → ⋮ → **Install app**. It runs full screen in landscape and works offline.
 - **Interruptions:** switching tab or app pauses the run. If the page closes, **CONTINUE** picks it up at the start of that wave.
