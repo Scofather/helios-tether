@@ -732,3 +732,11 @@ body {
 .card-btn:not(.pact) > .pact-line.cost {
   color: var(--text-muted);
 }
+
+/* Held upright, three or four cards across are too narrow to read. */
+@media (orientation: portrait) and (max-width: 600px) {
+  .chassis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .upgrade-grid,
+  .workshop-grid,
+  .contract-grid { grid-template-columns: minmax(0, 1fr); }
+}
