@@ -11,6 +11,7 @@ const MODULE_ORDER = [
   'src/upgrades.js',
   'src/director.js',
   'src/contracts.js',
+  'src/pacts.js',
   'src/storage.js',
   'src/game.js',
   'src/audio.js',

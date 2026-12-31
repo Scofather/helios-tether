@@ -46,6 +46,7 @@ import {
   MAX_WAVE_RETRIES,
 } from './storage.js';
 import { findCompletedContracts } from './contracts.js';
+import { REPAIR_HULL, rollPacts, applyPacts } from './pacts.js';
 
 export const ARENA_WIDTH = 1280;
 export const ARENA_HEIGHT = 720;
@@ -78,7 +79,7 @@ export function createGame(options = {}) {
   const heldPresses = new Set();
 
   const state = {
-    mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
+    mode: 'title', // 'title' | 'playing' | 'levelup' | 'pact' | 'paused' | 'gameover'
     chassisId: 'vanguard',
     seed: 'SOLAR-1000',
     time: 0,
@@ -109,7 +110,9 @@ export function createGame(options = {}) {
     nextLevelFlux: 60,
     acquiredUpgrades: {},
     upgradeChoices: [],
-    stats: computePlayerStats('vanguard', {}, save.workshop),
+    pacts: [], // ids taken this run
+    pactChoices: [],
+    stats: applyPacts(computePlayerStats('vanguard', {}, save.workshop), []),
     reactor: createReactor(),
     ship: {
       x: ARENA_WIDTH * 0.5,
@@ -218,7 +221,7 @@ export function createGame(options = {}) {
   function recomputeStats() {
     const prevMaxHp = state.stats.maxHp;
     const prevMaxShield = state.stats.maxShield;
-    const next = computePlayerStats(state.chassisId, state.acquiredUpgrades, save.workshop);
+    const next = applyPacts(computePlayerStats(state.chassisId, state.acquiredUpgrades, save.workshop), state.pacts);
 
     // Apply live Mable debug tuning multipliers if present
     const tuning = getTuning();
@@ -231,6 +234,8 @@ export function createGame(options = {}) {
 
     state.stats = next;
     state.ship.maxHp = next.maxHp;
+    state.ship.hp = Math.min(state.ship.hp, next.maxHp);
+    state.ship.shield = Math.min(state.ship.shield, next.maxShield);
     state.ship.maxShield = next.maxShield;
     if (next.maxHp > prevMaxHp) {
       state.ship.hp = Math.min(next.maxHp, state.ship.hp + (next.maxHp - prevMaxHp));
@@ -249,9 +254,10 @@ export function createGame(options = {}) {
   // Every enemy joins the fight through here so splitter shards and boss pods scale like the rest
   function addEnemies(list) {
     const threat = getThreatLevel(state.wave);
+    const damageMult = threat.damageMult * state.stats.enemyDamageMult;
     for (const e of list) {
-      e.damageMult = threat.damageMult;
-      e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
+      e.damageMult = damageMult;
+      e.contactDamage = Math.round(e.contactDamage * damageMult);
       if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
     }
@@ -302,6 +308,7 @@ export function createGame(options = {}) {
       lockouts: state.lockouts,
       rerolls: state.rerolls,
       upgrades: { ...state.acquiredUpgrades },
+      pacts: [...state.pacts],
       tries,
     };
   }
@@ -320,6 +327,7 @@ export function createGame(options = {}) {
       state[key] = from[key];
     }
     state.acquiredUpgrades = { ...from.upgrades };
+    state.pacts = [...from.pacts];
     recomputeStats();
     state.ship.hp = Math.min(from.hp, state.ship.maxHp);
     state.ship.shield = Math.min(from.shield, state.ship.maxShield);
@@ -340,7 +348,7 @@ export function createGame(options = {}) {
     state.waveElapsed = 0;
     state.waveBannerTimer = 2.4;
     const waveRng = createSeededRng(`${state.seed}:wave:${waveNum}`);
-    const plan = buildWavePlan(waveNum, waveRng);
+    const plan = buildWavePlan(waveNum, waveRng, state.stats.enemyCountMult);
     state.isBossWave = plan.isBossWave;
     state.theme = plan.theme;
     state.wind = plan.wind;
@@ -378,10 +386,12 @@ export function createGame(options = {}) {
     state.nextLevelFlux = 55;
     state.acquiredUpgrades = {};
     state.upgradeChoices = [];
+    state.pacts = [];
+    state.pactChoices = [];
     state.killedBy = '';
     state.lastRunSummary = null;
 
-    state.stats = computePlayerStats(chosenId, {}, save.workshop);
+    state.stats = applyPacts(computePlayerStats(chosenId, {}, save.workshop), []);
     state.rerolls = state.stats.rerolls;
     state.reactor = createReactor({
       coolRate: state.stats.coolRate,
@@ -485,7 +495,7 @@ export function createGame(options = {}) {
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
-      const gainedScore = Math.round(enemy.score * severMult * chainMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
+      const gainedScore = Math.round(enemy.score * severMult * chainMult * state.stats.scoreMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
       state.score += gainedScore;
 
       const fluxValue = Math.max(
@@ -628,6 +638,7 @@ export function createGame(options = {}) {
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
       contractsDone: [...state.contractsDone],
+      pacts: [...state.pacts],
       bestScore: save.bestScore,
     };
 
@@ -844,11 +855,11 @@ export function createGame(options = {}) {
     const vent = tryControlledVent(state.reactor);
     if (!vent.ok) return false;
 
-    const shieldGain = vent.shieldGrant + state.stats.waveShieldBonus;
+    const shieldGain = Math.round((vent.shieldGrant + state.stats.waveShieldBonus) * state.stats.ventShieldMult);
     state.ship.shield = Math.min(state.ship.maxShield, state.ship.shield + shieldGain);
 
     const blastRadius = supernova ? 330 : 220;
-    const blastDamage = Math.round(vent.blastDamage * (supernova ? 1.6 : 1));
+    const blastDamage = Math.round(vent.blastDamage * (supernova ? 1.6 : 1) * state.stats.ventDamageMult);
     addRing(state.ship.x, state.ship.y, blastRadius, state.stats.hasCryoVent ? '#38bdf8' : '#f97316', 0.42);
     spawnBurst(state.ship.x, state.ship.y, state.stats.hasCryoVent ? '#7dd3fc' : '#fb923c', 22, 240);
     addTrauma(0.48);
@@ -944,6 +955,23 @@ export function createGame(options = {}) {
     state.draftRolls += 1;
     state.upgradeChoices = rollDraft(state.upgradeChoices.map((u) => u.id));
     emit('reroll', {});
+    return true;
+  }
+
+  /** Accepts one of the offered pacts, or with no id takes the repair. Then the next wave begins. */
+  function choosePact(id) {
+    if (state.mode !== 'pact') return false;
+    if (id) {
+      if (!state.pactChoices.some((p) => p.id === id)) return false;
+      state.pacts.push(id);
+      recomputeStats();
+    } else {
+      state.ship.hp = Math.min(state.ship.maxHp, state.ship.hp + REPAIR_HULL);
+    }
+    state.pactChoices = [];
+    state.mode = 'playing';
+    emit('pact_chosen', { id: id || null });
+    loadWave(state.wave + 1);
     return true;
   }
 
@@ -1515,6 +1543,14 @@ export function createGame(options = {}) {
         }
         emit('wave_clear', { wave: state.wave });
         checkContracts({ clearedWave: state.wave });
+        if (state.isBossWave) {
+          state.pactChoices = rollPacts(state.pacts, createSeededRng(`${state.seed}:pact:${state.wave}`));
+          if (state.pactChoices.length > 0) {
+            state.mode = 'pact';
+            emit('pact_offer', { wave: state.wave });
+            return;
+          }
+        }
         loadWave(state.wave + 1);
       }
     }
@@ -1529,6 +1565,7 @@ export function createGame(options = {}) {
     step,
     selectUpgrade,
     rerollDraft,
+    choosePact,
     togglePause,
     abandonRun,
     buyWorkshop,

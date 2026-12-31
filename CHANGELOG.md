@@ -1,6 +1,12 @@
 # Changelog
 ## Unreleased
 ### Added
+- Solar Pacts: after each boss, choose one of two lasting bargains, each with a gain and a cost, or repair 45 hull. Seven pacts; active ones are listed in the pause menu.
+- Each stretch between bosses has its own backdrop.
+- Devices that cannot keep up in a fight drop the glow effects automatically.
+
+## 1.4.0
+### Added
 - Eight techniques, found by experimenting and logged under Goals. None needs a new button:
   - Refraction: bolts through your anchored Core split.
   - Discharge: an anchored Core soaks up enemy fire and releases it on recall.

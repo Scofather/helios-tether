@@ -1,5 +1,6 @@
 import { CHASSIS } from './chassis.js';
 import { ALL_CONTRACTS_MASK } from './contracts.js';
+import { PACTS } from './pacts.js';
 
 export const SAVE_KEY = 'mable:helios-tether';
 export const RUN_KEY = 'mable:helios-tether:run';
@@ -308,7 +309,8 @@ export function loadCheckpoint(maxRanks, storageLike = undefined) {
     for (const [id, rank] of Object.entries(p.upgrades || {})) {
       if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
     }
-    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
+    const pacts = Array.isArray(p.pacts) ? [...new Set(p.pacts)].filter((id) => typeof id === 'string' && Object.hasOwn(PACTS, id)) : [];
+    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades, pacts };
     for (const k of numbers) clean[k] = p[k];
     // Added later: runs saved by an older version simply lack them
     for (const k of ['lockouts', 'rerolls']) clean[k] = Number.isInteger(p[k]) && p[k] >= 0 ? Math.min(99, p[k]) : 0;

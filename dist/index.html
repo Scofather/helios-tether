@@ -727,6 +727,29 @@ body {
   }
 }
 
+/* --- Pacts --- */
+.card-btn.pact {
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.pact-line {
+  margin: 2px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.pact-line.gain {
+  color: #34d399;
+}
+
+.pact-line.cost {
+  color: #fb7185;
+}
+
+.card-btn:not(.pact) > .pact-line.cost {
+  color: var(--text-muted);
+}
+
 </style>
 </head>
 <body>
@@ -861,12 +884,27 @@ body {
         </div>
       </div>
 
+      <!-- PACT OFFER (after each boss) -->
+      <div id="overlay-pact" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pact-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="pact-heading" class="game-title" style="font-size:28px;">SOLAR PACT</h2>
+              <p class="subtitle">Power with a price, for the rest of the run. Or take the repair.</p>
+            </div>
+            <div class="badge">HULL <strong id="pact-hull"></strong></div>
+          </div>
+          <div id="pact-cards" class="upgrade-grid"></div>
+        </div>
+      </div>
+
       <!-- PAUSE & ACCESSIBILITY OVERLAY -->
       <div id="overlay-pause" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="pause-heading">
         <div class="panel" style="max-width:660px;">
           <h2 id="pause-heading" class="game-title" style="font-size:28px;">SORTIE PAUSED</h2>
           <p id="pause-seed-line" class="subtitle"></p>
           <div id="pause-modules" class="card-desc" style="margin-top:12px;"></div>
+          <div id="pause-pacts" class="card-desc"></div>
           <div class="toggle-list">
             <button id="btn-toggle-shake" type="button" class="btn">Screen Shake: ON</button>
             <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
@@ -2238,7 +2276,7 @@ const THEME_CHANCE = 0.5;
 const WIND_SPEED = 75;
 
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
-function buildWavePlan(waveNumber, rng = Math.random) {
+function buildWavePlan(waveNumber, rng = Math.random, enemyCountMult = 1) {
   const wave = Math.max(1, Math.floor(waveNumber));
   const isBossWave = wave % 3 === 0;
   let bossType = null;
@@ -2254,7 +2292,7 @@ function buildWavePlan(waveNumber, rng = Math.random) {
 
   if (isBossWave) {
     spawns.push({ type: bossType, delay: 0.4, elite: null, scale: waveScale });
-    const escortCount = 4 + Math.min(8, wave);
+    const escortCount = Math.round((4 + Math.min(8, wave)) * enemyCountMult);
     for (let i = 0; i < escortCount; i++) {
       const pool = ['swarmer', 'leech', 'lancer'];
       const type = pool[Math.floor(rng() * pool.length)];
@@ -2276,7 +2314,7 @@ function buildWavePlan(waveNumber, rng = Math.random) {
       const angle = rng() * Math.PI * 2;
       wind = { x: Math.cos(angle) * WIND_SPEED, y: Math.sin(angle) * WIND_SPEED };
     }
-    const count = Math.round((6 + wave * 3) * mods.countMult);
+    const count = Math.round((6 + wave * 3) * mods.countMult * enemyCountMult);
     let pool = ['swarmer', 'swarmer'];
     if (wave >= 1) pool.push('lancer');
     if (wave >= 2) pool.push('sniper', 'leech');
@@ -2390,6 +2428,67 @@ function isContractDone(mask, contract) {
 /** Contracts that `context` completes and `mask` does not hold yet. */
 function findCompletedContracts(mask, context) {
   return CONTRACTS.filter((c) => !isContractDone(mask, c) && c.met(context));
+}
+
+// --- src/pacts.js ---
+// Offered after every boss: lasting power with a lasting cost, or a safe repair.
+const PACTS = {
+  glass_reactor: { id: 'glass_reactor', name: 'Glass Reactor', icon: '💎', gain: '+35% damage from everything', cost: '30% less max hull' },
+  short_leash: { id: 'short_leash', name: 'Short Leash', icon: '⛓', gain: '+60% tether damage', cost: 'Tether is a third shorter' },
+  redline: { id: 'redline', name: 'Redline', icon: '🏎', gain: '+20% fire rate', cost: 'Nova Vent gives 70% less shield' },
+  dense_core: { id: 'dense_core', name: 'Dense Core', icon: '🪨', gain: '+80% slam and discharge damage', cost: 'Recall is 35% slower' },
+  open_wound: { id: 'open_wound', name: 'Open Wound', icon: '💨', gain: 'Dash recharges 45% faster', cost: '35% less max shield' },
+  crowded_sky: { id: 'crowded_sky', name: 'Crowded Sky', icon: '🌌', gain: '+60% flux', cost: 'A third more enemies in every wave' },
+  blood_price: { id: 'blood_price', name: 'Blood Price', icon: '🩸', gain: '+50% score', cost: 'Enemies hit 25% harder' },
+};
+const REPAIR_HULL = 45;
+function rollPacts(taken, rng, count = 2) {
+  const pool = Object.keys(PACTS).filter((id) => !taken.includes(id));
+  const picked = [];
+  while (picked.length < count && pool.length > 0) {
+    picked.push(PACTS[pool.splice(Math.min(pool.length - 1, Math.floor(rng() * pool.length)), 1)[0]]);
+  }
+  return picked;
+}
+
+/** Applies pacts to freshly computed stats, after chassis, workshop and modules. */
+function applyPacts(stats, taken) {
+  const has = (id) => taken.includes(id);
+  const s = { ...stats, ventShieldMult: 1, ventDamageMult: 1, scoreMult: 1, enemyDamageMult: 1, enemyCountMult: 1 };
+  if (has('glass_reactor')) {
+    s.maxHp = Math.round(s.maxHp * 0.7);
+    s.cannonDamage = Math.round(s.cannonDamage * 1.35);
+    s.tetherDps *= 1.35;
+    s.slamDamage = Math.round(s.slamDamage * 1.35);
+    s.dischargeMult *= 1.35;
+    s.ventDamageMult = 1.35;
+  }
+  if (has('short_leash')) {
+    s.tetherLength *= 0.67;
+    s.tetherDps *= 1.6;
+  }
+  if (has('redline')) {
+    s.fireInterval /= 1.2;
+    s.ventShieldMult = 0.3;
+  }
+  if (has('dense_core')) {
+    s.slamDamage = Math.round(s.slamDamage * 1.8);
+    s.dischargeMult *= 1.8;
+    s.recallSpeed *= 0.65;
+  }
+  if (has('open_wound')) {
+    s.dashCooldown *= 0.55;
+    s.maxShield = Math.round(s.maxShield * 0.65);
+  }
+  if (has('crowded_sky')) {
+    s.fluxGainMult *= 1.6;
+    s.enemyCountMult = 1.33;
+  }
+  if (has('blood_price')) {
+    s.scoreMult = 1.5;
+    s.enemyDamageMult = 1.25;
+  }
+  return s;
 }
 
 // --- src/storage.js ---
@@ -2693,7 +2792,8 @@ function loadCheckpoint(maxRanks, storageLike = undefined) {
     for (const [id, rank] of Object.entries(p.upgrades || {})) {
       if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
     }
-    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
+    const pacts = Array.isArray(p.pacts) ? [...new Set(p.pacts)].filter((id) => typeof id === 'string' && Object.hasOwn(PACTS, id)) : [];
+    const clean = { seed: p.seed, chassisId: p.chassisId, upgrades, pacts };
     for (const k of numbers) clean[k] = p[k];
     // Added later: runs saved by an older version simply lack them
     for (const k of ['lockouts', 'rerolls']) clean[k] = Number.isInteger(p[k]) && p[k] >= 0 ? Math.min(99, p[k]) : 0;
@@ -2732,7 +2832,7 @@ function createGame(options = {}) {
   const heldPresses = new Set();
 
   const state = {
-    mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
+    mode: 'title', // 'title' | 'playing' | 'levelup' | 'pact' | 'paused' | 'gameover'
     chassisId: 'vanguard',
     seed: 'SOLAR-1000',
     time: 0,
@@ -2763,7 +2863,9 @@ function createGame(options = {}) {
     nextLevelFlux: 60,
     acquiredUpgrades: {},
     upgradeChoices: [],
-    stats: computePlayerStats('vanguard', {}, save.workshop),
+    pacts: [], // ids taken this run
+    pactChoices: [],
+    stats: applyPacts(computePlayerStats('vanguard', {}, save.workshop), []),
     reactor: createReactor(),
     ship: {
       x: ARENA_WIDTH * 0.5,
@@ -2872,7 +2974,7 @@ function createGame(options = {}) {
   function recomputeStats() {
     const prevMaxHp = state.stats.maxHp;
     const prevMaxShield = state.stats.maxShield;
-    const next = computePlayerStats(state.chassisId, state.acquiredUpgrades, save.workshop);
+    const next = applyPacts(computePlayerStats(state.chassisId, state.acquiredUpgrades, save.workshop), state.pacts);
 
     // Apply live Mable debug tuning multipliers if present
     const tuning = getTuning();
@@ -2885,6 +2987,8 @@ function createGame(options = {}) {
 
     state.stats = next;
     state.ship.maxHp = next.maxHp;
+    state.ship.hp = Math.min(state.ship.hp, next.maxHp);
+    state.ship.shield = Math.min(state.ship.shield, next.maxShield);
     state.ship.maxShield = next.maxShield;
     if (next.maxHp > prevMaxHp) {
       state.ship.hp = Math.min(next.maxHp, state.ship.hp + (next.maxHp - prevMaxHp));
@@ -2903,9 +3007,10 @@ function createGame(options = {}) {
   // Every enemy joins the fight through here so splitter shards and boss pods scale like the rest
   function addEnemies(list) {
     const threat = getThreatLevel(state.wave);
+    const damageMult = threat.damageMult * state.stats.enemyDamageMult;
     for (const e of list) {
-      e.damageMult = threat.damageMult;
-      e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
+      e.damageMult = damageMult;
+      e.contactDamage = Math.round(e.contactDamage * damageMult);
       if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
     }
@@ -2956,6 +3061,7 @@ function createGame(options = {}) {
       lockouts: state.lockouts,
       rerolls: state.rerolls,
       upgrades: { ...state.acquiredUpgrades },
+      pacts: [...state.pacts],
       tries,
     };
   }
@@ -2974,6 +3080,7 @@ function createGame(options = {}) {
       state[key] = from[key];
     }
     state.acquiredUpgrades = { ...from.upgrades };
+    state.pacts = [...from.pacts];
     recomputeStats();
     state.ship.hp = Math.min(from.hp, state.ship.maxHp);
     state.ship.shield = Math.min(from.shield, state.ship.maxShield);
@@ -2994,7 +3101,7 @@ function createGame(options = {}) {
     state.waveElapsed = 0;
     state.waveBannerTimer = 2.4;
     const waveRng = createSeededRng(`${state.seed}:wave:${waveNum}`);
-    const plan = buildWavePlan(waveNum, waveRng);
+    const plan = buildWavePlan(waveNum, waveRng, state.stats.enemyCountMult);
     state.isBossWave = plan.isBossWave;
     state.theme = plan.theme;
     state.wind = plan.wind;
@@ -3032,10 +3139,12 @@ function createGame(options = {}) {
     state.nextLevelFlux = 55;
     state.acquiredUpgrades = {};
     state.upgradeChoices = [];
+    state.pacts = [];
+    state.pactChoices = [];
     state.killedBy = '';
     state.lastRunSummary = null;
 
-    state.stats = computePlayerStats(chosenId, {}, save.workshop);
+    state.stats = applyPacts(computePlayerStats(chosenId, {}, save.workshop), []);
     state.rerolls = state.stats.rerolls;
     state.reactor = createReactor({
       coolRate: state.stats.coolRate,
@@ -3139,7 +3248,7 @@ function createGame(options = {}) {
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
-      const gainedScore = Math.round(enemy.score * severMult * chainMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
+      const gainedScore = Math.round(enemy.score * severMult * chainMult * state.stats.scoreMult * (mults.zone === 'overclock' || mults.zone === 'critical' ? 1.25 : 1.0));
       state.score += gainedScore;
 
       const fluxValue = Math.max(
@@ -3282,6 +3391,7 @@ function createGame(options = {}) {
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
       contractsDone: [...state.contractsDone],
+      pacts: [...state.pacts],
       bestScore: save.bestScore,
     };
 
@@ -3498,11 +3608,11 @@ function createGame(options = {}) {
     const vent = tryControlledVent(state.reactor);
     if (!vent.ok) return false;
 
-    const shieldGain = vent.shieldGrant + state.stats.waveShieldBonus;
+    const shieldGain = Math.round((vent.shieldGrant + state.stats.waveShieldBonus) * state.stats.ventShieldMult);
     state.ship.shield = Math.min(state.ship.maxShield, state.ship.shield + shieldGain);
 
     const blastRadius = supernova ? 330 : 220;
-    const blastDamage = Math.round(vent.blastDamage * (supernova ? 1.6 : 1));
+    const blastDamage = Math.round(vent.blastDamage * (supernova ? 1.6 : 1) * state.stats.ventDamageMult);
     addRing(state.ship.x, state.ship.y, blastRadius, state.stats.hasCryoVent ? '#38bdf8' : '#f97316', 0.42);
     spawnBurst(state.ship.x, state.ship.y, state.stats.hasCryoVent ? '#7dd3fc' : '#fb923c', 22, 240);
     addTrauma(0.48);
@@ -3598,6 +3708,23 @@ function createGame(options = {}) {
     state.draftRolls += 1;
     state.upgradeChoices = rollDraft(state.upgradeChoices.map((u) => u.id));
     emit('reroll', {});
+    return true;
+  }
+
+  /** Accepts one of the offered pacts, or with no id takes the repair. Then the next wave begins. */
+  function choosePact(id) {
+    if (state.mode !== 'pact') return false;
+    if (id) {
+      if (!state.pactChoices.some((p) => p.id === id)) return false;
+      state.pacts.push(id);
+      recomputeStats();
+    } else {
+      state.ship.hp = Math.min(state.ship.maxHp, state.ship.hp + REPAIR_HULL);
+    }
+    state.pactChoices = [];
+    state.mode = 'playing';
+    emit('pact_chosen', { id: id || null });
+    loadWave(state.wave + 1);
     return true;
   }
 
@@ -4169,6 +4296,14 @@ function createGame(options = {}) {
         }
         emit('wave_clear', { wave: state.wave });
         checkContracts({ clearedWave: state.wave });
+        if (state.isBossWave) {
+          state.pactChoices = rollPacts(state.pacts, createSeededRng(`${state.seed}:pact:${state.wave}`));
+          if (state.pactChoices.length > 0) {
+            state.mode = 'pact';
+            emit('pact_offer', { wave: state.wave });
+            return;
+          }
+        }
         loadWave(state.wave + 1);
       }
     }
@@ -4183,6 +4318,7 @@ function createGame(options = {}) {
     step,
     selectUpgrade,
     rerollDraft,
+    choosePact,
     togglePause,
     abandonRun,
     buyWorkshop,
@@ -4491,6 +4627,15 @@ function createAudioEngine(initialMuted = false) {
           playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.18, gain: 0.16, pitchJitter: 0, when: later(i * 0.09) });
         }
         break;
+      case 'pact_offer':
+        duckMusic(-10, 0.8);
+        for (const [i, freq] of [220, 261.63, 311.13].entries()) {
+          playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.6, gain: 0.14, pitchJitter: 0, when: later(i * 0.12) });
+        }
+        break;
+      case 'pact_chosen':
+        playTone({ freq: detail.id ? 130 : 392, endFreq: detail.id ? 65 : 587.33, type: detail.id ? 'sawtooth' : 'sine', duration: 0.4, gain: 0.22, pitchJitter: 0 });
+        break;
       case 'reroll':
         playTone({ freq: 392, endFreq: 587.33, type: 'triangle', duration: 0.12, gain: 0.15, pitchJitter: 0 });
         break;
@@ -4623,13 +4768,24 @@ function makeCanvas(width, height) {
   return el;
 }
 
-// The dying star and its nebula, painted once: free per frame, and it gives the arena a place
-function paintBackdrop() {
+// One look per stretch between bosses, so distance travelled is visible. The last one is the endless deep.
+const SECTORS = [
+  { base: ['#050814', '#0b1329'], clouds: ['180, 83, 9', '76, 29, 149', '14, 116, 144'], sun: '251, 146, 60', sunAt: [1190, 700, 170] },
+  { base: ['#04100f', '#0a1f24'], clouds: ['4, 120, 87', '14, 116, 144', '30, 64, 175'], sun: '45, 212, 191', sunAt: [110, 640, 130] },
+  { base: ['#0f0514', '#1f0a26'], clouds: ['157, 23, 77', '88, 28, 135', '30, 27, 75'], sun: '232, 121, 249', sunAt: [1150, 90, 210] },
+  { base: ['#100404', '#240a0a'], clouds: ['153, 27, 27', '124, 45, 18', '69, 10, 10'], sun: '248, 113, 113', sunAt: [640, 860, 300] },
+];
+function getSectorIndex(wave) {
+  return Math.min(SECTORS.length - 1, Math.floor((Math.max(1, wave) - 1) / 3));
+}
+
+// An eclipsed star and its nebula, painted once per sector: free per frame, and it gives the arena a place
+function paintBackdrop(sector) {
   const el = makeCanvas(ARENA_WIDTH, ARENA_HEIGHT);
   const g = el.getContext('2d');
   const base = g.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-  base.addColorStop(0, '#050814');
-  base.addColorStop(1, '#0b1329');
+  base.addColorStop(0, sector.base[0]);
+  base.addColorStop(1, sector.base[1]);
   g.fillStyle = base;
   g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
@@ -4640,24 +4796,20 @@ function paintBackdrop() {
     g.fillStyle = grad;
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
   };
-  cloud(1120, 640, 620, '180, 83, 9', 0.2);
-  cloud(250, 180, 480, '76, 29, 149', 0.2);
-  cloud(560, 520, 420, '14, 116, 144', 0.11);
-  cloud(900, 120, 360, '134, 25, 143', 0.1);
-
-  // Eclipsed sun rising from the lower-right corner
-  const sx = 1190;
-  const sy = 700;
-  cloud(sx, sy, 330, '251, 146, 60', 0.34);
+  const [sx, sy, sunRadius] = sector.sunAt;
+  cloud(sx, sy, 620, sector.clouds[0], 0.2);
+  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], 0.2);
+  cloud(560, 420, 420, sector.clouds[2], 0.12);
+  cloud(sx, sy, sunRadius * 1.95, sector.sun, 0.34);
   g.fillStyle = '#060814';
   g.beginPath();
-  g.arc(sx, sy, 170, 0, Math.PI * 2);
+  g.arc(sx, sy, sunRadius, 0, Math.PI * 2);
   g.fill();
   g.lineWidth = 2.5;
-  g.strokeStyle = 'rgba(253, 186, 116, 0.55)';
+  g.strokeStyle = `rgba(${sector.sun}, 0.6)`;
   g.stroke();
   g.lineWidth = 9;
-  g.strokeStyle = 'rgba(251, 146, 60, 0.13)';
+  g.strokeStyle = `rgba(${sector.sun}, 0.14)`;
   g.stroke();
   return el;
 }
@@ -4684,11 +4836,19 @@ function getGlow(color) {
 const TRAIL_LENGTH = 9;
 function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  const backdrop = paintBackdrop();
+  const backdrops = [];
+  let lite = false; // set on slow devices: same game, no glow or trails
+
+  function getBackdrop(wave) {
+    const index = getSectorIndex(wave);
+    backdrops[index] ||= paintBackdrop(SECTORS[index]);
+    return backdrops[index];
+  }
   const trail = [];
   let trailTime = 0;
 
   function drawGlow(x, y, radius, color, alpha) {
+    if (lite) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha;
@@ -4698,6 +4858,7 @@ function createRenderer(canvas) {
 
   // One pass for everything numerous: switching blend mode per sprite is what makes glow expensive
   function drawCrowdGlow(state) {
+    if (lite) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const put = (x, y, radius, color) => ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
@@ -4711,6 +4872,7 @@ function createRenderer(canvas) {
 
   // Afterimages of the tether, so a whip reads as one sweeping blade
   function drawTetherTrail(state, color) {
+    if (lite) return;
     const { ship, core } = state;
     if (state.time < trailTime) trail.length = 0; // new run
     if (state.time - trailTime >= 1 / 62 || trail.length === 0) {
@@ -5738,7 +5900,7 @@ function createRenderer(canvas) {
 
     ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
-    ctx.drawImage(backdrop, 0, 0);
+    ctx.drawImage(getBackdrop(state.wave), 0, 0);
 
     // Decaying trauma camera shake (summed sines, visual offset only — per game-feel skill)
     const shakeMag = settings?.reduceShake ? 0 : state.trauma * state.trauma * 11;
@@ -5772,7 +5934,14 @@ function createRenderer(canvas) {
     }
   }
 
-  return { render, setPixelScale };
+  return {
+    render,
+    setPixelScale,
+    setLite: (on) => {
+      lite = Boolean(on);
+    },
+    isLite: () => lite,
+  };
 }
 
 // --- src/gamepad.js ---
@@ -5993,7 +6162,7 @@ const game = createGame({
     if (type === 'run_start') startMableRound();
     if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
-    if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
+    if (type === 'level_up' || type === 'pact_offer' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
   },
@@ -6356,6 +6525,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (mode === 'pact') {
+    const at = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    const card = document.getElementById('pact-cards').children[at];
+    if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
+    } else if (card) {
+      card.click();
+    }
+    return;
+  }
+
   if (mode === 'gameover') {
     if (e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault();
@@ -6401,6 +6582,7 @@ const elTitle = document.getElementById('overlay-title');
 const elWorkshop = document.getElementById('overlay-workshop');
 const elContracts = document.getElementById('overlay-contracts');
 const elLevelup = document.getElementById('overlay-levelup');
+const elPact = document.getElementById('overlay-pact');
 const elPause = document.getElementById('overlay-pause');
 const elGameover = document.getElementById('overlay-gameover');
 
@@ -6621,6 +6803,35 @@ function renderLevelUpPanel() {
   });
 }
 
+function renderPactPanel() {
+  const { ship, pactChoices } = game.state;
+  document.getElementById('pact-hull').textContent = `${Math.ceil(ship.hp)} / ${ship.maxHp}`;
+  const container = document.getElementById('pact-cards');
+  container.innerHTML = '';
+  const options = [
+    ...pactChoices.map((p) => ({ id: p.id, title: `${p.icon} ${p.name}`, gain: p.gain, cost: p.cost })),
+    { id: '', title: '🔧 Repair', gain: `Restore ${REPAIR_HULL} hull`, cost: '' },
+  ];
+  options.forEach((option, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `card-btn${option.cost ? ' pact' : ''}`;
+    btn.innerHTML = `
+      <div class="card-title"><span>${option.title.replace(' ', ` [${idx + 1}] `)}</span></div>
+      <p class="pact-line gain">▲ ${option.gain}</p>
+      <p class="pact-line cost">${option.cost ? `▼ ${option.cost}` : 'No strings attached'}</p>
+    `;
+    btn.addEventListener('click', () => {
+      if (!overlayReady()) return;
+      game.choosePact(option.id || undefined);
+      syncOverlays(true);
+    });
+    container.appendChild(btn);
+  });
+  // Start on the safe option: a pact should never be taken by reflex
+  container.lastElementChild.focus({ preventScroll: true });
+}
+
 function renderPausePanel() {
   const save = game.getSave();
   document.getElementById('pause-seed-line').textContent = `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
@@ -6634,6 +6845,9 @@ function renderPausePanel() {
       'Installed Modules: ' +
       entries.map(([id, r]) => `${game.UPGRADES[id]?.name || id} (x${r})`).join(' • ');
   }
+  document.getElementById('pause-pacts').textContent = game.state.pacts
+    .map((id) => `${PACTS[id].icon} ${PACTS[id].name}: ${PACTS[id].gain}, ${PACTS[id].cost.toLowerCase()}`)
+    .join(' • ');
 
   document.getElementById('btn-toggle-shake').textContent = `Screen Shake: ${save.settings.reduceShake ? 'OFF' : 'ON'}`;
   document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
@@ -6689,6 +6903,7 @@ function syncOverlays(force = false) {
   elWorkshop.hidden = titlePanel !== 'workshop';
   elContracts.hidden = titlePanel !== 'contracts';
   elLevelup.hidden = mode !== 'levelup';
+  elPact.hidden = mode !== 'pact';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
 
@@ -6704,6 +6919,8 @@ function syncOverlays(force = false) {
     document.getElementById('btn-close-contracts').focus({ preventScroll: true });
   } else if (!elLevelup.hidden) {
     renderLevelUpPanel();
+  } else if (!elPact.hidden) {
+    renderPactPanel();
   } else if (!elPause.hidden) {
     renderPausePanel();
     document.getElementById('btn-resume-run').focus({ preventScroll: true });
@@ -6879,10 +7096,26 @@ function pollGamepad() {
 function syncPixelScale() {
   const cssWidth = canvas.getBoundingClientRect().width;
   const wanted = (cssWidth * (window.devicePixelRatio || 1)) / ARENA_WIDTH;
-  renderer.setPixelScale(touch.active ? 1 : Math.min(1.5, wanted));
+  renderer.setPixelScale(touch.active || renderer.isLite() ? 1 : Math.min(1.5, wanted));
 }
 window.addEventListener('resize', syncPixelScale);
 syncPixelScale();
+
+// A device that cannot hold about 40 FPS in a fight loses the glow effects, once, for this visit
+let slowFrames = 0;
+let countedFrames = 0;
+function watchFrameRate(dt) {
+  if (game.state.mode !== 'playing' || renderer.isLite()) return;
+  countedFrames += 1;
+  if (dt > 0.025) slowFrames += 1;
+  if (countedFrames < 150) return;
+  if (slowFrames > 90) {
+    renderer.setLite(true);
+    renderer.setPixelScale(1);
+  }
+  countedFrames = 0;
+  slowFrames = 0;
+}
 
 // --- FRAME LOOP ---
 let lastTime = performance.now();
@@ -6935,6 +7168,7 @@ function frame(now) {
     isBoss: game.state.isBossWave && game.state.enemies.some((e) => e.isBoss),
   });
 
+  watchFrameRate(dt);
   renderer.render(game, pointer, audio.isMuted(), touch.active);
   requestAnimationFrame(frame);
 }

@@ -5,6 +5,7 @@ import { CHASSIS, getChassis } from './chassis.js';
 import { SAVE_KEY, WORKSHOP_ITEMS, getWorkshopCost } from './storage.js';
 import { CONTRACTS, isContractDone } from './contracts.js';
 import { getDailySeedString } from './director.js';
+import { PACTS, REPAIR_HULL } from './pacts.js';
 import { getHeatZone } from './reactor.js';
 import { readGamepad } from './gamepad.js';
 import { splitFrame, parseSeedParam, formatDuration, buildShareText, getDeathTip } from './session.js';
@@ -118,7 +119,7 @@ const game = createGame({
     if (type === 'run_start') startMableRound();
     if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
-    if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
+    if (type === 'level_up' || type === 'pact_offer' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
   },
@@ -481,6 +482,18 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (mode === 'pact') {
+    const at = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    const card = document.getElementById('pact-cards').children[at];
+    if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
+      e.preventDefault();
+      activeEl.click();
+    } else if (card) {
+      card.click();
+    }
+    return;
+  }
+
   if (mode === 'gameover') {
     if (e.code === 'Enter' || e.code === 'Space') {
       e.preventDefault();
@@ -526,6 +539,7 @@ const elTitle = document.getElementById('overlay-title');
 const elWorkshop = document.getElementById('overlay-workshop');
 const elContracts = document.getElementById('overlay-contracts');
 const elLevelup = document.getElementById('overlay-levelup');
+const elPact = document.getElementById('overlay-pact');
 const elPause = document.getElementById('overlay-pause');
 const elGameover = document.getElementById('overlay-gameover');
 
@@ -746,6 +760,35 @@ function renderLevelUpPanel() {
   });
 }
 
+function renderPactPanel() {
+  const { ship, pactChoices } = game.state;
+  document.getElementById('pact-hull').textContent = `${Math.ceil(ship.hp)} / ${ship.maxHp}`;
+  const container = document.getElementById('pact-cards');
+  container.innerHTML = '';
+  const options = [
+    ...pactChoices.map((p) => ({ id: p.id, title: `${p.icon} ${p.name}`, gain: p.gain, cost: p.cost })),
+    { id: '', title: '🔧 Repair', gain: `Restore ${REPAIR_HULL} hull`, cost: '' },
+  ];
+  options.forEach((option, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `card-btn${option.cost ? ' pact' : ''}`;
+    btn.innerHTML = `
+      <div class="card-title"><span>${option.title.replace(' ', ` [${idx + 1}] `)}</span></div>
+      <p class="pact-line gain">▲ ${option.gain}</p>
+      <p class="pact-line cost">${option.cost ? `▼ ${option.cost}` : 'No strings attached'}</p>
+    `;
+    btn.addEventListener('click', () => {
+      if (!overlayReady()) return;
+      game.choosePact(option.id || undefined);
+      syncOverlays(true);
+    });
+    container.appendChild(btn);
+  });
+  // Start on the safe option: a pact should never be taken by reflex
+  container.lastElementChild.focus({ preventScroll: true });
+}
+
 function renderPausePanel() {
   const save = game.getSave();
   document.getElementById('pause-seed-line').textContent = `Wave ${game.state.wave} • Score ${game.state.score.toLocaleString()} • Seed ${game.state.seed}`;
@@ -759,6 +802,9 @@ function renderPausePanel() {
       'Installed Modules: ' +
       entries.map(([id, r]) => `${game.UPGRADES[id]?.name || id} (x${r})`).join(' • ');
   }
+  document.getElementById('pause-pacts').textContent = game.state.pacts
+    .map((id) => `${PACTS[id].icon} ${PACTS[id].name}: ${PACTS[id].gain}, ${PACTS[id].cost.toLowerCase()}`)
+    .join(' • ');
 
   document.getElementById('btn-toggle-shake').textContent = `Screen Shake: ${save.settings.reduceShake ? 'OFF' : 'ON'}`;
   document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
@@ -814,6 +860,7 @@ function syncOverlays(force = false) {
   elWorkshop.hidden = titlePanel !== 'workshop';
   elContracts.hidden = titlePanel !== 'contracts';
   elLevelup.hidden = mode !== 'levelup';
+  elPact.hidden = mode !== 'pact';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
 
@@ -829,6 +876,8 @@ function syncOverlays(force = false) {
     document.getElementById('btn-close-contracts').focus({ preventScroll: true });
   } else if (!elLevelup.hidden) {
     renderLevelUpPanel();
+  } else if (!elPact.hidden) {
+    renderPactPanel();
   } else if (!elPause.hidden) {
     renderPausePanel();
     document.getElementById('btn-resume-run').focus({ preventScroll: true });
@@ -1004,10 +1053,26 @@ function pollGamepad() {
 function syncPixelScale() {
   const cssWidth = canvas.getBoundingClientRect().width;
   const wanted = (cssWidth * (window.devicePixelRatio || 1)) / ARENA_WIDTH;
-  renderer.setPixelScale(touch.active ? 1 : Math.min(1.5, wanted));
+  renderer.setPixelScale(touch.active || renderer.isLite() ? 1 : Math.min(1.5, wanted));
 }
 window.addEventListener('resize', syncPixelScale);
 syncPixelScale();
+
+// A device that cannot hold about 40 FPS in a fight loses the glow effects, once, for this visit
+let slowFrames = 0;
+let countedFrames = 0;
+function watchFrameRate(dt) {
+  if (game.state.mode !== 'playing' || renderer.isLite()) return;
+  countedFrames += 1;
+  if (dt > 0.025) slowFrames += 1;
+  if (countedFrames < 150) return;
+  if (slowFrames > 90) {
+    renderer.setLite(true);
+    renderer.setPixelScale(1);
+  }
+  countedFrames = 0;
+  slowFrames = 0;
+}
 
 // --- FRAME LOOP ---
 let lastTime = performance.now();
@@ -1060,6 +1125,7 @@ function frame(now) {
     isBoss: game.state.isBossWave && game.state.enemies.some((e) => e.isBoss),
   });
 
+  watchFrameRate(dt);
   renderer.render(game, pointer, audio.isMuted(), touch.active);
   requestAnimationFrame(frame);
 }

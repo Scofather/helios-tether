@@ -56,7 +56,7 @@ const WIND_SPEED = 75;
 
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
 
-export function buildWavePlan(waveNumber, rng = Math.random) {
+export function buildWavePlan(waveNumber, rng = Math.random, enemyCountMult = 1) {
   const wave = Math.max(1, Math.floor(waveNumber));
   const isBossWave = wave % 3 === 0;
   let bossType = null;
@@ -72,7 +72,7 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
 
   if (isBossWave) {
     spawns.push({ type: bossType, delay: 0.4, elite: null, scale: waveScale });
-    const escortCount = 4 + Math.min(8, wave);
+    const escortCount = Math.round((4 + Math.min(8, wave)) * enemyCountMult);
     for (let i = 0; i < escortCount; i++) {
       const pool = ['swarmer', 'leech', 'lancer'];
       const type = pool[Math.floor(rng() * pool.length)];
@@ -94,7 +94,7 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
       const angle = rng() * Math.PI * 2;
       wind = { x: Math.cos(angle) * WIND_SPEED, y: Math.sin(angle) * WIND_SPEED };
     }
-    const count = Math.round((6 + wave * 3) * mods.countMult);
+    const count = Math.round((6 + wave * 3) * mods.countMult * enemyCountMult);
     let pool = ['swarmer', 'swarmer'];
     if (wave >= 1) pool.push('lancer');
     if (wave >= 2) pool.push('sniper', 'leech');
