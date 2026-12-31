@@ -777,7 +777,7 @@ body {
             <p><strong>You are two bodies:</strong> the ship you steer and the Helios Core on its plasma tether. Enemies crossing the tether take damage, so positioning <em>is</em> the weapon.</p>
             <p><strong>Heat:</strong> firing builds it. 40–84% is Overclock (stronger tether, 1.5× flux). 100% locks your reactor, so Nova Vent before then.</p>
             <p><strong>A run:</strong> survive escalating waves with a boss every third one, and draft a module at each level. When your hull hits 0, spend the Solar Cores you earned in the Workshop and go again.</p>
-            <p><strong>Phone:</strong> left thumb moves, right-thumb buttons Dash / Anchor / Vent, and the cannon aims and fires itself. <strong>Gamepad:</strong> sticks move and aim, LB dash, RB anchor, X vent.</p>
+            <p><strong>Phone:</strong> left thumb moves, right-thumb buttons Dash / Anchor / Vent, and the cannon aims and fires itself. Hold Vent to overcharge, release to blast. <strong>Gamepad:</strong> sticks move and aim, LB dash, RB anchor, X vent.</p>
           </details>
 
           <div id="chassis-cards" class="chassis-grid" role="radiogroup" aria-label="Select Ship Chassis"></div>
@@ -793,7 +793,7 @@ body {
             <div class="btn-group">
               <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
-              <button id="btn-open-contracts" type="button" class="btn">🏅 CONTRACTS</button>
+              <button id="btn-open-contracts" type="button" class="btn">🏅 GOALS</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
             <div class="btn-group launch-group">
@@ -829,14 +829,17 @@ body {
           <div class="title-header">
             <div>
               <h2 id="contracts-heading" class="game-title" style="font-size:28px;">CONTRACTS</h2>
-              <p class="subtitle">One-time goals. Each pays Solar Cores the moment you meet it.</p>
+              <p id="contracts-subtitle" class="subtitle"></p>
             </div>
             <div class="badge">COMPLETE <strong id="contracts-count"></strong></div>
           </div>
           <div id="contract-cards" class="contract-grid"></div>
           <div class="action-row">
             <span id="career-line" class="subtitle"></span>
-            <button id="btn-close-contracts" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
+            <div class="btn-group">
+              <button id="btn-goals-tab" type="button" class="btn"></button>
+              <button id="btn-close-contracts" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -1484,6 +1487,7 @@ function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     slamHitCooldown: 0,
     freezeTimer: 0,
     stunTimer: 0,
+    flingTimer: 0, // knocked loose by a slam: slides far and hurts what it hits
     burnTimer: 0,
     burnDps: 0,
     hitFlash: 0,
@@ -1592,8 +1596,10 @@ function stepEnemyAI(enemy, context, dt) {
     enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
-    enemy.vx *= perFrame(0.88, dt);
-    enemy.vy *= perFrame(0.88, dt);
+    enemy.flingTimer = Math.max(0, enemy.flingTimer - dt);
+    const slide = perFrame(enemy.flingTimer > 0 ? 0.97 : 0.88, dt);
+    enemy.vx *= slide;
+    enemy.vy *= slide;
     return { projectiles, leechDrain: 0, spawned, cues };
   }
 
@@ -1902,7 +1908,7 @@ function stepEnemyAI(enemy, context, dt) {
 
 // --- src/upgrades.js ---
 const UPGRADES = {
-  // --- TETHER MASTERY (5) ---
+  // --- TETHER MASTERY (7) ---
   razor_filament: {
     id: 'razor_filament',
     name: 'Razor Filament',
@@ -1949,6 +1955,25 @@ const UPGRADES = {
     desc: '[KEYSTONE] Spawns a secondary mini-core orbiting your Helios Core that sears enemies on contact.',
   },
 
+  storm_capacitor: {
+    id: 'storm_capacitor',
+    name: 'Storm Capacitor',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🔋',
+    desc: 'Anchored Core stores +3 more charge from enemy fire and Discharge hits 40% harder per rank.',
+  },
+  orbital_momentum: {
+    id: 'orbital_momentum',
+    name: 'Orbital Momentum',
+    tree: 'tether',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🪐',
+    desc: 'Flung enemies hit 60% harder, and a Solar Loop closes 15% sooner per rank.',
+  },
+
   // --- THERMAL REACTOR (4) ---
   overclock_stabilizer: {
     id: 'overclock_stabilizer',
@@ -1987,7 +2012,7 @@ const UPGRADES = {
     desc: 'Cannon shots fired above 65% Heat pierce +1 target and inflict Thermal Burn.',
   },
 
-  // --- BALLISTICS (4) ---
+  // --- BALLISTICS (5) ---
   twin_emitter: {
     id: 'twin_emitter',
     name: 'Twin Emitter',
@@ -2023,6 +2048,16 @@ const UPGRADES = {
     isKeystone: false,
     icon: '🎯',
     desc: '+35% damage from all sources against Bosses and enemies below 40% HP per rank.',
+  },
+
+  prism_lens: {
+    id: 'prism_lens',
+    name: 'Prism Lens',
+    tree: 'ballistics',
+    maxRanks: 2,
+    isKeystone: false,
+    icon: '🔺',
+    desc: 'Bolts refracted through your anchored Core split into 2 more, +15% damage per rank.',
   },
 
   // --- HULL & MOBILITY (5) ---
@@ -2123,6 +2158,12 @@ function computePlayerStats(chassisId, acquiredMap = {}, workshopRanks = {}) {
     anchorAuraRadius: base.anchorAuraRadius,
     anchorAuraDps: base.anchorAuraDps,
     gravityWellRank: rank('gravity_well'),
+    maxCharge: 6 + rank('storm_capacitor') * 3,
+    dischargeMult: 1 + rank('storm_capacitor') * 0.4,
+    flingMult: 1 + rank('orbital_momentum') * 0.6,
+    loopTurn: Math.PI * 2 * (1 - rank('orbital_momentum') * 0.15),
+    refractBolts: 3 + rank('prism_lens') * 2,
+    refractDamageMult: 1.2 + rank('prism_lens') * 0.15,
     kineticHarvesterRank: rank('kinetic_harvester'),
     hasBinaryStar: rank('binary_star') > 0,
     hasPlasmaArc: rank('plasma_arc') > 0,
@@ -2326,6 +2367,20 @@ const CONTRACTS = [
   { bit: 9, name: 'Cold Fusion', desc: 'Clear Wave 2 or later without firing.', cores: 35, met: (c) => c.clearedWave >= 2 && c.waveShots === 0 },
   { bit: 10, name: 'Cool Head', desc: 'Reach Wave 9 without an overheat lockout.', cores: 40, met: (c) => c.wave >= 9 && c.lockouts === 0 },
   { bit: 11, name: 'Deep Orbit', desc: 'Reach Wave 15.', cores: 100, met: (c) => c.wave >= 15 },
+
+  // Techniques: ways the ship, Core and enemies affect each other. `hint` shows until one is found.
+  ...[
+    [12, 'refraction', 'Refraction', 'Shoot through your anchored Core: the bolt splits.', 'What if your own Core were a lens?'],
+    [13, 'discharge', 'Discharge', 'An anchored Core soaks up enemy fire. Recall it to release the charge.', 'Let the Core take the hits for once.'],
+    [14, 'loop', 'Solar Loop', 'Fly a full circle around the anchored Core to scorch everything inside.', 'Draw a circle. Finish it.'],
+    [15, 'billiards', 'Billiards', 'A slammed enemy flies off and wrecks whatever it hits.', 'Slam one into its friends.'],
+    [16, 'supernova', 'Supernova', 'Vent at 90% heat or more for a far bigger blast.', 'Hold your nerve before you vent.'],
+    [17, 'crossfire', 'Friendly Fire', 'Sniper rails hurt anything in their way, including each other.', 'Snipers do not check their line of fire.'],
+    [18, 'shatter', 'Shatter', 'Slam a frozen enemy: double damage, and the ice spreads.', 'Ice is brittle.'],
+    [19, 'flashover', 'Flashover', 'Nova Vent sets off every burning enemy it touches.', 'Fire, then pressure.'],
+  ].map(([bit, technique, name, desc, hint]) => ({
+    bit, technique, name, desc, hint, cores: 15, met: (c) => c.technique === technique,
+  })),
 ];
 const ALL_CONTRACTS_MASK = CONTRACTS.reduce((mask, c) => mask | (1 << c.bit), 0);
 function isContractDone(mask, contract) {
@@ -2652,6 +2707,10 @@ function loadCheckpoint(maxRanks, storageLike = undefined) {
 const ARENA_WIDTH = 1280;
 const ARENA_HEIGHT = 720;
 const CHAIN_WINDOW = 2.6;
+const SUPERNOVA_HEAT = 90;
+const PRESS_KEYS = ['dashPressed', 'anchorPressed', 'ventPressed', 'toggleAutoFire'];
+const FLING_SPEED = 640;
+const FLING_TIME = 0.5;
 function getChainMultiplier(chain) {
   return 1 + Math.min(10, Math.max(0, chain - 1)) * 0.1;
 }
@@ -2670,6 +2729,7 @@ function createGame(options = {}) {
   let lootRng = Math.random;
   let lastHeatZone = 'cold';
   let lastTuningKey = '';
+  const heldPresses = new Set();
 
   const state = {
     mode: 'title', // 'title' | 'playing' | 'levelup' | 'paused' | 'gameover'
@@ -2688,6 +2748,7 @@ function createGame(options = {}) {
     chain: 0,
     chainTimer: 0,
     bestChain: 0,
+    techniques: {}, // uses this run, by name
     theme: null,
     wind: null,
     rerolls: 0,
@@ -2733,6 +2794,10 @@ function createGame(options = {}) {
       mode: 'orbit', // 'orbit' | 'anchored' | 'recalling'
       binaryAngle: 0,
       arcTimer: 0.3,
+      charge: 0, // enemy shots soaked up while anchored
+      loopAngle: 0, // signed turn flown around the anchored Core so far
+      loopRadius: 0,
+      loopFrom: null,
     },
     pendingSpawns: [],
     waveElapsed: 0,
@@ -2862,7 +2927,7 @@ function createGame(options = {}) {
       save.contracts |= 1 << contract.bit;
       save.solarCores += contract.cores;
       state.contractsDone.push(contract.name);
-      emit('contract', { name: contract.name, cores: contract.cores });
+      emit('contract', { name: contract.name, cores: contract.cores, technique: Boolean(contract.technique) });
     }
     writeSave(save, storage);
   }
@@ -3002,6 +3067,9 @@ function createGame(options = {}) {
     state.core.mode = 'orbit';
     state.core.binaryAngle = 0;
     state.core.arcTimer = 0.35;
+    state.core.charge = 0;
+    resetLoop();
+    state.techniques = {};
 
     state.enemies = [];
     state.playerBolts = [];
@@ -3013,6 +3081,7 @@ function createGame(options = {}) {
     state.floatingTexts = [];
     state.trauma = 0;
     state.hitStopTimer = 0;
+    heldPresses.clear();
     state.waveClearTimer = 0;
 
     recomputeStats();
@@ -3223,6 +3292,151 @@ function createGame(options = {}) {
     emit('game_over', state.lastRunSummary);
   }
 
+  function useTechnique(name, x, y, label, color) {
+    state.techniques[name] = (state.techniques[name] || 0) + 1;
+    if (label) addFloatingText(x, y - 22, label, color, 1.2);
+    emit('technique', { name });
+    checkContracts({ technique: name });
+  }
+
+  // Hurts every enemy whose body reaches into the circle, except `skipId`. `onHit` runs on the survivors too.
+  function blastArea(x, y, radius, damage, source, { skipId = -1, onHit = null } = {}) {
+    for (const e of [...state.enemies]) {
+      if (e.hp <= 0 || e.id === skipId || vecLen(e.x - x, e.y - y) > radius + e.radius) continue;
+      if (onHit) onHit(e);
+      handleEnemyDamaged(e, Math.round(damage), source, Math.atan2(y - e.y, x - e.x));
+    }
+  }
+
+  function resetLoop() {
+    state.core.loopAngle = 0;
+    state.core.loopRadius = 0;
+    state.core.loopFrom = null;
+  }
+
+  // Everything that happens the moment an anchored Core lets go, by button or by overstretching
+  function onCoreRecall() {
+    const { core } = state;
+    for (const e of state.enemies) {
+      if (e.type === 'leech' && e.latched) {
+        e.latched = false;
+        e.stunTimer = Math.max(e.stunTimer, 0.7);
+      }
+    }
+    resetLoop();
+    if (core.charge > 0) {
+      const radius = 95 + core.charge * 14;
+      addRing(core.x, core.y, radius, '#a78bfa', 0.35);
+      spawnBurst(core.x, core.y, '#c4b5fd', 6 + core.charge * 2, 230);
+      addTrauma(0.15 + core.charge * 0.03);
+      useTechnique('discharge', core.x, core.y, `DISCHARGE ×${core.charge}`, '#c4b5fd');
+      blastArea(core.x, core.y, radius, 20 * core.charge * state.stats.dischargeMult, 'slam');
+      core.charge = 0;
+    }
+    emit('core_recall', {});
+  }
+
+  // Flying a full turn around the anchored Core ignites the ground inside it
+  function stepSolarLoop(tetherDamageMult) {
+    const { ship, core } = state;
+    const dist = vecLen(ship.x - core.x, ship.y - core.y);
+    if (core.mode !== 'anchored' || dist < 55) {
+      if (core.loopFrom !== null) resetLoop();
+      return;
+    }
+    const angle = Math.atan2(ship.y - core.y, ship.x - core.x);
+    if (core.loopFrom !== null) {
+      const turn = angleDiff(angle, core.loopFrom);
+      // Turning back starts a new loop instead of unwinding the old one
+      if (turn * core.loopAngle < 0 && Math.abs(turn) > 1e-3) {
+        core.loopAngle = 0;
+        core.loopRadius = 0;
+      }
+      core.loopAngle += turn;
+    }
+    core.loopFrom = angle;
+    core.loopRadius = Math.max(core.loopRadius, dist);
+    if (Math.abs(core.loopAngle) < state.stats.loopTurn) return;
+
+    const radius = Math.min(330, core.loopRadius);
+    addRing(core.x, core.y, radius, '#facc15', 0.45);
+    addRing(core.x, core.y, radius * 0.6, '#fb923c', 0.35);
+    addTrauma(0.35);
+    useTechnique('loop', core.x, core.y, 'SOLAR LOOP!', '#facc15');
+    blastArea(core.x, core.y, radius, 75 * tetherDamageMult, 'tether');
+    resetLoop();
+  }
+
+  // A flung enemy hits the first thing in its path, and what it hits is flung in turn
+  function stepFling(e) {
+    if (e.flingTimer <= 0 || vecLen(e.vx, e.vy) < 150) return;
+    for (const other of state.enemies) {
+      if (other === e || other.hp <= 0 || other.flingTimer > 0) continue;
+      const dir = normalize(other.x - e.x, other.y - e.y);
+      if (dir.len > e.radius + other.radius + 2) continue;
+      const damage = Math.round(38 * state.stats.flingMult);
+      const speed = vecLen(e.vx, e.vy) * 0.75;
+      e.flingTimer = 0;
+      if (!other.isBoss) {
+        other.vx = dir.x * speed;
+        other.vy = dir.y * speed;
+        other.flingTimer = FLING_TIME * 0.7;
+        other.stunTimer = Math.max(other.stunTimer, 0.45);
+      }
+      addRing(other.x, other.y, 46, '#fde047', 0.2);
+      useTechnique('billiards', other.x, other.y, 'BILLIARDS!', '#fde047');
+      handleEnemyDamaged(other, damage, 'slam', 0);
+      handleEnemyDamaged(e, damage, 'slam', 0);
+      return;
+    }
+  }
+
+  // Most slams kill outright, so the wreck flies on and does the hitting
+  function launchWreck(e, dirX, dirY) {
+    state.playerBolts.push({
+      x: e.x,
+      y: e.y,
+      vx: dirX * FLING_SPEED,
+      vy: dirY * FLING_SPEED,
+      radius: e.radius * 0.8,
+      damage: Math.round(38 * state.stats.flingMult),
+      pierce: 1,
+      ricochet: 0,
+      burnDps: 0,
+      hitIds: new Set([e.id]),
+      color: e.color,
+      ttl: 0.55,
+      isWreck: true,
+    });
+  }
+
+  // Sniper rails do not care whose side they hit
+  function stepCrossfire(p) {
+    for (const e of [...state.enemies]) {
+      if (e.hp <= 0 || e.id === p.ownerId || p.hitIds.has(e.id)) continue;
+      if (vecLen(p.x - e.x, p.y - e.y) > p.radius + e.radius + 4) continue;
+      p.hitIds.add(e.id);
+      useTechnique('crossfire', e.x, e.y, 'FRIENDLY FIRE', '#fb7185');
+      handleEnemyDamaged(e, 55, 'crossfire', 0);
+    }
+  }
+
+  function refractBolt(b) {
+    const { refractBolts, refractDamageMult } = state.stats;
+    const speed = vecLen(b.vx, b.vy);
+    const heading = Math.atan2(b.vy, b.vx);
+    b.refracted = true;
+    b.damage = Math.round(b.damage * refractDamageMult);
+    b.color = '#fde047';
+    for (let i = 0; i < refractBolts; i++) {
+      const offset = i - (refractBolts - 1) / 2;
+      if (offset === 0) continue; // the original bolt carries on down the middle
+      const a = heading + offset * 0.24;
+      state.playerBolts.push({ ...b, hitIds: new Set(b.hitIds), vx: Math.cos(a) * speed, vy: Math.sin(a) * speed });
+    }
+    useTechnique('refraction', b.x, b.y);
+  }
+
   function firePulseCannon() {
     if (state.reactor.overheated) {
       emit('weapon_jammed', {});
@@ -3280,13 +3494,15 @@ function createGame(options = {}) {
   }
 
   function triggerControlledVent() {
+    const supernova = state.reactor.heat >= SUPERNOVA_HEAT;
     const vent = tryControlledVent(state.reactor);
     if (!vent.ok) return false;
 
     const shieldGain = vent.shieldGrant + state.stats.waveShieldBonus;
     state.ship.shield = Math.min(state.ship.maxShield, state.ship.shield + shieldGain);
 
-    const blastRadius = 220;
+    const blastRadius = supernova ? 330 : 220;
+    const blastDamage = Math.round(vent.blastDamage * (supernova ? 1.6 : 1));
     addRing(state.ship.x, state.ship.y, blastRadius, state.stats.hasCryoVent ? '#38bdf8' : '#f97316', 0.42);
     spawnBurst(state.ship.x, state.ship.y, state.stats.hasCryoVent ? '#7dd3fc' : '#fb923c', 22, 240);
     addTrauma(0.48);
@@ -3294,10 +3510,15 @@ function createGame(options = {}) {
     addFloatingText(
       state.ship.x,
       state.ship.y - 28,
-      state.stats.hasCryoVent ? `CRYO VENT! +${shieldGain} SHD` : `NOVA VENT! +${shieldGain} SHD`,
-      '#38bdf8',
-      1.2
+      supernova ? `SUPERNOVA! +${shieldGain} SHD` : state.stats.hasCryoVent ? `CRYO VENT! +${shieldGain} SHD` : `NOVA VENT! +${shieldGain} SHD`,
+      supernova ? '#facc15' : '#38bdf8',
+      supernova ? 1.6 : 1.2
     );
+    if (supernova) {
+      addRing(state.ship.x, state.ship.y, blastRadius * 0.7, '#facc15', 0.5);
+      addTrauma(0.3);
+      useTechnique('supernova', state.ship.x, state.ship.y);
+    }
 
     // Clear nearby enemy projectiles inside inner 135px safety ring & blast enemies in 220px
     state.enemyProjectiles = state.enemyProjectiles.filter(
@@ -3316,7 +3537,13 @@ function createGame(options = {}) {
           e.vx = (d.len > 0 ? d.x : 1) * 340;
           e.vy = (d.len > 0 ? d.y : 0) * 340;
         }
-        handleEnemyDamaged(e, vent.blastDamage, 'vent', Math.atan2(state.ship.y - e.y, state.ship.x - e.x));
+        if (e.burnTimer > 0) {
+          e.burnTimer = 0;
+          addRing(e.x, e.y, 105, '#f97316', 0.3);
+          useTechnique('flashover', e.x, e.y, 'FLASHOVER!', '#fb923c');
+          blastArea(e.x, e.y, 105, 38, 'vent', { skipId: e.id });
+        }
+        handleEnemyDamaged(e, blastDamage, 'vent', Math.atan2(state.ship.y - e.y, state.ship.x - e.x));
       }
     }
 
@@ -3443,7 +3670,14 @@ function createGame(options = {}) {
     // Hit-stop freezes combat physics briefly while keeping shake/particles alive
     if (state.hitStopTimer > 0) {
       state.hitStopTimer = Math.max(0, state.hitStopTimer - unscaledDt);
+      for (const key of PRESS_KEYS) if (input[key]) heldPresses.add(key);
       return;
+    }
+    if (heldPresses.size > 0) {
+      // Buttons pressed during the freeze take effect as it ends
+      input = { ...input };
+      for (const key of heldPresses) input[key] = true;
+      heldPresses.clear();
     }
 
     const dt = unscaledDt;
@@ -3542,13 +3776,7 @@ function createGame(options = {}) {
         emit('core_anchor', {});
       } else if (core.mode === 'anchored') {
         core.mode = 'recalling';
-        for (const e of state.enemies) {
-          if (e.type === 'leech' && e.latched) {
-            e.latched = false;
-            e.stunTimer = Math.max(e.stunTimer, 0.7);
-          }
-        }
-        emit('core_recall', {});
+        onCoreRecall();
       }
     }
 
@@ -3577,15 +3805,8 @@ function createGame(options = {}) {
       },
       dt
     );
-    if (wasAnchored && core.mode !== 'anchored') {
-      for (const e of state.enemies) {
-        if (e.type === 'leech' && e.latched) {
-          e.latched = false;
-          e.stunTimer = Math.max(e.stunTimer, 0.7);
-        }
-      }
-      emit('core_recall', {});
-    }
+    if (wasAnchored && core.mode !== 'anchored') onCoreRecall();
+    stepSolarLoop(mults.tetherDamageMult);
     const isSlamActive = wasRecalling || core.mode === 'recalling';
 
     // 7. Firing Pulse Cannon + Reactor step
@@ -3683,6 +3904,17 @@ function createGame(options = {}) {
         continue;
       }
 
+      // The Meridian Relay's bolts start inside the Core, so only ship-fired bolts can refract
+      if (
+        !b.refracted &&
+        !b.isWreck &&
+        core.mode === 'anchored' &&
+        !state.stats.firesFromCore &&
+        vecLen(b.x - core.x, b.y - core.y) <= core.radius + b.radius + 4
+      ) {
+        refractBolt(b);
+      }
+
       let removed = false;
       for (const e of [...state.enemies]) {
         if (e.hp <= 0 || b.hitIds.has(e.id)) continue;
@@ -3693,7 +3925,8 @@ function createGame(options = {}) {
             e.burnTimer = 2.5;
             e.burnDps = b.burnDps;
           }
-          handleEnemyDamaged(e, b.damage, 'cannon', hitAngle);
+          if (b.isWreck) useTechnique('billiards', e.x, e.y, 'BILLIARDS!', '#fde047');
+          handleEnemyDamaged(e, b.damage, b.isWreck ? 'slam' : 'cannon', hitAngle);
 
           if (b.ricochet > 0) {
             const bounceTarget = findNearestEnemy(e.x, e.y, 210, b.hitIds);
@@ -3756,11 +3989,32 @@ function createGame(options = {}) {
         if (slamSeg.dist <= core.radius + e.radius + 8) {
           e.slamHitCooldown = 0.45;
           e.latched = false;
-          const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult);
+          const frozen = e.freezeTimer > 0;
+          const slamDmg = Math.round(state.stats.slamDamage * mults.tetherDamageMult * (frozen ? 2 : 1));
           e.stunTimer = Math.max(e.stunTimer, 0.45);
+          if (frozen) {
+            e.freezeTimer = 0;
+            addRing(e.x, e.y, 120, '#7dd3fc', 0.3);
+            spawnBurst(e.x, e.y, '#e0f2fe', 14, 240);
+            useTechnique('shatter', e.x, e.y - 16, 'SHATTER!', '#7dd3fc');
+            blastArea(e.x, e.y, 120, 40, 'slam', {
+              skipId: e.id,
+              onHit: (o) => { o.freezeTimer = Math.max(o.freezeTimer, 0.9); },
+            });
+          }
+          const push = normalize(core.x - prevCoreX, core.y - prevCoreY);
+          if (!e.isBoss) {
+            e.vx = push.x * FLING_SPEED;
+            e.vy = push.y * FLING_SPEED;
+            e.flingTimer = FLING_TIME;
+            e.stunTimer = Math.max(e.stunTimer, FLING_TIME + 0.1);
+          }
           addFloatingText(e.x, e.y - 16, `SLAM ${slamDmg}!`, '#facc15', 1.15);
           handleEnemyDamaged(e, slamDmg, 'slam', 0);
-          if (e.hp <= 0) continue;
+          if (e.hp <= 0) {
+            if (!e.isBoss) launchWreck(e, push.x, push.y);
+            continue;
+          }
         }
       }
 
@@ -3787,8 +4041,13 @@ function createGame(options = {}) {
         { ship, core, arenaWidth: ARENA_WIDTH, arenaHeight: ARENA_HEIGHT },
         dt
       );
+      stepFling(e);
+      if (e.hp <= 0) continue;
       if (aiOut.projectiles.length > 0) {
-        for (const p of aiOut.projectiles) p.damage = Math.round(p.damage * (e.damageMult || 1));
+        for (const p of aiOut.projectiles) {
+          p.damage = Math.round(p.damage * (e.damageMult || 1));
+          if (p.kind === 'rail') Object.assign(p, { ownerId: e.id, hitIds: new Set() });
+        }
         state.enemyProjectiles.push(...aiOut.projectiles);
       }
       addEnemies(aiOut.spawned);
@@ -3837,6 +4096,13 @@ function createGame(options = {}) {
       if (p.ttl <= 0 || p.x < -30 || p.x > ARENA_WIDTH + 30 || p.y < -30 || p.y > ARENA_HEIGHT + 30) {
         continue;
       }
+      if (core.mode === 'anchored' && vecLen(p.x - core.x, p.y - core.y) <= core.radius + p.radius + 4) {
+        core.charge = Math.min(state.stats.maxCharge, core.charge + 1);
+        spawnBurst(p.x, p.y, '#a78bfa', 5, 120);
+        emit('core_absorb', { charge: core.charge });
+        continue;
+      }
+      if (p.hitIds) stepCrossfire(p);
       if (state.mode === 'playing' && vecLen(p.x - ship.x, p.y - ship.y) <= p.radius + ship.radius - 2) {
         damagePlayer(p.damage, p.sourceName);
         continue;
@@ -4066,6 +4332,27 @@ function createAudioEngine(initialMuted = false) {
 
   const later = (delay) => (ctx ? ctx.currentTime + delay : 0);
 
+  let lastRefractAt = 0;
+  function playTechnique(name) {
+    if (!ensureContext()) return;
+    if (name === 'refraction') {
+      // Fires with nearly every shot, so keep it to a light glint now and then
+      if (ctx.currentTime - lastRefractAt < 0.12) return;
+      lastRefractAt = ctx.currentTime;
+      playTone({ freq: 1320, endFreq: 1760, type: 'sine', duration: 0.06, gain: 0.06, pitchJitter: 0.04 });
+    } else if (name === 'billiards' || name === 'crossfire') {
+      playTone({ freq: 520, endFreq: 190, type: 'square', duration: 0.09, gain: 0.14, pitchJitter: 0.08 });
+    } else if (name === 'shatter') {
+      playNoise({ duration: 0.25, gain: 0.22, filterFreq: 4200 });
+      playTone({ freq: 1800, endFreq: 700, type: 'triangle', duration: 0.18, gain: 0.14, pitchJitter: 0.05 });
+    } else {
+      // discharge, loop, supernova, flashover: a deep swell
+      duckMusic(-8, 0.5);
+      playTone({ freq: name === 'supernova' ? 110 : 170, endFreq: 44, type: 'sawtooth', duration: 0.45, gain: 0.28, pitchJitter: 0.02 });
+      playNoise({ duration: 0.35, gain: 0.2, filterFreq: name === 'discharge' ? 2200 : 800 });
+    }
+  }
+
   function handleGameEvent(type, detail = {}) {
     if (muted) return;
     switch (type) {
@@ -4099,6 +4386,12 @@ function createAudioEngine(initialMuted = false) {
         break;
       case 'lunge_windup':
         playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'core_absorb':
+        playTone({ freq: 300 + detail.charge * 60, endFreq: 380 + detail.charge * 60, type: 'sine', duration: 0.08, gain: 0.13, pitchJitter: 0 });
+        break;
+      case 'technique':
+        playTechnique(detail.name);
         break;
       case 'pull_windup':
         duckMusic(-8, 0.6);
@@ -4798,6 +5091,27 @@ function createRenderer(canvas) {
     ctx.arc(core.x, core.y, core.radius * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
+    if (core.mode === 'anchored') {
+      // Stored charge: one lit pip per enemy shot soaked up
+      const { maxCharge } = state.stats;
+      for (let i = 0; i < maxCharge; i++) {
+        const a = -Math.PI / 2 + (Math.PI * 2 * i) / maxCharge;
+        ctx.fillStyle = i < core.charge ? '#c4b5fd' : 'rgba(196, 181, 253, 0.18)';
+        ctx.beginPath();
+        ctx.arc(core.x + Math.cos(a) * (core.radius + 17), core.y + Math.sin(a) * (core.radius + 17), i < core.charge ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Solar Loop progress: appears once the turn is clearly deliberate
+      const progress = Math.abs(core.loopAngle) / state.stats.loopTurn;
+      if (progress > 0.2) {
+        ctx.strokeStyle = `rgba(250, 204, 21, ${0.25 + progress * 0.6})`;
+        ctx.lineWidth = 3 + progress * 4;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, core.loopRadius, core.loopFrom - core.loopAngle, core.loopFrom, core.loopAngle < 0);
+        ctx.stroke();
+      }
+    }
+
     // Gun ring: on the Meridian Relay the Core is what shoots
     if (state.stats.firesFromCore) {
       ctx.strokeStyle = '#34d399';
@@ -5095,6 +5409,13 @@ function createRenderer(canvas) {
       ctx.translate(b.x, b.y);
       ctx.rotate(ang);
       ctx.fillStyle = b.color;
+      if (b.isWreck) {
+        ctx.rotate(state.time * 18);
+        polygon(ringOf(5, b.radius));
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.beginPath();
       ctx.roundRect(-9, -b.radius * 0.65, 16, b.radius * 1.3, 3);
       ctx.fill();
@@ -5262,7 +5583,9 @@ function createRenderer(canvas) {
       mults.zone === 'overheated'
         ? `🔥 LOCKOUT ${reactor.lockoutTimer.toFixed(1)}s`
         : mults.zone === 'critical'
-        ? `⚠ CRITICAL — VENT NOW${key}`
+        ? reactor.heat >= SUPERNOVA_HEAT
+          ? `🌟 SUPERNOVA READY${key}`
+          : `⚠ CRITICAL — VENT NOW${key}`
         : mults.zone === 'overclock'
         ? touch
           ? ventReady ? '⚡ VENT READY' : '⚡ OVERCLOCK'
@@ -5353,7 +5676,7 @@ function createRenderer(canvas) {
         accent: '#f59e0b',
       },
       {
-        label: ventReady ? '🔥 NOVA VENT [R / V]' : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
+        label: ventReady ? (reactor.heat >= SUPERNOVA_HEAT ? '🌟 SUPERNOVA [R / V]' : '🔥 NOVA VENT [R / V]') : `🔥 VENT (${state.reactor.minVentHeat}%+)`,
         ready: ventReady,
         accent: '#fb923c',
       },
@@ -5633,6 +5956,7 @@ let selectedChassis = 'vanguard';
 const challengeSeed = parseSeedParam(window.location.search);
 let seedMode = challengeSeed ? 'challenge' : 'random';
 let titlePanel = ''; // '' | 'workshop' | 'contracts'
+let showTechniques = false; // which half of the goals page is open
 let lastOverlayKey = '';
 let overlayOpenedAt = 0;
 
@@ -5667,7 +5991,7 @@ const game = createGame({
     audio.handleGameEvent(type, detail);
     vibrate(type);
     if (type === 'run_start') startMableRound();
-    if (type === 'contract') showToast(`🏅 ${detail.name}`, `Contract complete: +${detail.cores} ☀`);
+    if (type === 'contract') showToast(`${detail.technique ? '🔬' : '🏅'} ${detail.name}`, `${detail.technique ? 'Technique discovered' : 'Contract complete'}: +${detail.cores} ☀`);
     if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
@@ -5747,7 +6071,7 @@ window.addEventListener('pointerup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // --- TOUCH CONTROLS: left-thumb joystick, right-thumb verbs, auto-aim/auto-fire ---
-const touch = { active: false, joyId: null, moveX: 0, moveY: 0 };
+const touch = { active: false, joyId: null, moveX: 0, moveY: 0, overcharge: false };
 const touchUi = document.getElementById('touch-ui');
 const joyZone = document.getElementById('joy-zone');
 const joyBase = document.getElementById('joy-base');
@@ -5816,7 +6140,7 @@ const touchButtons = {
 const touchActions = {
   dash: () => { oneShot.dashPressed = true; },
   anchor: () => { oneShot.anchorPressed = true; },
-  vent: () => { oneShot.ventPressed = true; },
+  vent: () => { touch.overcharge = true; },
   pause: () => togglePause(),
 };
 for (const [name, button] of Object.entries(touchButtons)) {
@@ -5829,13 +6153,26 @@ for (const [name, button] of Object.entries(touchButtons)) {
   });
 }
 
+// VENT goes off on release. Holding it keeps the cannon firing past the auto-fire limit, toward a Supernova.
+for (const type of ['pointerup', 'pointercancel']) {
+  window.addEventListener(type, () => {
+    if (!touch.overcharge) return;
+    touch.overcharge = false;
+    if (type === 'pointerup') oneShot.ventPressed = true;
+  });
+}
+
 // The buttons carry the cooldown/ready state that the desktop HUD shows in its bottom bar
 function syncTouchUi() {
   const { state } = game;
   const visible = touch.active && state.mode === 'playing';
   if (touchUi.hidden === visible) {
     touchUi.hidden = !visible;
-    if (!visible) releaseJoystick(); // otherwise the ship drifts after a level-up steals the thumb
+    if (!visible) {
+      // otherwise the ship drifts, or keeps firing, after a level-up steals the thumbs
+      releaseJoystick();
+      touch.overcharge = false;
+    }
   }
   if (!visible) return;
   const ready = {
@@ -5844,6 +6181,8 @@ function syncTouchUi() {
     vent: !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat,
   };
   for (const [name, isReady] of Object.entries(ready)) touchButtons[name].classList.toggle('ready', isReady);
+  const ventLabel = ready.vent && state.reactor.heat >= SUPERNOVA_HEAT ? 'NOVA!' : touch.overcharge ? 'HOLD' : 'VENT';
+  if (touchButtons.vent.textContent !== ventLabel) touchButtons.vent.textContent = ventLabel;
   const label = state.core.mode === 'orbit' ? 'ANCHOR' : 'RECALL';
   if (touchButtons.anchor.textContent !== label) touchButtons.anchor.textContent = label;
 }
@@ -6231,19 +6570,26 @@ function renderWorkshopPanel() {
 
 function renderContractsPanel() {
   const save = game.getSave();
-  const done = CONTRACTS.filter((c) => isContractDone(save.contracts, c)).length;
-  document.getElementById('contracts-count').textContent = `${done} / ${CONTRACTS.length}`;
+  const goals = CONTRACTS.filter((c) => Boolean(c.technique) === showTechniques);
+  const done = goals.filter((c) => isContractDone(save.contracts, c)).length;
+  document.getElementById('contracts-count').textContent = `${done} / ${goals.length}`;
+  document.getElementById('contracts-heading').textContent = showTechniques ? 'TECHNIQUES' : 'CONTRACTS';
+  document.getElementById('contracts-subtitle').textContent = showTechniques
+    ? 'Your ship, Core and enemies affect each other in ways nobody tells you. Each discovery pays once.'
+    : 'One-time goals. Each pays Solar Cores the moment you meet it.';
+  document.getElementById('btn-goals-tab').textContent = showTechniques ? '🏅 CONTRACTS' : '🔬 TECHNIQUES';
   document.getElementById('career-line').textContent =
     `Career: ${save.runs.toLocaleString()} runs • best wave ${save.bestWave} • ${save.tetherKills.toLocaleString()} tether kills`;
   const container = document.getElementById('contract-cards');
   container.innerHTML = '';
-  for (const contract of CONTRACTS) {
+  for (const contract of goals) {
     const complete = isContractDone(save.contracts, contract);
+    const secret = contract.technique && !complete;
     const card = document.createElement('div');
     card.className = `contract${complete ? ' done' : ''}`;
     card.innerHTML = `
-      <div class="card-title"><span>${contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
-      <p class="card-desc">${contract.desc}</p>
+      <div class="card-title"><span>${secret ? '? ? ?' : contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
+      <p class="card-desc">${secret ? contract.hint : contract.desc}</p>
     `;
     container.appendChild(card);
   }
@@ -6322,7 +6668,7 @@ function renderGameOverPanel() {
   const banner = document.getElementById('go-unlock-banner');
   const news = [];
   if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
-  if (sum.contractsDone.length > 0) news.push(`🏅 CONTRACTS PAID: ${sum.contractsDone.join(', ')}`);
+  if (sum.contractsDone.length > 0) news.push(`🏅 GOALS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
     news.length > 0
       ? news.join('  •  ')
@@ -6379,6 +6725,10 @@ document.getElementById('btn-open-workshop').addEventListener('click', () => {
   openTitlePanel('workshop');
 });
 document.getElementById('btn-open-contracts').addEventListener('click', () => openTitlePanel('contracts'));
+document.getElementById('btn-goals-tab').addEventListener('click', () => {
+  showTechniques = !showTechniques;
+  renderContractsPanel();
+});
 document.getElementById('btn-close-contracts').addEventListener('click', () => openTitlePanel(''));
 document.getElementById('btn-reroll').addEventListener('click', rerollDraft);
 document.getElementById('btn-close-workshop').addEventListener('click', () => {
@@ -6556,7 +6906,7 @@ function frame(now) {
   const input = {
     moveX: (right ? 1 : 0) - (left ? 1 : 0) + touch.moveX + (pad?.moveX || 0),
     moveY: (down ? 1 : 0) - (up ? 1 : 0) + touch.moveY + (pad?.moveY || 0),
-    fire: pointer.down || keys.has('Space') || Boolean(pad?.fire),
+    fire: touch.overcharge || pointer.down || keys.has('Space') || Boolean(pad?.fire),
     assistFire: touch.active,
     pointerActive: padAiming || (pointer.active && !touch.active && !pad?.active),
     aimX: padAiming ? game.state.ship.x + pad.aimX * 200 : pointer.x,

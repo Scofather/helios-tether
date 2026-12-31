@@ -67,7 +67,7 @@
             <p><strong>You are two bodies:</strong> the ship you steer and the Helios Core on its plasma tether. Enemies crossing the tether take damage, so positioning <em>is</em> the weapon.</p>
             <p><strong>Heat:</strong> firing builds it. 40–84% is Overclock (stronger tether, 1.5× flux). 100% locks your reactor, so Nova Vent before then.</p>
             <p><strong>A run:</strong> survive escalating waves with a boss every third one, and draft a module at each level. When your hull hits 0, spend the Solar Cores you earned in the Workshop and go again.</p>
-            <p><strong>Phone:</strong> left thumb moves, right-thumb buttons Dash / Anchor / Vent, and the cannon aims and fires itself. <strong>Gamepad:</strong> sticks move and aim, LB dash, RB anchor, X vent.</p>
+            <p><strong>Phone:</strong> left thumb moves, right-thumb buttons Dash / Anchor / Vent, and the cannon aims and fires itself. Hold Vent to overcharge, release to blast. <strong>Gamepad:</strong> sticks move and aim, LB dash, RB anchor, X vent.</p>
           </details>
 
           <div id="chassis-cards" class="chassis-grid" role="radiogroup" aria-label="Select Ship Chassis"></div>
@@ -83,7 +83,7 @@
             <div class="btn-group">
               <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
-              <button id="btn-open-contracts" type="button" class="btn">🏅 CONTRACTS</button>
+              <button id="btn-open-contracts" type="button" class="btn">🏅 GOALS</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
             <div class="btn-group launch-group">
@@ -119,14 +119,17 @@
           <div class="title-header">
             <div>
               <h2 id="contracts-heading" class="game-title" style="font-size:28px;">CONTRACTS</h2>
-              <p class="subtitle">One-time goals. Each pays Solar Cores the moment you meet it.</p>
+              <p id="contracts-subtitle" class="subtitle"></p>
             </div>
             <div class="badge">COMPLETE <strong id="contracts-count"></strong></div>
           </div>
           <div id="contract-cards" class="contract-grid"></div>
           <div class="action-row">
             <span id="career-line" class="subtitle"></span>
-            <button id="btn-close-contracts" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
+            <div class="btn-group">
+              <button id="btn-goals-tab" type="button" class="btn"></button>
+              <button id="btn-close-contracts" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
+            </div>
           </div>
         </div>
       </div>

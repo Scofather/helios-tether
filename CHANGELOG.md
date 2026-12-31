@@ -1,6 +1,26 @@
 # Changelog
 ## Unreleased
 ### Added
+- Eight techniques, found by experimenting and logged under Goals. None needs a new button:
+  - Refraction: bolts through your anchored Core split.
+  - Discharge: an anchored Core soaks up enemy fire and releases it on recall.
+  - Solar Loop: a full circle flown around the anchored Core scorches everything inside.
+  - Billiards: slammed enemies, or their wreckage, fly into others.
+  - Supernova: venting at 90% heat or more is far bigger.
+  - Friendly Fire: sniper rails hurt other enemies.
+  - Shatter: slamming a frozen enemy doubles the damage and spreads the ice.
+  - Flashover: Nova Vent sets off burning enemies.
+- Three modules built on them: Prism Lens, Storm Capacitor and Orbital Momentum.
+### Fixed
+- Buttons pressed during the short freeze after a big hit were lost. They now take effect as it ends.
+### Changed
+- Touch: VENT goes off when released. Hold it to keep firing past the auto-fire limit.
+- An anchored Core now blocks enemy shots.
+- Contracts moved to the Goals page, next to Techniques.
+- Seeds offer different modules, since there are now 21.
+
+## 1.3.0
+### Added
 - Twelve contracts: one-time goals that pay Solar Cores as you meet them, on their own title-screen page with career totals.
 - Meridian Relay, a fourth ship that fires from its Core, so an anchored Core is a turret. Reach Wave 9 or buy it in the Workshop.
 - Module rerolls: one per run, plus one per rank of the new Module Archive.

@@ -48,10 +48,13 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 - **Bastion Rig** *(Unlocks at Wave 3 or in the Solar Workshop)* — Heavy siege frame (`138 HP`, `45 Shield`, starts with `20 Shield`) whose anchored Core radiates a continuous **Solar Burn Aura**.
 - **Meridian Relay** *(Unlocks at Wave 9 or in the Solar Workshop)* — Fires from the Helios Core instead of the ship, aiming at whatever is nearest the Core. Anchor it and it is a turret.
 
-### 18 Tactical Modules Across 4 Trees
-- **Tether Mastery:** *Razor Filament*, *Hypersonic Recall*, *Kinetic Harvester*, *Gravity Well*, **✦ Binary Star** *(Keystone)*
+### Techniques
+Eight interactions between ship, Core and enemies are left to discover; the Goals page hints at each. Spoilers are in `CHANGELOG.md`.
+
+### 21 Tactical Modules Across 4 Trees
+- **Tether Mastery:** *Razor Filament*, *Hypersonic Recall*, *Kinetic Harvester*, *Gravity Well*, *Storm Capacitor*, *Orbital Momentum*, **✦ Binary Star** *(Keystone)*
 - **Thermal Reactor:** *Overclock Stabilizer*, **🌩 Plasma Arc** *(Keystone)*, **❄ Cryo-Vent** *(Keystone)*, *Slag Rounds*
-- **Ballistics:** *Twin Emitter*, *High-Velocity Bolts*, *Ricochet Matrix*, *Executioner Optics*
+- **Ballistics:** *Twin Emitter*, *High-Velocity Bolts*, *Ricochet Matrix*, *Prism Lens*, *Executioner Optics*
 - **Hull & Mobility:** *Phase Capacitors*, *Aegis Charger*, *Nanite Repair*, *Flux Magnet*, *Reactive Plating*
 
 ### Hostile Archetypes & Sector Bosses
@@ -76,7 +79,7 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── chassis.js      # Playable ship chassis definitions
 │   ├── reactor.js      # Thermal zones, Overclock multipliers, Lockout & Nova Vent math
 │   ├── enemies.js      # Enemy archetypes, directional shields & multi-phase Boss AI
-│   ├── upgrades.js     # 18 tactical upgrades, Keystones & stat composition
+│   ├── upgrades.js     # 21 tactical upgrades, Keystones & stat composition
 │   ├── director.js     # FNV-1a + Mulberry32 seeded PRNG, Daily Seed & Wave Director
 │   ├── contracts.js    # One-time goals and their rewards
 │   ├── storage.js      # Compact (<512B) resilient localStorage save & Solar Workshop
@@ -115,7 +118,7 @@ To play locally, serve the root directory with any static HTTP server (or open `
 
 - **Objective / failure:** survive escalating waves; bosses at Waves 3 and 6, Elite escalation Wave 7+. Hull reaching 0 ends the run → summary screen → one-tap **DEPLOY AGAIN**, or **SAME SEED** to retry the same waves. Ending a run from the pause menu keeps its score and cores. Target run length 5–10 minutes.
 - **Between waves/runs:** level-up drafts 1 of 3 tactical modules; Solar Cores earned each run buy permanent Workshop calibrations.
-- **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. The stick centres wherever your thumb lands, the buttons light up when ready, and the cannon stops short of overheating. No verb needs simultaneous precise input.
+- **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. The stick centres wherever your thumb lands, the buttons light up when ready, and the cannon stops short of overheating. Hold **VENT** to keep charging past that, release to blast. No verb needs simultaneous precise input.
 - **First run:** a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
 - **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
 - **Install on a phone:** open the site in Chrome → ⋮ → **Install app**. It runs full screen in landscape and works offline.
