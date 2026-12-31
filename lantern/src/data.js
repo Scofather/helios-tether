@@ -30,7 +30,7 @@ export const LANDS = [
     decor: ['grass', 'stone', 'grass', 'tree', 'grass', 'pool'],
   },
   {
-    id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true,
+    id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true, job: 'fires',
     mix: [[['crawler', 3], ['snuffer', 1]], [['crow', 2], ['snuffer', 2], ['mask', 1]], [['crow', 2], ['snuffer', 2], ['mask', 2], ['blot', 1]]],
     bands: ['#eef2f3', '#d6e2ea', '#bfd1df', '#a9c0d4'], edge: '#ffffff', shade: '#4a5f86', trunk: '#4a587c', soft: '#5d86a6', bloom: '#dc4a5c', top: '#ffffff', night: '#080a12', tint: '#6f84ab',
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],

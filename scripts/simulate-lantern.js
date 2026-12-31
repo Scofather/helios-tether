@@ -71,6 +71,21 @@ const PLAYERS = {
     if (!s.down && !b && s.foes.length > 5 && rng() < (s.charms.includes('hotGlass') ? 0.2 : 0.05)) s.toggle();
     else if (s.down && (round >= 3 || best < 90 || b)) s.toggle();
   },
+  // The same player, who also does the land's job
+  keeper: (s, rng) => {
+    PLAYERS.keen(s, rng);
+    if (s.job !== 'fires' || s.boss) return;
+    const m = s.moth;
+    const p = s.posts.reduce((a, b) => (b.lit < a.lit ? b : a));
+    if (p.lit > 0.4 || s.foes.some((f) => Math.hypot(f.x - m.x, f.y - m.y) < 110)) return;
+    if (s.down) s.toggle();
+    // Aim past it, so that the lantern trailing behind goes over it
+    const d = Math.hypot(p.x - m.x, p.y - m.y) || 1;
+    const [ux, uy] = [(p.x - m.x) / d, (p.y - m.y) / d];
+    const reach = d < 60 ? 170 : 130;
+    s.aim.x = m.x + ux * reach * 0.8 + (s.aim.x - m.x) * 0.35;
+    s.aim.y = m.y + uy * reach * 0.8 + (s.aim.y - m.y) * 0.35;
+  },
 };
 
 export function playNight(player, { land = 0, charms = [], seed = 1, width = 1240, endless = false, limit = 420, pinFuel, omen = '' } = {}) {

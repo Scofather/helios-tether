@@ -144,7 +144,8 @@ test('three watches, then a boss, then dawn', () => {
   for (const [land, { boss }] of LANDS.entries()) {
     const { s, run, seen } = night({ land });
     s.inv = 1e9;
-    run(WATCH_SECONDS * 3 + 1);
+    if (s.job) for (let i = 0; i < 260 && !s.boss; i++) run(1); // left undone, a job makes the night long, never endless
+    else run(WATCH_SECONDS * 3 + 1);
     assert.equal(s.boss?.k, boss);
     run(10); // enters and fights without breaking
     s.boss.hp = 1;
@@ -586,4 +587,35 @@ test('keepsakes: the best of each land is remembered, and one day at a time', ()
   const old = loadSave({ getItem: (k) => map.get(k) ?? null });
   assert.deepEqual([old.wings[0], old.best, old.settings.sound, mothsHome(old), old.night.watch], [3, 900, false, 0, 1]);
   assert.doesNotThrow(() => createNight({ width: 1000, land: 1, from: old.night }).step(1 / 60));
+});
+
+test('snow: campfires drive the moon, the wind eats them, and the moon never stops', () => {
+  const { s, run, events } = night({ land: 1 });
+  s.inv = 1e9;
+  s.spawnT = 1e9;
+  assert.equal(s.posts.length, 3);
+  const pace = [s.moonPace()];
+  for (const p of s.posts) { p.lit = 1; pace.push(s.moonPace()); }
+  assert.ok(pace[0] > 0 && pace.every((v, i) => !i || v > pace[i - 1]), String(pace));
+
+  const [p] = s.posts;
+  const burnt = (on) => { p.lit = 1; s.wind.on = on; s.wind.t = 9; run(1); return 1 - p.lit; };
+  Object.assign(s.moth, { x: 600, y: 200 });
+  Object.assign(s.aim, { x: 600, y: 200 });
+  Object.assign(s.lamp, { x: 600, y: 250 });
+  assert.ok(burnt(1) > burnt(0) * 2.5);
+  p.lit = 0.001;
+  run(0.2);
+  assert.ok(events.some(([t]) => t === 'fireout'));
+  Object.assign(s.lamp, { x: p.x, y: p.y });
+  s.step(1 / 60);
+  assert.ok(p.lit > 0.9);
+});
+
+test('snow: only the story night has the job, and a night picked up again starts with its fires lit', () => {
+  assert.equal(night({ land: 1, endless: true }).s.posts.length, 0);
+  assert.equal(night({ land: 1, endless: true }).s.moonPace(), 1);
+  assert.equal(night({ land: 0 }).s.moonPace(), 1);
+  const back = createNight({ land: 1, width: 1000, from: night({ land: 1 }).s.snapshot() });
+  assert.ok(back.posts.every((p) => p.lit === 1));
 });

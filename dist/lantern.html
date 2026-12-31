@@ -520,7 +520,7 @@ const LANDS = [
     decor: ['grass', 'stone', 'grass', 'tree', 'grass', 'pool'],
   },
   {
-    id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true,
+    id: 'snow', name: 'The Snow Pines', boss: 'stag', bossHint: 'Let it charge. It cannot turn, and the edge will stop it.', wind: true, job: 'fires',
     mix: [[['crawler', 3], ['snuffer', 1]], [['crow', 2], ['snuffer', 2], ['mask', 1]], [['crow', 2], ['snuffer', 2], ['mask', 2], ['blot', 1]]],
     bands: ['#eef2f3', '#d6e2ea', '#bfd1df', '#a9c0d4'], edge: '#ffffff', shade: '#4a5f86', trunk: '#4a587c', soft: '#5d86a6', bloom: '#dc4a5c', top: '#ffffff', night: '#080a12', tint: '#6f84ab',
     decor: ['pine', 'stone', 'pine', 'grass', 'pine', 'stone'],
@@ -825,6 +825,8 @@ const DARK_PACE = 1.4; // ink runs in the dark and drags its feet in the light
 const LIT_PACE = 0.85;
 // The first watch of the first land introduces its three creatures by the clock
 const FIRE_SECONDS = 7;
+const CAMPFIRE_SECONDS = 22;
+const MOON_PACE = [0.4, 0.6, 0.85, 1.15]; // by how many campfires burn
 const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
 
@@ -877,7 +879,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.lightRadius = lightRadius;
   s.lights = () => [
     { x: s.lamp.x, y: s.lamp.y, r: lightRadius() },
-    ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) })),
+    ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * (p.camp ? 0.5 + p.lit * 0.5 : Math.min(1, p.lit)) })),
     ...s.plants.filter((p) => p.fire > 0).map((p) => ({ x: p.x, y: p.y - 18, r: 132 * Math.min(1, p.fire, (FIRE_SECONDS - p.fire) * 2 + 0.3) })),
   ];
 
@@ -896,7 +898,15 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   };
   s.hint = hint;
 
+  // A land's job drives the moon. The Long Night has no jobs: it is about lasting.
+  s.job = (!endless && LANDS[land].job) || '';
+  s.moonPace = () => (s.job === 'fires' && !s.boss ? MOON_PACE[s.posts.filter((p) => p.lit > 0).length] : 1);
+
   function placePosts() {
+    if (s.job === 'fires') {
+      s.posts = [[0.18, 0.34], [0.82, 0.3], [0.5, 0.68]].map(([u, v]) => ({ x: W * u, y: H * v, lit: from ? 1 : 0, camp: true }));
+      return;
+    }
     const n = omen === 'lamplight' ? 4 : LANDS[s.land].posts || 0;
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
@@ -1174,7 +1184,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       }
       return;
     }
-    s.watchTime += dt;
+    s.watchTime += dt * s.moonPace();
+    if (s.job === 'fires' && s.time > 3) hint('fires', 'Light the campfires. The more that burn, the faster the night goes.');
     const step = s.watch % 3;
     const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
@@ -1388,11 +1399,18 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     }
 
     for (const p of s.posts) {
-      p.lit = Math.max(0, p.lit - dt / 12);
-      if (Math.hypot(p.x - lamp.x, p.y - lamp.y) < 58 && p.lit < 0.9) {
-        if (p.lit <= 0) emit('post', {});
+      const was = p.lit;
+      p.lit = Math.max(0, p.lit - (p.camp ? (dt * (s.wind.on ? 3 : 1)) / CAMPFIRE_SECONDS : dt / 12));
+      if (p.camp && was > 0 && p.lit <= 0) {
+        emit('fireout', { x: p.x, y: p.y });
+        hint('fireout', 'A fire has gone out. The wind eats them; keep going back.');
+      }
+      // A campfire is generous: flying over it is enough, wherever the string has swung the lantern
+      const reached = p.camp ? s.lampTouches(p.x, p.y, 62) || (!s.down && Math.hypot(p.x - moth.x, p.y - moth.y) < 50) : Math.hypot(p.x - lamp.x, p.y - lamp.y) < 58;
+      if (reached && p.lit < 0.9) {
+        if (p.lit <= 0) emit('post', { x: p.x, y: p.y, all: p.camp && s.posts.every((o) => o === p || o.lit > 0) });
         p.lit = 1;
-        hint('post', 'Your lantern lights the street lamps. They burn a while.');
+        if (!p.camp) hint('post', 'Your lantern lights the street lamps. They burn a while.');
       }
     }
     if (s.mode === 'won') return;
@@ -2326,6 +2344,7 @@ function createPainter(canvas) {
     // Everything from here on glows, so the dark does not hide it
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
+    for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
@@ -2417,6 +2436,25 @@ function createPainter(canvas) {
     }
   }
 
+  // Lit, it stands taller the longer it has left. Out, its coals still show you the way back.
+  function campGlow(o) {
+    if (o.lit > 0) {
+      flames({ x: o.x, y: o.y + 6, i: o.x, fire: 0.42 + o.lit * 0.58 });
+      return;
+    }
+    const beat = 0.55 + sin(t * 2.4 + o.x) * 0.25;
+    g.globalAlpha = beat;
+    for (const q of [-13, 0, 12]) blob(g, o.x + q, o.y + 7 - (q ? 0 : 5), 8, 5, '#ff7a3d', q + 20, 0.2);
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(o.x, o.y, 54, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+  }
+
   function smoulder(o) {
     g.globalAlpha = o.heat * 0.7;
     for (let i = 0; i < 4; i++) {
@@ -2450,6 +2488,11 @@ function createPainter(canvas) {
 
   function post(o) {
     const p = scene.p;
+    if (o.camp) {
+      for (const [a, b] of [[-26, 16], [26, 16]]) brush(g, [[o.x + a, o.y + b], [o.x, o.y + 8], [o.x - a * 0.7, o.y - 2]], 9, p.trunk, 3);
+      for (const q of [-30, -11, 10, 29]) blob(g, o.x + q, o.y + 18 + (Math.abs(q) < 15 ? 5 : 0), 10, 7, p.shade, q + 40, 0.2);
+      return;
+    }
     shape(g, [[o.x - 9, o.y + 30], [o.x - 5, o.y - 6], [o.x + 5, o.y - 6], [o.x + 9, o.y + 30]], p.trunk);
     shape(g, [[o.x - 24, o.y - 30], [o.x, o.y - 48], [o.x + 24, o.y - 30]], p.trunk);
     shape(g, [[o.x - 15, o.y - 5], [o.x - 17, o.y - 30], [o.x + 17, o.y - 30], [o.x + 15, o.y - 5]], o.lit > 0 ? '#fff0b8' : p.shade);
@@ -2646,6 +2689,7 @@ function createAudio() {
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
+    fireout: () => { hiss(1400, 300, 0.45, 0.16); tone(330, 170, 0.3, 0.12, 'sine'); },
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
     zap: () => tone(900, 1500, 0.12, 0.2, 'sine'),
@@ -2793,6 +2837,7 @@ function report(type, d) {
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
+  else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -3318,7 +3363,15 @@ function drawHud(s) {
   g.setLineDash([]);
   // The moon is the clock: it crosses once per three watches, and turns red for a boss
   const p = s.boss ? 1 : ((s.watch % 3) * WATCH_SECONDS + s.watchTime) / (WATCH_SECONDS * 3);
-  g.fillStyle = s.boss ? '#e8433f' : '#fff3d0';
+  // With a job to do, it shines when it is hurrying and dulls when it is not
+  const pace = s.job && !s.boss ? s.moonPace() : 0;
+  if (pace > 0.8) {
+    g.fillStyle = pace > 1.1 ? '#ffd98c66' : '#ffd98c33';
+    g.beginPath();
+    g.arc(x0 + w * p, arc(p), 18 + Math.sin(s.time * 5) * 2, 0, 7);
+    g.fill();
+  }
+  g.fillStyle = s.boss ? '#e8433f' : pace && pace < 0.5 ? '#a89f92' : '#fff3d0';
   g.beginPath();
   g.arc(x0 + w * p, arc(p), 12, 0, 7);
   g.fill();

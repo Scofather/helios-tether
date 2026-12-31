@@ -94,6 +94,7 @@ export function createAudio() {
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
+    fireout: () => { hiss(1400, 300, 0.45, 0.16); tone(330, 170, 0.3, 0.12, 'sine'); },
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
     zap: () => tone(900, 1500, 0.12, 0.2, 'sine'),

@@ -91,6 +91,7 @@ function report(type, d) {
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
   else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
+  else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -616,7 +617,15 @@ function drawHud(s) {
   g.setLineDash([]);
   // The moon is the clock: it crosses once per three watches, and turns red for a boss
   const p = s.boss ? 1 : ((s.watch % 3) * WATCH_SECONDS + s.watchTime) / (WATCH_SECONDS * 3);
-  g.fillStyle = s.boss ? '#e8433f' : '#fff3d0';
+  // With a job to do, it shines when it is hurrying and dulls when it is not
+  const pace = s.job && !s.boss ? s.moonPace() : 0;
+  if (pace > 0.8) {
+    g.fillStyle = pace > 1.1 ? '#ffd98c66' : '#ffd98c33';
+    g.beginPath();
+    g.arc(x0 + w * p, arc(p), 18 + Math.sin(s.time * 5) * 2, 0, 7);
+    g.fill();
+  }
+  g.fillStyle = s.boss ? '#e8433f' : pace && pace < 0.5 ? '#a89f92' : '#fff3d0';
   g.beginPath();
   g.arc(x0 + w * p, arc(p), 12, 0, 7);
   g.fill();

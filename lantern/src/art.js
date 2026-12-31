@@ -698,6 +698,7 @@ export function createPainter(canvas) {
     // Everything from here on glows, so the dark does not hide it
     for (const o of s.plants) if (o.fire > 0) flames(o);
       else if (o.heat > 0.05) smoulder(o);
+    for (const o of s.posts) if (o.camp && dawn === 0) campGlow(o);
     if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
@@ -789,6 +790,25 @@ export function createPainter(canvas) {
     }
   }
 
+  // Lit, it stands taller the longer it has left. Out, its coals still show you the way back.
+  function campGlow(o) {
+    if (o.lit > 0) {
+      flames({ x: o.x, y: o.y + 6, i: o.x, fire: 0.42 + o.lit * 0.58 });
+      return;
+    }
+    const beat = 0.55 + sin(t * 2.4 + o.x) * 0.25;
+    g.globalAlpha = beat;
+    for (const q of [-13, 0, 12]) blob(g, o.x + q, o.y + 7 - (q ? 0 : 5), 8, 5, '#ff7a3d', q + 20, 0.2);
+    g.strokeStyle = '#ffb347';
+    g.lineWidth = 2;
+    g.setLineDash([5, 9]);
+    g.beginPath();
+    g.arc(o.x, o.y, 54, 0, TAU);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+  }
+
   function smoulder(o) {
     g.globalAlpha = o.heat * 0.7;
     for (let i = 0; i < 4; i++) {
@@ -822,6 +842,11 @@ export function createPainter(canvas) {
 
   function post(o) {
     const p = scene.p;
+    if (o.camp) {
+      for (const [a, b] of [[-26, 16], [26, 16]]) brush(g, [[o.x + a, o.y + b], [o.x, o.y + 8], [o.x - a * 0.7, o.y - 2]], 9, p.trunk, 3);
+      for (const q of [-30, -11, 10, 29]) blob(g, o.x + q, o.y + 18 + (Math.abs(q) < 15 ? 5 : 0), 10, 7, p.shade, q + 40, 0.2);
+      return;
+    }
     shape(g, [[o.x - 9, o.y + 30], [o.x - 5, o.y - 6], [o.x + 5, o.y - 6], [o.x + 9, o.y + 30]], p.trunk);
     shape(g, [[o.x - 24, o.y - 30], [o.x, o.y - 48], [o.x + 24, o.y - 30]], p.trunk);
     shape(g, [[o.x - 15, o.y - 5], [o.x - 17, o.y - 30], [o.x + 17, o.y - 30], [o.x + 15, o.y - 5]], o.lit > 0 ? '#fff0b8' : p.shade);

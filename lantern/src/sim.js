@@ -11,6 +11,8 @@ const DARK_PACE = 1.4; // ink runs in the dark and drags its feet in the light
 const LIT_PACE = 0.85;
 // The first watch of the first land introduces its three creatures by the clock
 const FIRE_SECONDS = 7;
+const CAMPFIRE_SECONDS = 22;
+const MOON_PACE = [0.4, 0.6, 0.85, 1.15]; // by how many campfires burn
 const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
 
@@ -63,7 +65,7 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   s.lightRadius = lightRadius;
   s.lights = () => [
     { x: s.lamp.x, y: s.lamp.y, r: lightRadius() },
-    ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) })),
+    ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * (p.camp ? 0.5 + p.lit * 0.5 : Math.min(1, p.lit)) })),
     ...s.plants.filter((p) => p.fire > 0).map((p) => ({ x: p.x, y: p.y - 18, r: 132 * Math.min(1, p.fire, (FIRE_SECONDS - p.fire) * 2 + 0.3) })),
   ];
 
@@ -82,7 +84,15 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
   };
   s.hint = hint;
 
+  // A land's job drives the moon. The Long Night has no jobs: it is about lasting.
+  s.job = (!endless && LANDS[land].job) || '';
+  s.moonPace = () => (s.job === 'fires' && !s.boss ? MOON_PACE[s.posts.filter((p) => p.lit > 0).length] : 1);
+
   function placePosts() {
+    if (s.job === 'fires') {
+      s.posts = [[0.18, 0.34], [0.82, 0.3], [0.5, 0.68]].map(([u, v]) => ({ x: W * u, y: H * v, lit: from ? 1 : 0, camp: true }));
+      return;
+    }
     const n = omen === 'lamplight' ? 4 : LANDS[s.land].posts || 0;
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
@@ -360,7 +370,8 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
       }
       return;
     }
-    s.watchTime += dt;
+    s.watchTime += dt * s.moonPace();
+    if (s.job === 'fires' && s.time > 3) hint('fires', 'Light the campfires. The more that burn, the faster the night goes.');
     const step = s.watch % 3;
     const depth = s.endless ? s.watch : s.land * 0.45 + step * 1.5;
     if (s.watchTime >= WATCH_SECONDS) {
@@ -574,11 +585,18 @@ export function createNight({ land = 0, charms = [], width = 1000, seed = 1, end
     }
 
     for (const p of s.posts) {
-      p.lit = Math.max(0, p.lit - dt / 12);
-      if (Math.hypot(p.x - lamp.x, p.y - lamp.y) < 58 && p.lit < 0.9) {
-        if (p.lit <= 0) emit('post', {});
+      const was = p.lit;
+      p.lit = Math.max(0, p.lit - (p.camp ? (dt * (s.wind.on ? 3 : 1)) / CAMPFIRE_SECONDS : dt / 12));
+      if (p.camp && was > 0 && p.lit <= 0) {
+        emit('fireout', { x: p.x, y: p.y });
+        hint('fireout', 'A fire has gone out. The wind eats them; keep going back.');
+      }
+      // A campfire is generous: flying over it is enough, wherever the string has swung the lantern
+      const reached = p.camp ? s.lampTouches(p.x, p.y, 62) || (!s.down && Math.hypot(p.x - moth.x, p.y - moth.y) < 50) : Math.hypot(p.x - lamp.x, p.y - lamp.y) < 58;
+      if (reached && p.lit < 0.9) {
+        if (p.lit <= 0) emit('post', { x: p.x, y: p.y, all: p.camp && s.posts.every((o) => o === p || o.lit > 0) });
         p.lit = 1;
-        hint('post', 'Your lantern lights the street lamps. They burn a while.');
+        if (!p.camp) hint('post', 'Your lantern lights the street lamps. They burn a while.');
       }
     }
     if (s.mode === 'won') return;
