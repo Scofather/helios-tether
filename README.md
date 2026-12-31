@@ -46,6 +46,7 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 - **Vanguard MK-IV** — Balanced hull (`100 HP`, `25 Shield`), `185px` tether, forgiving heat profile.
 - **Scythe Frame** — High-speed tether assassin (`372` speed, `228px` razor tether, `+35%` Tether & Slam lethality).
 - **Bastion Rig** *(Unlocks at Wave 3 or in the Solar Workshop)* — Heavy siege frame (`138 HP`, `45 Shield`, starts with `20 Shield`) whose anchored Core radiates a continuous **Solar Burn Aura**.
+- **Meridian Relay** *(Unlocks at Wave 9 or in the Solar Workshop)* — Fires from the Helios Core instead of the ship, aiming at whatever is nearest the Core. Anchor it and it is a turret.
 
 ### 18 Tactical Modules Across 4 Trees
 - **Tether Mastery:** *Razor Filament*, *Hypersonic Recall*, *Kinetic Harvester*, *Gravity Well*, **✦ Binary Star** *(Keystone)*
@@ -77,6 +78,7 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── enemies.js      # Enemy archetypes, directional shields & multi-phase Boss AI
 │   ├── upgrades.js     # 18 tactical upgrades, Keystones & stat composition
 │   ├── director.js     # FNV-1a + Mulberry32 seeded PRNG, Daily Seed & Wave Director
+│   ├── contracts.js    # One-time goals and their rewards
 │   ├── storage.js      # Compact (<512B) resilient localStorage save & Solar Workshop
 │   ├── game.js         # Deterministic simulation state machine
 │   ├── audio.js        # Procedural Web Audio bus mixer, limiter & adaptive 124 BPM synth
@@ -118,6 +120,9 @@ To play locally, serve the root directory with any static HTTP server (or open `
 - **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
 - **Install on a phone:** open the site in Chrome → ⋮ → **Install app**. It runs full screen in landscape and works offline.
 - **Interruptions:** switching tab or app pauses the run. If the page closes, **CONTINUE** picks it up at the start of that wave.
+- **Contracts:** twelve one-time goals pay Solar Cores the moment you meet them.
+- **Rerolls:** swap the three offered modules once per run, more with the Module Archive (`R`, or `X` on a gamepad).
+- **Themed waves:** from Wave 4 an ordinary wave may be a Swarm Tide, Crossfire, Solar Wind or Flux Storm.
 - **Chains:** quick successive tether kills raise your score up to 2×.
 - **Daily and challenge seeds:** the title screen's seed button switches to the daily seed and shows your best for the day. `?seed=SOLAR-1234` in the link starts a challenge on that seed; **COPY RESULT** shares yours.
 - **Performance:** 1280×720 canvas on touch devices, up to 1.5× on sharp desktop displays, particle cap 220, `100dvh` + `touch-action:none` for resize/orientation safety, Web Audio unlocks on first gesture (tap/click/key).

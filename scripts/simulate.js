@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGame, ARENA_WIDTH, ARENA_HEIGHT } from '../src/game.js';
 import { createSeededRng } from '../src/director.js';
+import { CHASSIS } from '../src/chassis.js';
 
 const DT = 1 / 60;
 const MAX_SECONDS = 1200;
@@ -203,5 +204,5 @@ function report(runs, chassisList) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const runs = Math.max(1, Number.parseInt(process.argv[2], 10) || 40);
-  report(runs, process.argv[3] ? [process.argv[3]] : ['vanguard', 'scythe', 'bastion']);
+  report(runs, process.argv[3] ? [process.argv[3]] : Object.keys(CHASSIS));
 }

@@ -1,6 +1,17 @@
 # Changelog
 ## Unreleased
 ### Added
+- Twelve contracts: one-time goals that pay Solar Cores as you meet them, on their own title-screen page with career totals.
+- Meridian Relay, a fourth ship that fires from its Core, so an anchored Core is a turret. Reach Wave 9 or buy it in the Workshop.
+- Module rerolls: one per run, plus one per rank of the new Module Archive.
+- Core Forge in the Workshop: tether and slam damage.
+- Themed waves from Wave 4: Swarm Tide, Crossfire, Solar Wind and Flux Storm.
+### Changed
+- Solar Core payouts now grow with the square root of score. One strong run used to pay about 850 cores, more than the whole Workshop cost. Cores already earned are kept.
+- Seeds produce different waves from Wave 4 on.
+
+## 1.2.0
+### Added
 - Install to a phone's home screen: full-screen landscape app that also plays offline. In the browser, ⛶ on the title screen goes full screen.
 - Continue an interrupted run from the start of its wave (up to three times per wave). Launching a new run instead pays out the old one.
 - Umbra Weaver, the Wave 9 boss: a veil that only the tether or a slam can tear, rings with one opening, and a pull toward it.

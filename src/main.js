@@ -3,6 +3,7 @@ import { createRenderer } from './renderer.js';
 import { createAudioEngine } from './audio.js';
 import { CHASSIS, getChassis } from './chassis.js';
 import { SAVE_KEY, WORKSHOP_ITEMS, getWorkshopCost } from './storage.js';
+import { CONTRACTS, isContractDone } from './contracts.js';
 import { getDailySeedString } from './director.js';
 import { getHeatZone } from './reactor.js';
 import { readGamepad } from './gamepad.js';
@@ -79,7 +80,7 @@ let selectedChassis = 'vanguard';
 // 'random' | 'daily' | 'challenge' (a seed that came in the link)
 const challengeSeed = parseSeedParam(window.location.search);
 let seedMode = challengeSeed ? 'challenge' : 'random';
-let workshopOpen = false;
+let titlePanel = ''; // '' | 'workshop' | 'contracts'
 let lastOverlayKey = '';
 let overlayOpenedAt = 0;
 
@@ -114,6 +115,8 @@ const game = createGame({
     audio.handleGameEvent(type, detail);
     vibrate(type);
     if (type === 'run_start') startMableRound();
+    if (type === 'contract') showToast(`🏅 ${detail.name}`, `Contract complete: +${detail.cores} ☀`);
+    if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
@@ -293,6 +296,26 @@ function syncTouchUi() {
   if (touchButtons.anchor.textContent !== label) touchButtons.anchor.textContent = label;
 }
 
+// --- TOASTS: short news that must not interrupt a fight, one at a time ---
+const toastEl = document.getElementById('toast');
+const toastQueue = [];
+let toastTimer = 0;
+function showToast(title, detail) {
+  toastQueue.push([title, detail]);
+  if (!toastTimer) nextToast();
+}
+function nextToast() {
+  const next = toastQueue.shift();
+  toastEl.hidden = !next;
+  if (!next) {
+    toastTimer = 0;
+    return;
+  }
+  toastEl.firstElementChild.textContent = next[0];
+  toastEl.lastElementChild.textContent = next[1];
+  toastTimer = setTimeout(nextToast, 2800);
+}
+
 // --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
 const COACH_KEY = 'helios-coach-done';
 const coachEl = document.getElementById('coach');
@@ -398,11 +421,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (workshopOpen && mode === 'title') {
+  if (titlePanel && mode === 'title') {
     if (e.code === 'Escape') {
       e.preventDefault();
-      workshopOpen = false;
-      syncOverlays(true);
+      openTitlePanel('');
     } else if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
       e.preventDefault();
       activeEl.click();
@@ -424,6 +446,8 @@ window.addEventListener('keydown', (e) => {
       selectChassisCard('scythe');
     } else if (e.code === 'Digit3') {
       selectChassisCard('bastion');
+    } else if (e.code === 'Digit4') {
+      selectChassisCard('meridian');
     }
     return;
   }
@@ -435,6 +459,8 @@ window.addEventListener('keydown', (e) => {
       activeEl.click();
     } else if (picked) {
       pickUpgrade(picked.id);
+    } else if (e.code === 'KeyR') {
+      rerollDraft();
     }
     return;
   }
@@ -482,6 +508,7 @@ window.addEventListener('keyup', (e) => {
 // --- UI RENDERING & SCREEN STACK ---
 const elTitle = document.getElementById('overlay-title');
 const elWorkshop = document.getElementById('overlay-workshop');
+const elContracts = document.getElementById('overlay-contracts');
 const elLevelup = document.getElementById('overlay-levelup');
 const elPause = document.getElementById('overlay-pause');
 const elGameover = document.getElementById('overlay-gameover');
@@ -503,6 +530,18 @@ function moveOverlayFocus(direction) {
   const at = controls.indexOf(document.activeElement);
   const next = at === -1 ? 0 : (at + direction + controls.length) % controls.length;
   controls[next].focus();
+}
+
+function openTitlePanel(name) {
+  if (game.state.mode !== 'title') return;
+  titlePanel = name;
+  syncOverlays(true);
+}
+
+function rerollDraft() {
+  if (!overlayReady() || !game.rerollDraft()) return;
+  overlayOpenedAt = performance.now(); // new cards get the same grace period
+  renderLevelUpPanel();
 }
 
 function pickUpgrade(id) {
@@ -531,7 +570,7 @@ function continueRun() {
 
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
-  workshopOpen = false;
+  titlePanel = '';
   pointer.active = false;
   pointer.down = false;
   game.startRun(selectedChassis, seed ? { seed } : {});
@@ -577,14 +616,14 @@ function renderTitlePanel() {
     btn.innerHTML = `
       <div class="card-title">
         <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
-        <span>${unlocked ? (selectedChassis === ch.id ? '✓ ACTIVE' : '') : '🔒 LOCKED'}</span>
+        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒 LOCKED'}</span>
       </div>
       <p class="card-desc">${ch.tagline}</p>
       <div class="card-meta">
         ${
           unlocked
             ? `HP ${ch.maxHp} • SHD ${ch.maxShield} • SPD ${ch.moveSpeed} • TETHER ${ch.tetherLength}px`
-            : `Reach Wave 3 or unlock in Workshop (${ch.workshopCost} ☀)`
+            : `Reach Wave ${ch.unlockWave} or unlock in Workshop (${ch.workshopCost} ☀)`
         }
       </div>
     `;
@@ -604,7 +643,7 @@ function renderWorkshopPanel() {
   for (const item of Object.values(WORKSHOP_ITEMS)) {
     const cost = getWorkshopCost(save, item.key);
     const rank = item.isChassisUnlock
-      ? save.unlockedChassis.includes('bastion')
+      ? save.unlockedChassis.includes(item.key)
         ? 1
         : 0
       : save.workshop[item.key] || 0;
@@ -638,7 +677,30 @@ function renderWorkshopPanel() {
   }
 }
 
+function renderContractsPanel() {
+  const save = game.getSave();
+  const done = CONTRACTS.filter((c) => isContractDone(save.contracts, c)).length;
+  document.getElementById('contracts-count').textContent = `${done} / ${CONTRACTS.length}`;
+  document.getElementById('career-line').textContent =
+    `Career: ${save.runs.toLocaleString()} runs • best wave ${save.bestWave} • ${save.tetherKills.toLocaleString()} tether kills`;
+  const container = document.getElementById('contract-cards');
+  container.innerHTML = '';
+  for (const contract of CONTRACTS) {
+    const complete = isContractDone(save.contracts, contract);
+    const card = document.createElement('div');
+    card.className = `contract${complete ? ' done' : ''}`;
+    card.innerHTML = `
+      <div class="card-title"><span>${contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
+      <p class="card-desc">${contract.desc}</p>
+    `;
+    container.appendChild(card);
+  }
+}
+
 function renderLevelUpPanel() {
+  const rerollBtn = document.getElementById('btn-reroll');
+  rerollBtn.disabled = game.state.rerolls <= 0;
+  rerollBtn.firstChild.textContent = `🎲 REROLL (${game.state.rerolls})`;
   document.getElementById('draft-level').textContent = String(game.state.level);
   const container = document.getElementById('upgrade-cards');
   container.innerHTML = '';
@@ -706,24 +768,28 @@ function renderGameOverPanel() {
   `;
 
   const banner = document.getElementById('go-unlock-banner');
+  const news = [];
+  if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
+  if (sum.contractsDone.length > 0) news.push(`🏅 CONTRACTS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
-    sum.unlockedNow.length > 0
-      ? `★ NEW UNLOCK: ${sum.unlockedNow.join(', ')} is now available in the Hangar!`
+    news.length > 0
+      ? news.join('  •  ')
       : `Tip: ${getDeathTip(sum.killedBy)}`;
 }
 
 function syncOverlays(force = false) {
   const mode = game.state.mode;
-  const key = `${mode}:${workshopOpen}`;
+  const key = `${mode}:${titlePanel}`;
   if (!force && key === lastOverlayKey) return;
   if (key !== lastOverlayKey) overlayOpenedAt = performance.now();
   lastOverlayKey = key;
 
   if (mode !== 'title') {
-    workshopOpen = false;
+    titlePanel = '';
   }
-  elTitle.hidden = !(mode === 'title' && !workshopOpen);
-  elWorkshop.hidden = !(mode === 'title' && workshopOpen);
+  elTitle.hidden = !(mode === 'title' && !titlePanel);
+  elWorkshop.hidden = titlePanel !== 'workshop';
+  elContracts.hidden = titlePanel !== 'contracts';
   elLevelup.hidden = mode !== 'levelup';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
@@ -735,6 +801,9 @@ function syncOverlays(force = false) {
   } else if (!elWorkshop.hidden) {
     renderWorkshopPanel();
     document.getElementById('btn-close-workshop').focus({ preventScroll: true });
+  } else if (!elContracts.hidden) {
+    renderContractsPanel();
+    document.getElementById('btn-close-contracts').focus({ preventScroll: true });
   } else if (!elLevelup.hidden) {
     renderLevelUpPanel();
   } else if (!elPause.hidden) {
@@ -755,13 +824,13 @@ document.getElementById('btn-seed-mode').addEventListener('click', () => {
   renderTitlePanel();
 });
 document.getElementById('btn-open-workshop').addEventListener('click', () => {
-  if (game.state.mode !== 'title') return;
-  workshopOpen = true;
-  syncOverlays(true);
+  openTitlePanel('workshop');
 });
+document.getElementById('btn-open-contracts').addEventListener('click', () => openTitlePanel('contracts'));
+document.getElementById('btn-close-contracts').addEventListener('click', () => openTitlePanel(''));
+document.getElementById('btn-reroll').addEventListener('click', rerollDraft);
 document.getElementById('btn-close-workshop').addEventListener('click', () => {
-  workshopOpen = false;
-  syncOverlays(true);
+  openTitlePanel('');
 });
 // The feedback link exists only on the public GitHub Pages site: inside an embedded host such as
 // Mable an external link would strand the player on another page.
@@ -898,7 +967,8 @@ function pollGamepad() {
   if (pressed.navNext) moveOverlayFocus(1);
   else if (pressed.navPrev) moveOverlayFocus(-1);
   else if (pressed.confirm && isOverlayControl(document.activeElement)) document.activeElement.click();
-  else if (pressed.back && workshopOpen) document.getElementById('btn-close-workshop').click();
+  else if (pressed.back && titlePanel) openTitlePanel('');
+  else if (pressed.vent && game.state.mode === 'levelup') rerollDraft();
   else if ((pressed.back || pressed.pause) && game.state.mode === 'paused') togglePause();
   return null;
 }

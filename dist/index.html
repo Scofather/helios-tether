@@ -151,8 +151,68 @@ body {
   margin: 14px 0 18px;
 }
 
-.workshop-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.chassis-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.contract-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.contract {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.contract .card-desc {
+  margin: 0;
+}
+
+.contract-pay {
+  color: var(--accent-gold);
+  white-space: nowrap;
+}
+
+.contract.done {
+  border-color: rgba(52, 211, 153, 0.6);
+}
+
+.contract.done .contract-pay {
+  color: #34d399;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 19%;
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 20px;
+  border-radius: 12px;
+  border: 1.5px solid #34d399;
+  background: rgba(2, 6, 23, 0.88);
+  color: #d1fae5;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#toast strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }
 
 .card-btn {
@@ -539,6 +599,7 @@ body {
   .chassis-grid,
   .upgrade-grid,
   .workshop-grid,
+  .contract-grid,
   .summary-grid {
     margin: 8px 0;
     gap: 8px;
@@ -611,7 +672,8 @@ body {
 }
 
 @media (max-height: 500px) and (max-width: 860px) {
-  #overlay-title .title-header .subtitle {
+  #overlay-title .title-header .subtitle,
+  #overlay-title .card-desc {
     display: none;
   }
 
@@ -629,6 +691,42 @@ body {
   }
 }
 
+@media (max-height: 500px) {
+  /* Sound has its own switch in the pause menu; the title row needs the width */
+  #btn-mute-title {
+    display: none;
+  }
+
+  .contract {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .contract-grid,
+  .workshop-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .workshop-grid .card-btn,
+  .contract {
+    padding: 5px 8px;
+  }
+
+  .workshop-grid .card-title,
+  .contract .card-title {
+    font-size: 12.5px;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .workshop-grid .card-desc,
+  .contract .card-desc {
+    font-size: 11px;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -639,6 +737,9 @@ body {
 
       <!-- STAGED FIRST-RUN COACH (one read at a time) -->
       <div id="coach" hidden role="status" aria-live="polite"></div>
+
+      <!-- CONTRACT / MILESTONE NEWS -->
+      <div id="toast" hidden role="status" aria-live="polite"><strong></strong><span></span></div>
 
       <!-- TOUCH CONTROLS (shown on coarse pointers / after first touch, while playing) -->
       <div id="touch-ui" hidden>
@@ -692,6 +793,7 @@ body {
             <div class="btn-group">
               <button id="btn-seed-mode" type="button" class="btn">🎲 SEED: RANDOM</button>
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
+              <button id="btn-open-contracts" type="button" class="btn">🏅 CONTRACTS</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
             <div class="btn-group launch-group">
@@ -721,6 +823,24 @@ body {
         </div>
       </div>
 
+      <!-- CONTRACTS SUB-MODAL -->
+      <div id="overlay-contracts" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="contracts-heading">
+        <div class="panel">
+          <div class="title-header">
+            <div>
+              <h2 id="contracts-heading" class="game-title" style="font-size:28px;">CONTRACTS</h2>
+              <p class="subtitle">One-time goals. Each pays Solar Cores the moment you meet it.</p>
+            </div>
+            <div class="badge">COMPLETE <strong id="contracts-count"></strong></div>
+          </div>
+          <div id="contract-cards" class="contract-grid"></div>
+          <div class="action-row">
+            <span id="career-line" class="subtitle"></span>
+            <button id="btn-close-contracts" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
+          </div>
+        </div>
+      </div>
+
       <!-- LEVEL-UP UPGRADE DRAFT OVERLAY -->
       <div id="overlay-levelup" class="overlay" hidden role="dialog" aria-modal="true" aria-labelledby="levelup-heading">
         <div class="panel">
@@ -732,6 +852,9 @@ body {
             <div class="badge">LEVEL <strong id="draft-level">2</strong></div>
           </div>
           <div id="upgrade-cards" class="upgrade-grid"></div>
+          <div class="action-row">
+            <button id="btn-reroll" type="button" class="btn">🎲 REROLL<span class="keys-only"> [R]</span></button>
+          </div>
         </div>
       </div>
 
@@ -990,6 +1113,32 @@ const CHASSIS = {
     workshopCost: 40,
     color: '#fb923c',
     accent: '#facc15',
+  },
+  meridian: {
+    id: 'meridian',
+    name: 'Meridian Relay',
+    tagline: 'Fires from the Helios Core, not the ship. Anchor the Core and it becomes a turret.',
+    maxHp: 90,
+    maxShield: 30,
+    startShield: 0,
+    moveSpeed: 330,
+    tetherLength: 235,
+    dashCooldown: 2.1,
+    dashDistance: 180,
+    cannonDamage: 17,
+    fireInterval: 0.175,
+    projectileSpeed: 720,
+    heatPerShot: 4.2,
+    tetherDps: 88,
+    slamDamage: 100,
+    anchorAuraRadius: 0,
+    anchorAuraDps: 0,
+    firesFromCore: true,
+    defaultUnlocked: false,
+    unlockWave: 9,
+    workshopCost: 160,
+    color: '#34d399',
+    accent: '#a7f3d0',
   },
 };
 function getChassis(id) {
@@ -1269,6 +1418,13 @@ function getBeamSegment(enemy, core) {
   const blocked = along > 0 && side <= core.radius + 4;
   const length = blocked ? along : BEAM_LENGTH;
   return { x1: enemy.x, y1: enemy.y, x2: enemy.x + dx * length, y2: enemy.y + dy * length, blocked };
+}
+
+/** True while the Core's shadow is what keeps a circle out of a live beam. */
+function coreShieldsFromBeam(enemy, core, x, y, radius) {
+  if (enemy.beamTimer <= 0 || !getBeamSegment(enemy, core).blocked) return false;
+  const nowhere = { x: -1e6, y: -1e6, radius: 0 };
+  return beamHitsCircle(enemy, nowhere, x, y, radius) && !beamHitsCircle(enemy, core, x, y, radius);
 }
 function beamHitsCircle(enemy, core, x, y, radius) {
   if (enemy.beamTimer <= 0) return false;
@@ -1916,12 +2072,12 @@ const UPGRADES = {
     desc: 'Taking hull damage triggers a defensive shockwave that pushes and stuns nearby threats (5s CD).',
   },
 };
-function rollUpgradeChoices(acquiredMap = {}, rng = Math.random, count = 3) {
+function rollUpgradeChoices(acquiredMap = {}, rng = Math.random, count = 3, without = []) {
   // Deterministic sorted iteration (never rely on unordered sets, per roguelike skill)
   const eligible = Object.keys(UPGRADES)
     .sort()
     .map((id) => UPGRADES[id])
-    .filter((u) => (acquiredMap[u.id] || 0) < u.maxRanks);
+    .filter((u) => (acquiredMap[u.id] || 0) < u.maxRanks && !without.includes(u.id));
 
   const pool = [...eligible];
   const picked = [];
@@ -1958,9 +2114,11 @@ function computePlayerStats(chassisId, acquiredMap = {}, workshopRanks = {}) {
       base.heatPerShot * (1 - ws('heatsink') * 0.07) * Math.pow(0.9, rank('twin_emitter'))
     ),
     coolRate: 14 + ws('heatsink') * 1.8,
-    tetherDps: base.tetherDps * (1 + rank('razor_filament') * 0.3),
+    firesFromCore: Boolean(base.firesFromCore),
+    rerolls: 1 + ws('reroll'),
+    tetherDps: base.tetherDps * (1 + rank('razor_filament') * 0.3) * (1 + ws('forge') * 0.05),
     tetherExtraWidth: rank('razor_filament') * 3,
-    slamDamage: Math.round(base.slamDamage * (1 + rank('hypersonic_recall') * 0.45)),
+    slamDamage: Math.round(base.slamDamage * (1 + rank('hypersonic_recall') * 0.45) * (1 + ws('forge') * 0.05)),
     recallSpeed: 920 * (1 + rank('hypersonic_recall') * 0.3),
     anchorAuraRadius: base.anchorAuraRadius,
     anchorAuraDps: base.anchorAuraDps,
@@ -2028,6 +2186,16 @@ function getThreatLevel(waveNumber) {
   };
 }
 
+// From Wave 4 an ordinary wave may carry a theme, announced on its banner.
+const WAVE_THEMES = {
+  tide: { name: 'SWARM TIDE', hint: 'Endless drones. Sweep them.', countMult: 1.5, delayMult: 0.6, pool: ['swarmer', 'swarmer', 'swarmer', 'swarmer', 'shard', 'leech'] },
+  crossfire: { name: 'CROSSFIRE', hint: 'Snipers behind shields. Keep moving.', countMult: 0.75, delayMult: 1.2, pool: ['sniper', 'sniper', 'lancer'] },
+  wind: { name: 'SOLAR WIND', hint: 'A current drags your ship.', countMult: 1, delayMult: 1 },
+  storm: { name: 'FLUX STORM', hint: 'Faster enemies, 60% more flux.', countMult: 1, delayMult: 1 },
+};
+const THEME_CHANCE = 0.5;
+const WIND_SPEED = 75;
+
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
 function buildWavePlan(waveNumber, rng = Math.random) {
   const wave = Math.max(1, Math.floor(waveNumber));
@@ -2039,6 +2207,8 @@ function buildWavePlan(waveNumber, rng = Math.random) {
   }
 
   const spawns = [];
+  let theme = null;
+  let wind = null;
   const waveScale = 1 + (wave - 1) * 0.16;
 
   if (isBossWave) {
@@ -2056,11 +2226,21 @@ function buildWavePlan(waveNumber, rng = Math.random) {
       });
     }
   } else {
-    const count = 6 + wave * 3;
-    const pool = ['swarmer', 'swarmer'];
+    if (wave >= 4 && rng() < THEME_CHANCE) {
+      const ids = Object.keys(WAVE_THEMES);
+      theme = ids[Math.floor(rng() * ids.length)];
+    }
+    const mods = theme ? WAVE_THEMES[theme] : { countMult: 1, delayMult: 1 };
+    if (theme === 'wind') {
+      const angle = rng() * Math.PI * 2;
+      wind = { x: Math.cos(angle) * WIND_SPEED, y: Math.sin(angle) * WIND_SPEED };
+    }
+    const count = Math.round((6 + wave * 3) * mods.countMult);
+    let pool = ['swarmer', 'swarmer'];
     if (wave >= 1) pool.push('lancer');
     if (wave >= 2) pool.push('sniper', 'leech');
     if (wave >= 4) pool.push('splitter', 'lancer');
+    if (mods.pool) pool = mods.pool;
 
     for (let i = 0; i < count; i++) {
       let type = pool[Math.floor(rng() * pool.length)];
@@ -2074,7 +2254,7 @@ function buildWavePlan(waveNumber, rng = Math.random) {
       }
       spawns.push({
         type,
-        delay: i * Math.max(0.32, 0.85 - wave * 0.04),
+        delay: i * Math.max(0.32, 0.85 - wave * 0.04) * mods.delayMult,
         elite,
         scale: waveScale,
       });
@@ -2086,6 +2266,8 @@ function buildWavePlan(waveNumber, rng = Math.random) {
     isBossWave,
     bossType,
     waveScale,
+    theme,
+    wind,
     spawns,
   };
 }
@@ -2129,6 +2311,32 @@ function pickSafePerimeterSpawn(ship, arenaWidth = 1280, arenaHeight = 720, rng 
   };
 }
 
+// --- src/contracts.js ---
+// One-time goals that pay Solar Cores. `bit` is the position in the save's bitmask: never reuse or reorder.
+const CONTRACTS = [
+  { bit: 0, name: 'First Light', desc: 'Reach Wave 4.', cores: 15, met: (c) => c.wave >= 4 },
+  { bit: 1, name: 'Warden Down', desc: 'Destroy the Eclipse Warden.', cores: 20, met: (c) => c.killedBoss === 'boss_warden' },
+  { bit: 2, name: 'Serpent Slayer', desc: 'Destroy the Chrono Leviathan.', cores: 35, met: (c) => c.killedBoss === 'boss_leviathan' },
+  { bit: 3, name: 'Veil Breaker', desc: 'Destroy the Umbra Weaver.', cores: 60, met: (c) => c.killedBoss === 'boss_umbra' },
+  { bit: 4, name: 'Chain Reaction', desc: 'Reach a 10 kill tether chain.', cores: 25, met: (c) => c.bestChain >= 10 },
+  { bit: 5, name: 'Clean Cuts', desc: 'Clean-sever 5 Splitters in one run.', cores: 25, met: (c) => c.cleanSevers >= 5 },
+  { bit: 6, name: 'Untouched', desc: 'Clear Wave 3 or later without hull damage.', cores: 30, met: (c) => c.clearedWave >= 3 && c.waveHullDamage === 0 },
+  { bit: 7, name: 'Eclipse', desc: 'Use your Core to block a Leviathan beam.', cores: 40, met: (c) => c.beamBlocked },
+  { bit: 8, name: 'Daily Duty', desc: 'Reach Wave 5 on the daily seed.', cores: 25, met: (c) => c.isDaily && c.wave >= 5 },
+  { bit: 9, name: 'Cold Fusion', desc: 'Clear Wave 2 or later without firing.', cores: 35, met: (c) => c.clearedWave >= 2 && c.waveShots === 0 },
+  { bit: 10, name: 'Cool Head', desc: 'Reach Wave 9 without an overheat lockout.', cores: 40, met: (c) => c.wave >= 9 && c.lockouts === 0 },
+  { bit: 11, name: 'Deep Orbit', desc: 'Reach Wave 15.', cores: 100, met: (c) => c.wave >= 15 },
+];
+const ALL_CONTRACTS_MASK = CONTRACTS.reduce((mask, c) => mask | (1 << c.bit), 0);
+function isContractDone(mask, contract) {
+  return (mask & (1 << contract.bit)) !== 0;
+}
+
+/** Contracts that `context` completes and `mask` does not hold yet. */
+function findCompletedContracts(mask, context) {
+  return CONTRACTS.filter((c) => !isContractDone(mask, c) && c.met(context));
+}
+
 // --- src/storage.js ---
 const SAVE_KEY = 'mable:helios-tether';
 const RUN_KEY = 'mable:helios-tether:run';
@@ -2166,12 +2374,35 @@ const WORKSHOP_ITEMS = {
     baseCost: 16,
     costStep: 12,
   },
+  forge: {
+    key: 'forge',
+    name: 'Core Forge',
+    desc: '+5% Tether and Core Slam damage per rank.',
+    maxRank: 5,
+    baseCost: 25,
+    costStep: 20,
+  },
+  reroll: {
+    key: 'reroll',
+    name: 'Module Archive',
+    desc: '+1 draft reroll per run, per rank.',
+    maxRank: 3,
+    baseCost: 30,
+    costStep: 30,
+  },
   bastion: {
     key: 'bastion',
     name: 'Bastion Rig License',
-    desc: 'Unlocks the heavy Bastion Rig chassis immediately.',
+    desc: 'Unlocks the heavy Bastion Rig now (or reach Wave 3).',
     isChassisUnlock: true,
-    cost: 40,
+    cost: CHASSIS.bastion.workshopCost,
+  },
+  meridian: {
+    key: 'meridian',
+    name: 'Meridian Relay License',
+    desc: 'Unlocks the Meridian Relay now (or reach Wave 9).',
+    isChassisUnlock: true,
+    cost: CHASSIS.meridian.workshopCost,
   },
 };
 function createDefaultSave() {
@@ -2181,6 +2412,7 @@ function createDefaultSave() {
     runs: 0,
     tetherKills: 0,
     solarCores: 0,
+    contracts: 0,
     dailySeed: '',
     dailyBest: 0,
     unlockedChassis: ['vanguard', 'scythe'],
@@ -2189,6 +2421,8 @@ function createDefaultSave() {
       heatsink: 0,
       shield: 0,
       flux: 0,
+      forge: 0,
+      reroll: 0,
     },
     settings: {
       reduceShake: false,
@@ -2219,7 +2453,7 @@ function loadSave(storageLike = undefined) {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return defaults;
 
-    const validChassis = new Set(['vanguard', 'scythe', 'bastion']);
+    const validChassis = new Set(Object.keys(CHASSIS));
     const unlocked = new Set(['vanguard', 'scythe']);
     if (Array.isArray(parsed.u)) {
       for (const id of parsed.u) {
@@ -2236,6 +2470,7 @@ function loadSave(storageLike = undefined) {
       runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
       tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
       solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      contracts: Number.isInteger(parsed.a) ? parsed.a & ALL_CONTRACTS_MASK : 0,
       dailySeed: typeof parsed.d === 'string' && /^DAILY-\d{4}-\d\d-\d\d$/.test(parsed.d) ? parsed.d : '',
       dailyBest: Number.isFinite(parsed.db) ? Math.max(0, Math.floor(parsed.db)) : 0,
       unlockedChassis: [...unlocked],
@@ -2244,6 +2479,8 @@ function loadSave(storageLike = undefined) {
         heatsink: Math.min(4, Math.max(0, Math.floor(w.hs || 0))),
         shield: Math.min(4, Math.max(0, Math.floor(w.sh || 0))),
         flux: Math.min(4, Math.max(0, Math.floor(w.f || 0))),
+        forge: Math.min(5, Math.max(0, Math.floor(w.fo || 0))),
+        reroll: Math.min(3, Math.max(0, Math.floor(w.rr || 0))),
       },
       settings: {
         reduceShake: Boolean(s.rs),
@@ -2268,6 +2505,7 @@ function writeSave(saveData, storageLike = undefined) {
       r: Math.floor(saveData.runs || 0),
       tk: Math.floor(saveData.tetherKills || 0),
       sc: Math.floor(saveData.solarCores || 0),
+      a: saveData.contracts || 0,
       d: saveData.dailySeed || '',
       db: Math.floor(saveData.dailyBest || 0),
       u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
@@ -2276,6 +2514,8 @@ function writeSave(saveData, storageLike = undefined) {
         hs: saveData.workshop?.heatsink || 0,
         sh: saveData.workshop?.shield || 0,
         f: saveData.workshop?.flux || 0,
+        fo: saveData.workshop?.forge || 0,
+        rr: saveData.workshop?.reroll || 0,
       },
       s: {
         rs: saveData.settings?.reduceShake ? 1 : 0,
@@ -2306,7 +2546,7 @@ function getWorkshopCost(saveData, key) {
   const item = WORKSHOP_ITEMS[key];
   if (!item) return Infinity;
   if (item.isChassisUnlock) {
-    return saveData.unlockedChassis.includes('bastion') ? Infinity : item.cost;
+    return saveData.unlockedChassis.includes(key) ? Infinity : item.cost;
   }
   const rank = saveData.workshop?.[key] || 0;
   if (rank >= item.maxRank) return Infinity;
@@ -2320,13 +2560,18 @@ function purchaseWorkshopUpgrade(saveData, key) {
   const next = structuredClone(saveData);
   next.solarCores -= cost;
   if (WORKSHOP_ITEMS[key].isChassisUnlock) {
-    if (!next.unlockedChassis.includes('bastion')) {
-      next.unlockedChassis.push('bastion');
+    if (!next.unlockedChassis.includes(key)) {
+      next.unlockedChassis.push(key);
     }
   } else {
     next.workshop[key] = (next.workshop[key] || 0) + 1;
   }
   return { ok: true, save: next };
+}
+
+/** Grows with the square root of score, so early runs pay about as before and one huge run can't buy the shop. */
+function getCorePayout(score, wave) {
+  return Math.floor(Math.sqrt(Math.max(0, score)) / 2.2) + Math.max(0, wave - 1) * 4;
 }
 
 /**
@@ -2336,7 +2581,7 @@ function purchaseWorkshopUpgrade(saveData, key) {
  */
 function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today = '', aborted = false }) {
   const next = structuredClone(saveData);
-  const earnedCores = Math.max(aborted ? 0 : 4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const earnedCores = Math.max(aborted ? 0 : 4, getCorePayout(score, wave));
   const unlockedNow = [];
 
   next.runs += 1;
@@ -2350,9 +2595,11 @@ function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today 
     next.dailySeed = today;
   }
 
-  if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
-    next.unlockedChassis.push('bastion');
-    unlockedNow.push('Bastion Rig Chassis');
+  for (const ch of Object.values(CHASSIS)) {
+    if (ch.unlockWave && wave >= ch.unlockWave && !next.unlockedChassis.includes(ch.id)) {
+      next.unlockedChassis.push(ch.id);
+      unlockedNow.push(`${ch.name} Chassis`);
+    }
   }
 
   return { save: next, earnedCores, unlockedNow };
@@ -2386,13 +2633,15 @@ function loadCheckpoint(maxRanks, storageLike = undefined) {
     if (p?.v !== 1 || !numbers.every((k) => Number.isFinite(p[k]) && p[k] >= 0)) return null;
     if (p.wave < 2 || p.wave > 999 || p.hp <= 0 || p.nextLevelFlux < 1) return null;
     if (typeof p.seed !== 'string' || !/^[A-Z0-9-]{1,24}$/.test(p.seed)) return null;
-    if (!['vanguard', 'scythe', 'bastion'].includes(p.chassisId)) return null;
+    if (typeof p.chassisId !== 'string' || !Object.hasOwn(CHASSIS, p.chassisId)) return null;
     const upgrades = {};
     for (const [id, rank] of Object.entries(p.upgrades || {})) {
       if (Object.hasOwn(maxRanks, id) && Number.isInteger(rank) && rank > 0) upgrades[id] = Math.min(rank, maxRanks[id]);
     }
     const clean = { seed: p.seed, chassisId: p.chassisId, upgrades };
     for (const k of numbers) clean[k] = p[k];
+    // Added later: runs saved by an older version simply lack them
+    for (const k of ['lockouts', 'rerolls']) clean[k] = Number.isInteger(p[k]) && p[k] >= 0 ? Math.min(99, p[k]) : 0;
     return clean;
   } catch (_) {
     return null;
@@ -2439,6 +2688,15 @@ function createGame(options = {}) {
     chain: 0,
     chainTimer: 0,
     bestChain: 0,
+    theme: null,
+    wind: null,
+    rerolls: 0,
+    draftRolls: 0,
+    // Tracked for contracts
+    lockouts: 0,
+    waveHullDamage: 0,
+    waveShots: 0,
+    contractsDone: [],
     level: 1,
     flux: 0,
     nextLevelFlux: 60,
@@ -2583,9 +2841,30 @@ function createGame(options = {}) {
     for (const e of list) {
       e.damageMult = threat.damageMult;
       e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
-      if (!e.isBoss) e.speed *= threat.speedMult;
+      if (!e.isBoss) e.speed *= threat.speedMult * (state.theme === 'storm' ? 1.12 : 1);
       state.enemies.push(e);
     }
+  }
+
+  function checkContracts(moment = {}) {
+    const done = findCompletedContracts(save.contracts, {
+      wave: state.wave,
+      bestChain: state.bestChain,
+      cleanSevers: state.cleanSevers,
+      lockouts: state.lockouts,
+      waveHullDamage: state.waveHullDamage,
+      waveShots: state.waveShots,
+      isDaily: state.seed === getDailySeedString(),
+      ...moment,
+    });
+    if (done.length === 0) return;
+    for (const contract of done) {
+      save.contracts |= 1 << contract.bit;
+      save.solarCores += contract.cores;
+      state.contractsDone.push(contract.name);
+      emit('contract', { name: contract.name, cores: contract.cores });
+    }
+    writeSave(save, storage);
   }
 
   function saveCheckpoint(next) {
@@ -2609,6 +2888,8 @@ function createGame(options = {}) {
       hp: Math.ceil(state.ship.hp),
       shield: Math.floor(state.ship.shield),
       time: Math.round(state.time),
+      lockouts: state.lockouts,
+      rerolls: state.rerolls,
       upgrades: { ...state.acquiredUpgrades },
       tries,
     };
@@ -2624,7 +2905,7 @@ function createGame(options = {}) {
     if (!from) return false;
     checkpoint = null; // it continues, so startRun must not bank it
     startRun(from.chassisId, { seed: from.seed });
-    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time']) {
+    for (const key of ['score', 'kills', 'tetherKills', 'cleanSevers', 'bestChain', 'level', 'flux', 'nextLevelFlux', 'time', 'lockouts', 'rerolls']) {
       state[key] = from[key];
     }
     state.acquiredUpgrades = { ...from.upgrades };
@@ -2646,12 +2927,17 @@ function createGame(options = {}) {
   function loadWave(waveNum, tries = 0) {
     state.wave = waveNum;
     state.waveElapsed = 0;
-    state.waveBannerTimer = 2.0;
+    state.waveBannerTimer = 2.4;
     const waveRng = createSeededRng(`${state.seed}:wave:${waveNum}`);
     const plan = buildWavePlan(waveNum, waveRng);
     state.isBossWave = plan.isBossWave;
+    state.theme = plan.theme;
+    state.wind = plan.wind;
+    state.waveHullDamage = 0;
+    state.waveShots = 0;
     state.pendingSpawns = plan.spawns.map((s) => ({ ...s }));
     if (waveNum >= 2) saveCheckpoint(snapshotRun(tries));
+    checkContracts();
     emit('wave_start', { wave: waveNum, isBossWave: plan.isBossWave, bossType: plan.bossType });
   }
 
@@ -2674,6 +2960,9 @@ function createGame(options = {}) {
     state.chainTimer = 0;
     state.bestChain = 0;
     state.level = 1;
+    state.lockouts = 0;
+    state.contractsDone = [];
+    state.draftRolls = 0;
     state.flux = 0;
     state.nextLevelFlux = 55;
     state.acquiredUpgrades = {};
@@ -2682,6 +2971,7 @@ function createGame(options = {}) {
     state.lastRunSummary = null;
 
     state.stats = computePlayerStats(chosenId, {}, save.workshop);
+    state.rerolls = state.stats.rerolls;
     state.reactor = createReactor({
       coolRate: state.stats.coolRate,
       overclockMin: state.stats.overclockMin,
@@ -2771,8 +3061,12 @@ function createGame(options = {}) {
           addFloatingText(state.ship.x, state.ship.y - 40, `${state.chain} CHAIN! ×${chainMult.toFixed(1)}`, '#facc15', 1.4);
           emit('chain', { chain: state.chain });
         }
+        if (state.chain === 10) checkContracts();
       }
-      if (res.cleanSever) state.cleanSevers += 1;
+      if (res.cleanSever) {
+        state.cleanSevers += 1;
+        checkContracts();
+      }
 
       const mults = getReactorMultipliers(state.reactor);
       const severMult = res.cleanSever ? 1.5 : 1.0;
@@ -2781,7 +3075,7 @@ function createGame(options = {}) {
 
       const fluxValue = Math.max(
         2,
-        Math.round(enemy.flux * mults.fluxMult * state.stats.fluxGainMult * severMult)
+        Math.round(enemy.flux * mults.fluxMult * state.stats.fluxGainMult * severMult * (state.theme === 'storm' ? 1.6 : 1))
       );
       state.pickups.push({
         x: enemy.x,
@@ -2822,6 +3116,7 @@ function createGame(options = {}) {
         spawnBurst(enemy.x, enemy.y, enemy.color, 30, 260);
         addRing(enemy.x, enemy.y, 200, enemy.color, 0.5);
         emit('boss_kill', { x: enemy.x, y: enemy.y });
+        checkContracts({ killedBoss: enemy.type });
       } else if (sourceType === 'slam' || res.cleanSever) {
         addTrauma(0.35);
         triggerHitStop(0.045);
@@ -2857,6 +3152,7 @@ function createGame(options = {}) {
     }
 
     state.ship.hp = Math.max(0, state.ship.hp - remaining);
+    state.waveHullDamage += remaining;
     state.ship.invulnTimer = 0.52;
     addTrauma(0.5);
     spawnBurst(state.ship.x, state.ship.y, '#f43f5e', 14, 190);
@@ -2916,6 +3212,7 @@ function createGame(options = {}) {
       killedBy: state.killedBy,
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
+      contractsDone: [...state.contractsDone],
       bestScore: save.bestScore,
     };
 
@@ -2935,14 +3232,24 @@ function createGame(options = {}) {
     const count = state.stats.projectilesPerShot;
     const spread = 0.11;
     const zoneBefore = getHeatZone(state.reactor);
+    state.waveShots += 1;
+
+    // The Meridian Relay shoots from its Core, so the Core does its own aiming
+    let muzzle = state.ship;
+    let aimAngle = state.ship.angle;
+    if (state.stats.firesFromCore) {
+      muzzle = state.core;
+      const target = state.aimPoint || findNearestEnemy(muzzle.x, muzzle.y);
+      if (target) aimAngle = Math.atan2(target.y - muzzle.y, target.x - muzzle.x);
+    }
 
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) * 0.5) * spread;
-      const a = state.ship.angle + offset;
+      const a = aimAngle + offset;
       const isSlag = state.stats.slagRank > 0 && state.reactor.heat >= 65;
       state.playerBolts.push({
-        x: state.ship.x + Math.cos(a) * (state.ship.radius + 6),
-        y: state.ship.y + Math.sin(a) * (state.ship.radius + 6),
+        x: muzzle.x + Math.cos(a) * (muzzle.radius + 6),
+        y: muzzle.y + Math.sin(a) * (muzzle.radius + 6),
         vx: Math.cos(a) * state.stats.projectileSpeed,
         vy: Math.sin(a) * state.stats.projectileSpeed,
         radius: isSlag ? 6 : 4.5,
@@ -2963,6 +3270,7 @@ function createGame(options = {}) {
       emit('overclock_enter', {});
     }
     if (lockedOut) {
+      state.lockouts += 1;
       addFloatingText(state.ship.x, state.ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
       addTrauma(0.45);
       emit('overheat_lockout', {});
@@ -3046,6 +3354,23 @@ function createGame(options = {}) {
     if (state.mode !== 'paused' && state.mode !== 'playing') return false;
     state.killedBy = 'Recalled to hangar';
     enterGameOver({ aborted: true });
+    return true;
+  }
+
+  // Seeded per level and roll, so a resumed run drafts the same cards it would have
+  function rollDraft(without = []) {
+    const draftRng = createSeededRng(`${state.seed}:draft:${state.level}:${state.draftRolls}`);
+    const fresh = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3, without);
+    return fresh.length >= Math.min(3, without.length) ? fresh : rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
+  }
+
+  /** Swaps the three offered modules for others. */
+  function rerollDraft() {
+    if (state.mode !== 'levelup' || state.rerolls <= 0) return false;
+    state.rerolls -= 1;
+    state.draftRolls += 1;
+    state.upgradeChoices = rollDraft(state.upgradeChoices.map((u) => u.id));
+    emit('reroll', {});
     return true;
   }
 
@@ -3152,9 +3477,11 @@ function createGame(options = {}) {
 
     // 1. Aiming: Pointer when active, otherwise smart Auto-Target Assist toward nearest enemy
     const nearestThreat = findNearestEnemy(ship.x, ship.y);
+    state.aimPoint = null;
     if (input.pointerActive && Number.isFinite(input.aimX) && Number.isFinite(input.aimY)) {
       const dx = input.aimX - ship.x;
       const dy = input.aimY - ship.y;
+      state.aimPoint = { x: input.aimX, y: input.aimY };
       if (dx * dx + dy * dy > 4) {
         ship.angle = Math.atan2(dy, dx);
       }
@@ -3199,8 +3526,11 @@ function createGame(options = {}) {
       ship.vy += (desiredVy - ship.vy) * accel;
     }
 
-    ship.x = clamp(ship.x + ship.vx * dt, ship.radius, ARENA_WIDTH - ship.radius);
-    ship.y = clamp(ship.y + ship.vy * dt, ship.radius, ARENA_HEIGHT - ship.radius);
+    // Solar wind pushes the ship, except mid-dash
+    const windX = state.wind && ship.dashTimer <= 0 ? state.wind.x : 0;
+    const windY = state.wind && ship.dashTimer <= 0 ? state.wind.y : 0;
+    ship.x = clamp(ship.x + (ship.vx + windX) * dt, ship.radius, ARENA_WIDTH - ship.radius);
+    ship.y = clamp(ship.y + (ship.vy + windY) * dt, ship.radius, ARENA_HEIGHT - ship.radius);
 
     // 4. Anchor / Recall toggle
     if (input.anchorPressed) {
@@ -3468,6 +3798,7 @@ function createGame(options = {}) {
         ship.x = clamp(ship.x + pull.x * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_WIDTH - ship.radius);
         ship.y = clamp(ship.y + pull.y * ENEMY_TYPES.boss_umbra.pullSpeed * dt, ship.radius, ARENA_HEIGHT - ship.radius);
       }
+      if (coreShieldsFromBeam(e, core, ship.x, ship.y, ship.radius)) checkContracts({ beamBlocked: true });
       if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
         damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
         if (state.mode === 'gameover') return;
@@ -3478,6 +3809,7 @@ function createGame(options = {}) {
         } else {
           const leechLocked = addReactorHeat(state.reactor, aiOut.leechDrain * 1.2);
           if (leechLocked) {
+            state.lockouts += 1;
             addFloatingText(ship.x, ship.y - 26, 'OVERHEAT LOCKOUT!', '#f43f5e', 1.25);
             addTrauma(0.45);
             emit('overheat_lockout', {});
@@ -3547,9 +3879,8 @@ function createGame(options = {}) {
       state.flux -= state.nextLevelFlux;
       state.level += 1;
       state.nextLevelFlux = Math.round(state.nextLevelFlux * 1.28 + 20);
-      // Seeded per level, so a resumed run drafts the same cards it would have
-      const draftRng = createSeededRng(`${state.seed}:draft:${state.level}`);
-      const choices = rollUpgradeChoices(state.acquiredUpgrades, draftRng, 3);
+      state.draftRolls = 0;
+      const choices = rollDraft();
       if (choices.length > 0) {
         state.upgradeChoices = choices;
         state.mode = 'levelup';
@@ -3571,6 +3902,7 @@ function createGame(options = {}) {
           ship.hp = Math.min(ship.maxHp, ship.hp + state.stats.waveHealBonus);
         }
         emit('wave_clear', { wave: state.wave });
+        checkContracts({ clearedWave: state.wave });
         loadWave(state.wave + 1);
       }
     }
@@ -3584,6 +3916,7 @@ function createGame(options = {}) {
     getResumable,
     step,
     selectUpgrade,
+    rerollDraft,
     togglePause,
     abandonRun,
     buyWorkshop,
@@ -3860,6 +4193,14 @@ function createAudioEngine(initialMuted = false) {
         }
         break;
       }
+      case 'contract':
+        for (const [i, freq] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+          playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.18, gain: 0.16, pitchJitter: 0, when: later(i * 0.09) });
+        }
+        break;
+      case 'reroll':
+        playTone({ freq: 392, endFreq: 587.33, type: 'triangle', duration: 0.12, gain: 0.15, pitchJitter: 0 });
+        break;
       case 'upgrade_selected':
       case 'workshop_purchase':
         playTone({ freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.15, gain: 0.18, pitchJitter: 0 });
@@ -4301,6 +4642,25 @@ function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Streaks along the current show which way Solar Wind will carry you
+  function drawWind(state) {
+    if (!state.wind) return;
+    const { x, y } = state.wind;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(253, 186, 116, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 34; i++) {
+      const speed = 3 + (i % 4);
+      const px = (((i * 197 + x * state.time * speed) % ARENA_WIDTH) + ARENA_WIDTH) % ARENA_WIDTH;
+      const py = (((i * 311 + y * state.time * speed) % ARENA_HEIGHT) + ARENA_HEIGHT) % ARENA_HEIGHT;
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - x * 0.45, py - y * 0.45);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawTetherAndCore(state, mults, settings) {
     const { ship, core } = state;
     const beamWidth = (mults.tetherRadius + state.stats.tetherExtraWidth) * (1 + state.reactor.heat / 160); // thickness grows with heat
@@ -4438,6 +4798,18 @@ function createRenderer(canvas) {
     ctx.arc(core.x, core.y, core.radius * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
+    // Gun ring: on the Meridian Relay the Core is what shoots
+    if (state.stats.firesFromCore) {
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const a = state.time * 1.6 + (Math.PI * 2 * i) / 3;
+        ctx.beginPath();
+        ctx.arc(core.x, core.y, core.radius + 9, a, a + 1.2);
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
   }
 
@@ -4493,6 +4865,17 @@ function createRenderer(canvas) {
       ctx.lineTo(-14, 0);
       ctx.lineTo(-4, 4);
       ctx.lineTo(-10, 16);
+      ctx.closePath();
+    } else if (state.chassisId === 'meridian') {
+      // Relay dart: long spine with swept-forward vanes, since the Core carries the gun
+      ctx.moveTo(18, 0);
+      ctx.lineTo(4, -5);
+      ctx.lineTo(8, -16);
+      ctx.lineTo(-9, -8);
+      ctx.lineTo(-15, 0);
+      ctx.lineTo(-9, 8);
+      ctx.lineTo(8, 16);
+      ctx.lineTo(4, 5);
       ctx.closePath();
     } else if (state.chassisId === 'bastion') {
       // Heavy armored siege rig silhouette
@@ -4944,6 +5327,10 @@ function createRenderer(canvas) {
         ARENA_WIDTH * 0.5,
         touch ? 190 : 166
       );
+      if (state.theme) {
+        const theme = WAVE_THEMES[state.theme];
+        drawHudText(`${theme.name}: ${theme.hint}`, ARENA_WIDTH * 0.5, touch ? 226 : 192, touch ? 26 : 17, '#fdba74', 'center');
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -5039,6 +5426,7 @@ function createRenderer(canvas) {
     ctx.translate(shakeX, shakeY);
 
     drawGravityGrid(state, settings);
+    drawWind(state);
     drawTetherAndCore(state, mults, settings);
     drawCrowdGlow(state);
     drawProjectilesAndEffects(state);
@@ -5244,7 +5632,7 @@ let selectedChassis = 'vanguard';
 // 'random' | 'daily' | 'challenge' (a seed that came in the link)
 const challengeSeed = parseSeedParam(window.location.search);
 let seedMode = challengeSeed ? 'challenge' : 'random';
-let workshopOpen = false;
+let titlePanel = ''; // '' | 'workshop' | 'contracts'
 let lastOverlayKey = '';
 let overlayOpenedAt = 0;
 
@@ -5279,6 +5667,8 @@ const game = createGame({
     audio.handleGameEvent(type, detail);
     vibrate(type);
     if (type === 'run_start') startMableRound();
+    if (type === 'contract') showToast(`🏅 ${detail.name}`, `Contract complete: +${detail.cores} ☀`);
+    if (type === 'wave_clear' && detail.wave === 9) showToast('☀ SECTOR SECURED', 'Every boss has fallen. How deep can you go?');
     if (type === 'level_up' || type === 'game_over' || type === 'workshop_purchase') {
       syncOverlays(true);
     }
@@ -5458,6 +5848,26 @@ function syncTouchUi() {
   if (touchButtons.anchor.textContent !== label) touchButtons.anchor.textContent = label;
 }
 
+// --- TOASTS: short news that must not interrupt a fight, one at a time ---
+const toastEl = document.getElementById('toast');
+const toastQueue = [];
+let toastTimer = 0;
+function showToast(title, detail) {
+  toastQueue.push([title, detail]);
+  if (!toastTimer) nextToast();
+}
+function nextToast() {
+  const next = toastQueue.shift();
+  toastEl.hidden = !next;
+  if (!next) {
+    toastTimer = 0;
+    return;
+  }
+  toastEl.firstElementChild.textContent = next[0];
+  toastEl.lastElementChild.textContent = next[1];
+  toastTimer = setTimeout(nextToast, 2800);
+}
+
 // --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
 const COACH_KEY = 'helios-coach-done';
 const coachEl = document.getElementById('coach');
@@ -5563,11 +5973,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (workshopOpen && mode === 'title') {
+  if (titlePanel && mode === 'title') {
     if (e.code === 'Escape') {
       e.preventDefault();
-      workshopOpen = false;
-      syncOverlays(true);
+      openTitlePanel('');
     } else if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
       e.preventDefault();
       activeEl.click();
@@ -5589,6 +5998,8 @@ window.addEventListener('keydown', (e) => {
       selectChassisCard('scythe');
     } else if (e.code === 'Digit3') {
       selectChassisCard('bastion');
+    } else if (e.code === 'Digit4') {
+      selectChassisCard('meridian');
     }
     return;
   }
@@ -5600,6 +6011,8 @@ window.addEventListener('keydown', (e) => {
       activeEl.click();
     } else if (picked) {
       pickUpgrade(picked.id);
+    } else if (e.code === 'KeyR') {
+      rerollDraft();
     }
     return;
   }
@@ -5647,6 +6060,7 @@ window.addEventListener('keyup', (e) => {
 // --- UI RENDERING & SCREEN STACK ---
 const elTitle = document.getElementById('overlay-title');
 const elWorkshop = document.getElementById('overlay-workshop');
+const elContracts = document.getElementById('overlay-contracts');
 const elLevelup = document.getElementById('overlay-levelup');
 const elPause = document.getElementById('overlay-pause');
 const elGameover = document.getElementById('overlay-gameover');
@@ -5668,6 +6082,18 @@ function moveOverlayFocus(direction) {
   const at = controls.indexOf(document.activeElement);
   const next = at === -1 ? 0 : (at + direction + controls.length) % controls.length;
   controls[next].focus();
+}
+
+function openTitlePanel(name) {
+  if (game.state.mode !== 'title') return;
+  titlePanel = name;
+  syncOverlays(true);
+}
+
+function rerollDraft() {
+  if (!overlayReady() || !game.rerollDraft()) return;
+  overlayOpenedAt = performance.now(); // new cards get the same grace period
+  renderLevelUpPanel();
 }
 
 function pickUpgrade(id) {
@@ -5696,7 +6122,7 @@ function continueRun() {
 
 function startRunWithSeed(seed) {
   if (game.state.mode === 'gameover' && !overlayReady()) return;
-  workshopOpen = false;
+  titlePanel = '';
   pointer.active = false;
   pointer.down = false;
   game.startRun(selectedChassis, seed ? { seed } : {});
@@ -5742,14 +6168,14 @@ function renderTitlePanel() {
     btn.innerHTML = `
       <div class="card-title">
         <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
-        <span>${unlocked ? (selectedChassis === ch.id ? '✓ ACTIVE' : '') : '🔒 LOCKED'}</span>
+        <span>${unlocked ? (selectedChassis === ch.id ? '✓' : '') : '🔒 LOCKED'}</span>
       </div>
       <p class="card-desc">${ch.tagline}</p>
       <div class="card-meta">
         ${
           unlocked
             ? `HP ${ch.maxHp} • SHD ${ch.maxShield} • SPD ${ch.moveSpeed} • TETHER ${ch.tetherLength}px`
-            : `Reach Wave 3 or unlock in Workshop (${ch.workshopCost} ☀)`
+            : `Reach Wave ${ch.unlockWave} or unlock in Workshop (${ch.workshopCost} ☀)`
         }
       </div>
     `;
@@ -5769,7 +6195,7 @@ function renderWorkshopPanel() {
   for (const item of Object.values(WORKSHOP_ITEMS)) {
     const cost = getWorkshopCost(save, item.key);
     const rank = item.isChassisUnlock
-      ? save.unlockedChassis.includes('bastion')
+      ? save.unlockedChassis.includes(item.key)
         ? 1
         : 0
       : save.workshop[item.key] || 0;
@@ -5803,7 +6229,30 @@ function renderWorkshopPanel() {
   }
 }
 
+function renderContractsPanel() {
+  const save = game.getSave();
+  const done = CONTRACTS.filter((c) => isContractDone(save.contracts, c)).length;
+  document.getElementById('contracts-count').textContent = `${done} / ${CONTRACTS.length}`;
+  document.getElementById('career-line').textContent =
+    `Career: ${save.runs.toLocaleString()} runs • best wave ${save.bestWave} • ${save.tetherKills.toLocaleString()} tether kills`;
+  const container = document.getElementById('contract-cards');
+  container.innerHTML = '';
+  for (const contract of CONTRACTS) {
+    const complete = isContractDone(save.contracts, contract);
+    const card = document.createElement('div');
+    card.className = `contract${complete ? ' done' : ''}`;
+    card.innerHTML = `
+      <div class="card-title"><span>${contract.name}</span><span class="contract-pay">${complete ? '✓ PAID' : `+${contract.cores} ☀`}</span></div>
+      <p class="card-desc">${contract.desc}</p>
+    `;
+    container.appendChild(card);
+  }
+}
+
 function renderLevelUpPanel() {
+  const rerollBtn = document.getElementById('btn-reroll');
+  rerollBtn.disabled = game.state.rerolls <= 0;
+  rerollBtn.firstChild.textContent = `🎲 REROLL (${game.state.rerolls})`;
   document.getElementById('draft-level').textContent = String(game.state.level);
   const container = document.getElementById('upgrade-cards');
   container.innerHTML = '';
@@ -5871,24 +6320,28 @@ function renderGameOverPanel() {
   `;
 
   const banner = document.getElementById('go-unlock-banner');
+  const news = [];
+  if (sum.unlockedNow.length > 0) news.push(`★ UNLOCKED: ${sum.unlockedNow.join(', ')}`);
+  if (sum.contractsDone.length > 0) news.push(`🏅 CONTRACTS PAID: ${sum.contractsDone.join(', ')}`);
   banner.textContent =
-    sum.unlockedNow.length > 0
-      ? `★ NEW UNLOCK: ${sum.unlockedNow.join(', ')} is now available in the Hangar!`
+    news.length > 0
+      ? news.join('  •  ')
       : `Tip: ${getDeathTip(sum.killedBy)}`;
 }
 
 function syncOverlays(force = false) {
   const mode = game.state.mode;
-  const key = `${mode}:${workshopOpen}`;
+  const key = `${mode}:${titlePanel}`;
   if (!force && key === lastOverlayKey) return;
   if (key !== lastOverlayKey) overlayOpenedAt = performance.now();
   lastOverlayKey = key;
 
   if (mode !== 'title') {
-    workshopOpen = false;
+    titlePanel = '';
   }
-  elTitle.hidden = !(mode === 'title' && !workshopOpen);
-  elWorkshop.hidden = !(mode === 'title' && workshopOpen);
+  elTitle.hidden = !(mode === 'title' && !titlePanel);
+  elWorkshop.hidden = titlePanel !== 'workshop';
+  elContracts.hidden = titlePanel !== 'contracts';
   elLevelup.hidden = mode !== 'levelup';
   elPause.hidden = mode !== 'paused';
   elGameover.hidden = mode !== 'gameover';
@@ -5900,6 +6353,9 @@ function syncOverlays(force = false) {
   } else if (!elWorkshop.hidden) {
     renderWorkshopPanel();
     document.getElementById('btn-close-workshop').focus({ preventScroll: true });
+  } else if (!elContracts.hidden) {
+    renderContractsPanel();
+    document.getElementById('btn-close-contracts').focus({ preventScroll: true });
   } else if (!elLevelup.hidden) {
     renderLevelUpPanel();
   } else if (!elPause.hidden) {
@@ -5920,13 +6376,13 @@ document.getElementById('btn-seed-mode').addEventListener('click', () => {
   renderTitlePanel();
 });
 document.getElementById('btn-open-workshop').addEventListener('click', () => {
-  if (game.state.mode !== 'title') return;
-  workshopOpen = true;
-  syncOverlays(true);
+  openTitlePanel('workshop');
 });
+document.getElementById('btn-open-contracts').addEventListener('click', () => openTitlePanel('contracts'));
+document.getElementById('btn-close-contracts').addEventListener('click', () => openTitlePanel(''));
+document.getElementById('btn-reroll').addEventListener('click', rerollDraft);
 document.getElementById('btn-close-workshop').addEventListener('click', () => {
-  workshopOpen = false;
-  syncOverlays(true);
+  openTitlePanel('');
 });
 // The feedback link exists only on the public GitHub Pages site: inside an embedded host such as
 // Mable an external link would strand the player on another page.
@@ -6063,7 +6519,8 @@ function pollGamepad() {
   if (pressed.navNext) moveOverlayFocus(1);
   else if (pressed.navPrev) moveOverlayFocus(-1);
   else if (pressed.confirm && isOverlayControl(document.activeElement)) document.activeElement.click();
-  else if (pressed.back && workshopOpen) document.getElementById('btn-close-workshop').click();
+  else if (pressed.back && titlePanel) openTitlePanel('');
+  else if (pressed.vent && game.state.mode === 'levelup') rerollDraft();
   else if ((pressed.back || pressed.pause) && game.state.mode === 'paused') togglePause();
   return null;
 }

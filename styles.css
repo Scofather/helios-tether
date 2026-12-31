@@ -134,8 +134,68 @@ body {
   margin: 14px 0 18px;
 }
 
-.workshop-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.chassis-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.contract-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.contract {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.contract .card-desc {
+  margin: 0;
+}
+
+.contract-pay {
+  color: var(--accent-gold);
+  white-space: nowrap;
+}
+
+.contract.done {
+  border-color: rgba(52, 211, 153, 0.6);
+}
+
+.contract.done .contract-pay {
+  color: #34d399;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 19%;
+  transform: translateX(-50%);
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 20px;
+  border-radius: 12px;
+  border: 1.5px solid #34d399;
+  background: rgba(2, 6, 23, 0.88);
+  color: #d1fae5;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#toast strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }
 
 .card-btn {
@@ -522,6 +582,7 @@ body {
   .chassis-grid,
   .upgrade-grid,
   .workshop-grid,
+  .contract-grid,
   .summary-grid {
     margin: 8px 0;
     gap: 8px;
@@ -594,7 +655,8 @@ body {
 }
 
 @media (max-height: 500px) and (max-width: 860px) {
-  #overlay-title .title-header .subtitle {
+  #overlay-title .title-header .subtitle,
+  #overlay-title .card-desc {
     display: none;
   }
 
@@ -609,5 +671,41 @@ body {
 
   #overlay-title .btn-group {
     gap: 6px;
+  }
+}
+
+@media (max-height: 500px) {
+  /* Sound has its own switch in the pause menu; the title row needs the width */
+  #btn-mute-title {
+    display: none;
+  }
+
+  .contract {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  .contract-grid,
+  .workshop-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .workshop-grid .card-btn,
+  .contract {
+    padding: 5px 8px;
+  }
+
+  .workshop-grid .card-title,
+  .contract .card-title {
+    font-size: 12.5px;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .workshop-grid .card-desc,
+  .contract .card-desc {
+    font-size: 11px;
   }
 }

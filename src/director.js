@@ -44,6 +44,16 @@ export function getThreatLevel(waveNumber) {
   };
 }
 
+// From Wave 4 an ordinary wave may carry a theme, announced on its banner.
+export const WAVE_THEMES = {
+  tide: { name: 'SWARM TIDE', hint: 'Endless drones. Sweep them.', countMult: 1.5, delayMult: 0.6, pool: ['swarmer', 'swarmer', 'swarmer', 'swarmer', 'shard', 'leech'] },
+  crossfire: { name: 'CROSSFIRE', hint: 'Snipers behind shields. Keep moving.', countMult: 0.75, delayMult: 1.2, pool: ['sniper', 'sniper', 'lancer'] },
+  wind: { name: 'SOLAR WIND', hint: 'A current drags your ship.', countMult: 1, delayMult: 1 },
+  storm: { name: 'FLUX STORM', hint: 'Faster enemies, 60% more flux.', countMult: 1, delayMult: 1 },
+};
+const THEME_CHANCE = 0.5;
+const WIND_SPEED = 75;
+
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
 
 export function buildWavePlan(waveNumber, rng = Math.random) {
@@ -56,6 +66,8 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
   }
 
   const spawns = [];
+  let theme = null;
+  let wind = null;
   const waveScale = 1 + (wave - 1) * 0.16;
 
   if (isBossWave) {
@@ -73,11 +85,21 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
       });
     }
   } else {
-    const count = 6 + wave * 3;
-    const pool = ['swarmer', 'swarmer'];
+    if (wave >= 4 && rng() < THEME_CHANCE) {
+      const ids = Object.keys(WAVE_THEMES);
+      theme = ids[Math.floor(rng() * ids.length)];
+    }
+    const mods = theme ? WAVE_THEMES[theme] : { countMult: 1, delayMult: 1 };
+    if (theme === 'wind') {
+      const angle = rng() * Math.PI * 2;
+      wind = { x: Math.cos(angle) * WIND_SPEED, y: Math.sin(angle) * WIND_SPEED };
+    }
+    const count = Math.round((6 + wave * 3) * mods.countMult);
+    let pool = ['swarmer', 'swarmer'];
     if (wave >= 1) pool.push('lancer');
     if (wave >= 2) pool.push('sniper', 'leech');
     if (wave >= 4) pool.push('splitter', 'lancer');
+    if (mods.pool) pool = mods.pool;
 
     for (let i = 0; i < count; i++) {
       let type = pool[Math.floor(rng() * pool.length)];
@@ -91,7 +113,7 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
       }
       spawns.push({
         type,
-        delay: i * Math.max(0.32, 0.85 - wave * 0.04),
+        delay: i * Math.max(0.32, 0.85 - wave * 0.04) * mods.delayMult,
         elite,
         scale: waveScale,
       });
@@ -103,6 +125,8 @@ export function buildWavePlan(waveNumber, rng = Math.random) {
     isBossWave,
     bossType,
     waveScale,
+    theme,
+    wind,
     spawns,
   };
 }
