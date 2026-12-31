@@ -6,6 +6,7 @@ import { createGame, ARENA_WIDTH, ARENA_HEIGHT } from '../src/game.js';
 import { createSeededRng } from '../src/director.js';
 import { CHASSIS } from '../src/chassis.js';
 import { distToSegment } from '../src/math.js';
+import { PACTS } from '../src/pacts.js';
 
 const DT = 1 / 60;
 const MAX_SECONDS = 1200;
@@ -173,7 +174,7 @@ const PILOTS = {
 
 const REACTION_FRAMES = { casual: 26, masher: 20 };
 
-export function simulateRun(pilotName, seed, chassis = 'vanguard') {
+export function simulateRun(pilotName, seed, chassis = 'vanguard', { usePacts = true, onlyPact = '' } = {}) {
   const reactionFrames = REACTION_FRAMES[pilotName] || 8;
   const blocked = { getItem: () => null, setItem: () => {} };
   const hits = {};
@@ -194,6 +195,19 @@ export function simulateRun(pilotName, seed, chassis = 'vanguard') {
     if (state.mode === 'levelup') {
       const pick = state.upgradeChoices[Math.floor(rng() * state.upgradeChoices.length)];
       game.selectUpgrade(pick.id);
+      continue;
+    }
+    if (state.mode === 'pact') {
+      // Take a deal most of the time, but patch up when badly hurt
+      const hurt = state.ship.hp < state.ship.maxHp * 0.4;
+      if (onlyPact) {
+        // Judge one pact alone: take it at the first boss, repair ever after
+        state.pactChoices = [PACTS[onlyPact]];
+        game.choosePact(state.pacts.includes(onlyPact) ? undefined : onlyPact);
+        continue;
+      }
+      const take = usePacts && !hurt && rng() < 0.75;
+      game.choosePact(take ? state.pactChoices[Math.floor(rng() * state.pactChoices.length)].id : undefined);
       continue;
     }
     // Decide only every few frames, like a human reaction time; one-shot presses last one frame

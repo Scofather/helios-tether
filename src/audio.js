@@ -296,6 +296,15 @@ export function createAudioEngine(initialMuted = false) {
           playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.18, gain: 0.16, pitchJitter: 0, when: later(i * 0.09) });
         }
         break;
+      case 'pact_offer':
+        duckMusic(-10, 0.8);
+        for (const [i, freq] of [220, 261.63, 311.13].entries()) {
+          playTone({ freq, endFreq: freq, type: 'triangle', duration: 0.6, gain: 0.14, pitchJitter: 0, when: later(i * 0.12) });
+        }
+        break;
+      case 'pact_chosen':
+        playTone({ freq: detail.id ? 130 : 392, endFreq: detail.id ? 65 : 587.33, type: detail.id ? 'sawtooth' : 'sine', duration: 0.4, gain: 0.22, pitchJitter: 0 });
+        break;
       case 'reroll':
         playTone({ freq: 392, endFreq: 587.33, type: 'triangle', duration: 0.12, gain: 0.15, pitchJitter: 0 });
         break;

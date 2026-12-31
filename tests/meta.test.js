@@ -60,7 +60,10 @@ test('wave contracts judge only the wave just played', () => {
     game.state.pendingSpawns = [];
     game.state.enemies = [];
     const { wave } = game.state;
-    while (game.state.wave === wave) game.step(1 / 60, {});
+    while (game.state.wave === wave) {
+      if (game.state.mode === 'pact') game.choosePact();
+      else game.step(1 / 60, {});
+    }
   };
   clear();
   assert.deepEqual(names, [], 'wave 1 is too early to count');

@@ -709,3 +709,26 @@ body {
     font-size: 11px;
   }
 }
+
+/* --- Pacts --- */
+.card-btn.pact {
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.pact-line {
+  margin: 2px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.pact-line.gain {
+  color: #34d399;
+}
+
+.pact-line.cost {
+  color: #fb7185;
+}
+
+.card-btn:not(.pact) > .pact-line.cost {
+  color: var(--text-muted);
+}

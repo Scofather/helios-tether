@@ -48,6 +48,9 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 - **Bastion Rig** *(Unlocks at Wave 3 or in the Solar Workshop)* — Heavy siege frame (`138 HP`, `45 Shield`, starts with `20 Shield`) whose anchored Core radiates a continuous **Solar Burn Aura**.
 - **Meridian Relay** *(Unlocks at Wave 9 or in the Solar Workshop)* — Fires from the Helios Core instead of the ship, aiming at whatever is nearest the Core. Anchor it and it is a turret.
 
+### Solar Pacts
+After each boss, take one of two bargains for the rest of the run (such as *Glass Reactor*: +35% damage, 30% less hull) or repair 45 hull.
+
 ### Techniques
 Eight interactions between ship, Core and enemies are left to discover; the Goals page hints at each. Spoilers are in `CHANGELOG.md`.
 
@@ -82,6 +85,7 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── upgrades.js     # 21 tactical upgrades, Keystones & stat composition
 │   ├── director.js     # FNV-1a + Mulberry32 seeded PRNG, Daily Seed & Wave Director
 │   ├── contracts.js    # One-time goals and their rewards
+│   ├── pacts.js        # Bargains offered after each boss
 │   ├── storage.js      # Compact (<512B) resilient localStorage save & Solar Workshop
 │   ├── game.js         # Deterministic simulation state machine
 │   ├── audio.js        # Procedural Web Audio bus mixer, limiter & adaptive 124 BPM synth

@@ -19,13 +19,25 @@ function makeCanvas(width, height) {
   return el;
 }
 
-// The dying star and its nebula, painted once: free per frame, and it gives the arena a place
-function paintBackdrop() {
+// One look per stretch between bosses, so distance travelled is visible. The last one is the endless deep.
+const SECTORS = [
+  { base: ['#050814', '#0b1329'], clouds: ['180, 83, 9', '76, 29, 149', '14, 116, 144'], sun: '251, 146, 60', sunAt: [1190, 700, 170] },
+  { base: ['#04100f', '#0a1f24'], clouds: ['4, 120, 87', '14, 116, 144', '30, 64, 175'], sun: '45, 212, 191', sunAt: [110, 640, 130] },
+  { base: ['#0f0514', '#1f0a26'], clouds: ['157, 23, 77', '88, 28, 135', '30, 27, 75'], sun: '232, 121, 249', sunAt: [1150, 90, 210] },
+  { base: ['#100404', '#240a0a'], clouds: ['153, 27, 27', '124, 45, 18', '69, 10, 10'], sun: '248, 113, 113', sunAt: [640, 860, 300] },
+];
+
+export function getSectorIndex(wave) {
+  return Math.min(SECTORS.length - 1, Math.floor((Math.max(1, wave) - 1) / 3));
+}
+
+// An eclipsed star and its nebula, painted once per sector: free per frame, and it gives the arena a place
+function paintBackdrop(sector) {
   const el = makeCanvas(ARENA_WIDTH, ARENA_HEIGHT);
   const g = el.getContext('2d');
   const base = g.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
-  base.addColorStop(0, '#050814');
-  base.addColorStop(1, '#0b1329');
+  base.addColorStop(0, sector.base[0]);
+  base.addColorStop(1, sector.base[1]);
   g.fillStyle = base;
   g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
 
@@ -36,24 +48,20 @@ function paintBackdrop() {
     g.fillStyle = grad;
     g.fillRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
   };
-  cloud(1120, 640, 620, '180, 83, 9', 0.2);
-  cloud(250, 180, 480, '76, 29, 149', 0.2);
-  cloud(560, 520, 420, '14, 116, 144', 0.11);
-  cloud(900, 120, 360, '134, 25, 143', 0.1);
-
-  // Eclipsed sun rising from the lower-right corner
-  const sx = 1190;
-  const sy = 700;
-  cloud(sx, sy, 330, '251, 146, 60', 0.34);
+  const [sx, sy, sunRadius] = sector.sunAt;
+  cloud(sx, sy, 620, sector.clouds[0], 0.2);
+  cloud(ARENA_WIDTH - sx, ARENA_HEIGHT - sy, 480, sector.clouds[1], 0.2);
+  cloud(560, 420, 420, sector.clouds[2], 0.12);
+  cloud(sx, sy, sunRadius * 1.95, sector.sun, 0.34);
   g.fillStyle = '#060814';
   g.beginPath();
-  g.arc(sx, sy, 170, 0, Math.PI * 2);
+  g.arc(sx, sy, sunRadius, 0, Math.PI * 2);
   g.fill();
   g.lineWidth = 2.5;
-  g.strokeStyle = 'rgba(253, 186, 116, 0.55)';
+  g.strokeStyle = `rgba(${sector.sun}, 0.6)`;
   g.stroke();
   g.lineWidth = 9;
-  g.strokeStyle = 'rgba(251, 146, 60, 0.13)';
+  g.strokeStyle = `rgba(${sector.sun}, 0.14)`;
   g.stroke();
   return el;
 }
@@ -81,11 +89,19 @@ const TRAIL_LENGTH = 9;
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
-  const backdrop = paintBackdrop();
+  const backdrops = [];
+  let lite = false; // set on slow devices: same game, no glow or trails
+
+  function getBackdrop(wave) {
+    const index = getSectorIndex(wave);
+    backdrops[index] ||= paintBackdrop(SECTORS[index]);
+    return backdrops[index];
+  }
   const trail = [];
   let trailTime = 0;
 
   function drawGlow(x, y, radius, color, alpha) {
+    if (lite) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = alpha;
@@ -95,6 +111,7 @@ export function createRenderer(canvas) {
 
   // One pass for everything numerous: switching blend mode per sprite is what makes glow expensive
   function drawCrowdGlow(state) {
+    if (lite) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const put = (x, y, radius, color) => ctx.drawImage(getGlow(color), x - radius, y - radius, radius * 2, radius * 2);
@@ -108,6 +125,7 @@ export function createRenderer(canvas) {
 
   // Afterimages of the tether, so a whip reads as one sweeping blade
   function drawTetherTrail(state, color) {
+    if (lite) return;
     const { ship, core } = state;
     if (state.time < trailTime) trail.length = 0; // new run
     if (state.time - trailTime >= 1 / 62 || trail.length === 0) {
@@ -1135,7 +1153,7 @@ export function createRenderer(canvas) {
 
     ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
-    ctx.drawImage(backdrop, 0, 0);
+    ctx.drawImage(getBackdrop(state.wave), 0, 0);
 
     // Decaying trauma camera shake (summed sines, visual offset only — per game-feel skill)
     const shakeMag = settings?.reduceShake ? 0 : state.trauma * state.trauma * 11;
@@ -1169,5 +1187,12 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { render, setPixelScale };
+  return {
+    render,
+    setPixelScale,
+    setLite: (on) => {
+      lite = Boolean(on);
+    },
+    isLite: () => lite,
+  };
 }
