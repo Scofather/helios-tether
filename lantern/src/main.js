@@ -1,9 +1,9 @@
-import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } from './data.js';
+import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, dayNumber } from './data.js';
 import { createNight, rollCharms, clamp } from './sim.js';
-import { createPainter, buildLand, paintVista, drawWing } from './art.js';
+import { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } from './art.js';
 import { createAudio } from './audio.js';
 import { createStick } from './stick.js';
-import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, MAX_RETURNS } from './save.js';
+import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, recordDaily, MAX_RETURNS } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -89,6 +89,8 @@ function report(type, d) {
   else if (type === 'breath') { fx.ring(d.x, d.y, 280, '#ffffff'); say('Second breath.', 3); }
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
+  else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
+  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -118,9 +120,13 @@ function show(name) {
   if (name === 'title') {
     const n = save.night;
     $('return').hidden = !n;
-    if (n) $('return').textContent = n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
+    if (n) $('return').textContent = n.omen ? 'Back into tonight\'s omen' : n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
     $('begin').classList.toggle('main', !n);
     $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
+    const home = mothsHome(save);
+    const all = LANDS.length * MOTHS_PER_NIGHT;
+    $('home').hidden = !home;
+    $('home').textContent = home === all ? 'Every lost moth is home.' : `${home} of ${all} lost moths are home.`;
   }
   screen = name;
   shownAt = performance.now();
@@ -142,7 +148,7 @@ const settled = () => performance.now() - shownAt > 350;
 let remember = false; // write the night down once the step that ended a watch is over
 let returns = 0;
 function writeNight() {
-  save.night = { ...night.snapshot(), returns };
+  save.night = { ...night.snapshot(), returns, day: night.day };
   keep();
 }
 function forgetNight() {
@@ -159,14 +165,15 @@ function thinLamp() {
   $('lamp').classList.toggle('thin', under(night.moth) || under(night.lamp) || night.foes.some(under) || night.embers.some(under));
 }
 
-function startNight(land, endless = false, from = null) {
+function startNight(land, endless = false, from = null, day = 0) {
   painter.fx.clear();
   pending = null;
   waiting.length = 0;
   $('hint').textContent = '';
   urgent = false;
   const lesson = !save.hints.includes('fly');
-  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson });
+  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: day ? day * 7919 + 13 : Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson, omen: day ? omenOf(day) : '' });
+  night.day = day;
   returns = from ? from.returns + 1 : 0;
   remember = false;
   if (from && returns < MAX_RETURNS) writeNight();
@@ -179,7 +186,7 @@ function startNight(land, endless = false, from = null) {
     save.hints.push('fly');
     keep();
     coach(0);
-  } else say(endless ? 'The Long Night' : LANDS[land].name, 4);
+  } else say(day ? `${OMENS[night.omen].name}. ${OMENS[night.omen].desc}` : endless ? 'The Long Night' : LANDS[land].name, day ? 6 : 4);
 }
 
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -192,11 +199,13 @@ function finish(won, d) {
   let title = won ? 'Dawn' : 'The ink took you';
   let text = '';
   let again = won ? 'Onward' : 'Light it again';
-  let after = () => startNight(n.land, n.endless);
+  let after = () => (n.day ? startDaily(n.day) : startNight(n.land, n.endless));
+  $('share').hidden = true;
   $('board').hidden = true;
   if (won) {
-    const first = recordDawn(save, n.land, d.lives);
-    text = `${LANDS[n.land].name} is paper again. ${n.kills} burned, in ${clock(n.time)}.`;
+    const first = recordDawn(save, n.land, d.lives, n);
+    const moths = n.freed ? `${n.freed} of ${MOTHS_PER_NIGHT} lost moths came home` : 'No lost moths came home';
+    text = `${LANDS[n.land].name} is paper again. ${moths}, and ${n.scorched ? `${n.scorched} ${n.scorched === 1 ? 'thing' : 'things'} burned that should not have` : 'nothing of it burned'}.`;
     after = openMap;
     if (first && allSaved(save)) {
       title = 'Morning, everywhere';
@@ -204,6 +213,22 @@ function finish(won, d) {
     } else if (first) {
       again = 'Choose a charm'; // openMap asks for it, whichever button gets there
     }
+  } else if (n.day) {
+    const best = recordDaily(save, n.day, n.score());
+    title = OMENS[n.omen].name;
+    text = `${n.score().toLocaleString()} points in ${clock(n.time)}.${best ? ' Your best tonight.' : ` Your best tonight is ${save.daily.best.toLocaleString()}.`}`;
+    $('share').hidden = false;
+    $('share').textContent = 'Copy result';
+    $('share').onclick = async () => {
+      const link = location.hostname.endsWith('.github.io') ? `\n${location.origin}${location.pathname}` : '';
+      const day = new Date(n.day * 86400000).toISOString().slice(0, 10);
+      try {
+        await navigator.clipboard.writeText(`Lantern, ${day}: ${OMENS[n.omen].name}\n${n.score().toLocaleString('en-US')} points, ${clock(n.time)} in the dark${link}`);
+        $('share').textContent = 'Copied';
+      } catch (_) {
+        $('share').textContent = 'Copying is blocked here';
+      }
+    };
   } else if (n.endless) {
     const best = recordLongNight(save, n.score(), n.time);
     title = best ? 'Your longest night' : 'The Long Night ends';
@@ -247,6 +272,8 @@ function openCharm(choices, note, chosen) {
   show('charm');
 }
 
+const startDaily = (day) => startNight(day % LANDS.length, true, null, day);
+
 function openMap() {
   if (charmsOwed(save) > 0) {
     openCharm(rollCharms(save.charms, Math.random), 'It stays with you on every night of the journey.', (id) => {
@@ -265,6 +292,7 @@ function openMap() {
     b.disabled = !isOpen(save, i);
     const c = document.createElement('canvas');
     paintPanel(c, i, save.wings[i] > 0, isOpen(save, i));
+    if (save.wings[i]) b.setAttribute('aria-label', `${land.name}: ${save.wings[i]} wings left, ${save.moths[i]} of ${MOTHS_PER_NIGHT} moths home${save.green[i] ? ', nothing burned' : ''}`);
     const label = document.createElement('span');
     const state = document.createElement('b');
     state.textContent = save.wings[i] ? `${save.wings[i]} ${save.wings[i] === 1 ? 'wing' : 'wings'} left` : i === next ? 'Tonight' : '';
@@ -273,10 +301,15 @@ function openMap() {
     b.addEventListener('click', () => startNight(i));
     return b;
   }));
-  $('held').textContent = save.charms.length ? `You carry: ${save.charms.map((c) => CHARMS[c].name.toLowerCase()).join(', ')}.` : 'Save a land, and it comes back in colour.';
+  $('held').textContent = save.charms.length ? `You carry ${save.charms.map((c) => CHARMS[c].name.toLowerCase()).join(', ')}. Moths show who came home; a leaf, that nothing burned.` : 'Save a land, and it comes back in colour.';
   const saved = save.wings.filter(Boolean).length;
   $('long').disabled = saved < LONG_NIGHT_OPENS;
   $('long').textContent = saved < LONG_NIGHT_OPENS ? `The Long Night opens after ${LONG_NIGHT_OPENS} dawns` : save.best ? `The Long Night. Best ${save.best.toLocaleString()}` : 'The Long Night';
+  const day = dayNumber();
+  const omen = OMENS[omenOf(day)];
+  $('daily').hidden = saved < LONG_NIGHT_OPENS;
+  $('daily').textContent = `Tonight's omen: ${omen.name}${save.daily.day === day ? `. Best ${save.daily.best.toLocaleString()}` : ''}`;
+  $('daily').title = omen.desc;
   show('map');
   $('panels').children[next === -1 ? 0 : next].focus({ preventScroll: true });
 }
@@ -289,7 +322,10 @@ function paintPanel(c, land, isSaved, open) {
   g.scale(k, k);
   const w = c.width / k;
   paintVista(g, buildLand(land, w, k));
-  if (isSaved) return;
+  if (isSaved) {
+    drawKeepsakes(g, w, save.moths[land], MOTHS_PER_NIGHT, save.green[land]);
+    return;
+  }
   // Not saved yet: a small hole of light in the ink, and something looking out
   const [x, y, r] = [w / 2, WORLD_H * 0.4, open ? 120 : 0];
   g.beginPath();
@@ -499,10 +535,11 @@ $('begin').addEventListener('click', () => {
 $('return').addEventListener('click', () => {
   audio.wake();
   const n = save.night;
-  startNight(n.land, n.endless, n);
+  startNight(n.land, n.endless, n, n.omen ? n.day : 0);
 });
 $('options').addEventListener('click', () => openRest('title'));
 $('back').addEventListener('click', () => show('title'));
+$('daily').addEventListener('click', () => startDaily(dayNumber()));
 $('long').addEventListener('click', () => startNight(0, true));
 $('tomap').addEventListener('click', () => settled() && openMap());
 $('pause').addEventListener('click', rest);
@@ -511,7 +548,8 @@ $('resume').addEventListener('click', () => {
   show(restingFrom);
 });
 $('leave').addEventListener('click', () => {
-  if (night.endless) {
+  if (night.day) recordDaily(save, night.day, night.score());
+  else if (night.endless) {
     recordLongNight(save, night.score(), night.time);
     keep();
   }
@@ -550,6 +588,9 @@ function stepDemo(dt) {
     demo.foes.forEach((f, i) => { f.x = worldW * [0.3, 0.74, 0.6, 0.16][i]; f.y = WORLD_H * [0.62, 0.25, 0.75, 0.3][i]; });
   }
   demo.inv = 1;
+  demo.lost = null;
+  // Everyone you have brought home, flying with you
+  while (demo.flock.length < mothsHome(save)) demo.flock.push({ x: demo.moth.x, y: demo.moth.y, a: 0 });
   demo.fuel = 0.75;
   demo.watchTime = 0;
   demo.aim.x = worldW * (0.5 + 0.27 * Math.cos(demo.time * 0.6));

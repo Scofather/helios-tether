@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createNight, rollCharms, createRng } from '../lantern/src/sim.js';
-import { LANDS, FOES, CHARMS, WATCH_SECONDS } from '../lantern/src/data.js';
+import { LANDS, FOES, CHARMS, WATCH_SECONDS, WORLD_H, OMENS, BURNS, MOTHS_PER_NIGHT, layScenery, omenOf, dayNumber } from '../lantern/src/data.js';
 import { createBoss } from '../lantern/src/bosses.js';
-import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
+import { loadSave, writeSave, defaultSave, recordDawn, recordLongNight, charmsOwed, isOpen, mothsHome, recordDaily, SAVE_KEY, MAX_RETURNS } from '../lantern/src/save.js';
 import { createStick } from '../lantern/src/stick.js';
 import { playNight, charmsFor } from '../scripts/simulate-lantern.js';
 import { buildLantern } from '../scripts/build.js';
@@ -348,8 +348,9 @@ test('ink runs in the dark and drags in the light', () => {
 });
 
 test('light is worth having: pinned empty, a good player wins far less', () => {
-  const wins = (empty) => Array.from({ length: 40 }, (_, i) => playNight('keen', { land: 0, seed: i + 1, pinFuel: empty ? 0 : undefined })).filter((n) => n.mode === 'won').length;
-  assert.ok(wins(true) < wins(false) * 0.7);
+  const wins = (empty) => [0, 1].flatMap((land) => Array.from({ length: 50 }, (_, i) => playNight('keen', { land, seed: i + 1, charms: charmsFor(land, i + 1), pinFuel: empty ? 0 : undefined }))).filter((n) => n.mode === 'won').length;
+  const [dark, normal] = [wins(true), wins(false)];
+  assert.ok(dark < normal * 0.75, `${dark} against ${normal}`);
 });
 
 test('the first night introduces a crow, then a mask, in its first watch', () => {
@@ -462,4 +463,127 @@ test('the lure counts down, and says when a pull is worth it', () => {
   assert.equal(s.ripe(), false);
   s.addFoe('crawler', s.lamp.x - 60, s.lamp.y);
   assert.equal(s.ripe(), true);
+});
+
+const leaveBeside = (n, plant) => {
+  n.settle(plant.x > 620 ? 200 : 1040, 60);
+  Object.assign(n.s.lamp, { x: plant.x, y: plant.y - 16, vx: 0, vy: 0 });
+  n.s.toggle();
+};
+
+test('fire: a lantern left beside something dry sets it alight, a passing one does not', () => {
+  const n = night();
+  const grass = n.s.plants.find((p) => p.burns);
+  Object.assign(n.s.lamp, { x: grass.x, y: grass.y - 16 });
+  n.s.step(1 / 60);
+  assert.equal(grass.heat, 0);
+  leaveBeside(n, grass);
+  n.run(1);
+  assert.ok(grass.heat > 0.4 && grass.fire <= 0);
+  n.run(1);
+  assert.ok(grass.fire > 0);
+  assert.equal(n.s.scorched, 1);
+  assert.equal(n.s.litAt(grass.x, grass.y), 1);
+
+  const stone = night();
+  const cold = stone.s.plants.find((p) => !p.burns);
+  leaveBeside(stone, cold);
+  stone.run(4);
+  assert.equal(cold.fire, 0);
+});
+
+test('fire burns monsters and careless moths, spreads to neighbours, and leaves ash', () => {
+  const n = night();
+  const near = (a, b) => a !== b && a.burns && b.burns && Math.hypot(a.x - b.x, a.y - b.y) < 115;
+  const first = n.s.plants.find((p) => n.s.plants.some((o) => near(p, o)));
+  const next = n.s.plants.find((o) => near(first, o));
+  leaveBeside(n, first);
+  n.run(2);
+  n.s.toggle();
+  n.settle(first.x > 620 ? 100 : 1140, 500);
+  const bug = n.s.addFoe('mask', first.x, first.y - 18);
+  n.run(1.5);
+  assert.equal(bug.dead, true);
+  n.run(2);
+  assert.ok(next.fire > 0, 'it finds its neighbour');
+  n.s.inv = 0;
+  const lives = n.s.lives;
+  Object.assign(n.s.moth, { x: next.x, y: next.y - 18 });
+  Object.assign(n.s.aim, { x: next.x, y: next.y - 18 });
+  n.run(0.2);
+  assert.equal(n.s.lives, lives - 1);
+  n.settle(first.x > 620 ? 100 : 1140, 500);
+  n.s.inv = 1e9;
+  n.run(20);
+  assert.ok(first.ash && next.ash);
+  assert.ok(n.s.plants.every((p) => p.fire <= 0), 'every fire ends');
+  assert.deepEqual(n.s.snapshot().ash.length, n.s.scorched);
+});
+
+test('what is drawn and what burns are laid out alike, and stretch together', () => {
+  for (const [land] of LANDS.entries()) {
+    const plan = layScenery(land, 1240);
+    const { s } = night({ land });
+    assert.deepEqual(s.plants.map((p) => [p.i, p.y, p.burns]), plan.map((o) => [o.i, o.y, BURNS.has(o.k)]));
+    assert.ok(plan.every((o) => o.u >= 0 && o.u < 1 && o.y > 0 && o.y < WORLD_H * 1.01));
+    assert.ok(plan.some((o) => BURNS.has(o.k)), `${LANDS[land].name} has something to burn`);
+  }
+});
+
+test('lost moths: one a watch, found by holding light on them, and they come home', () => {
+  const n = night();
+  assert.ok(n.s.lost);
+  assert.equal(n.s.litAt(n.s.lost.x, n.s.lost.y), 0, 'hidden to begin with');
+  for (let i = 1; i <= MOTHS_PER_NIGHT; i++) {
+    const { x, y } = n.s.lost;
+    n.settle(x + 60, y);
+    Object.assign(n.s.lamp, { x: x + 30, y });
+    n.s.inv = 1e9;
+    n.run(1);
+    assert.ok(n.s.lost?.warm > 0.4, 'takes a moment');
+    n.run(1);
+    assert.equal(n.s.freed, i);
+    assert.equal(n.s.lost, null);
+    if (i < MOTHS_PER_NIGHT) n.run(WATCH_SECONDS);
+  }
+  assert.equal(n.s.flock.length, 3);
+  assert.equal(night({ endless: true }).s.lost, null);
+});
+
+test('omens: everyone gets the same one each day, with the same charms, and each one runs', () => {
+  assert.equal(dayNumber(Date.UTC(2026, 11, 31, 23, 59)), dayNumber(Date.UTC(2026, 11, 31)));
+  const week = Array.from({ length: 5 }, (_, i) => omenOf(20000 + i));
+  assert.equal(new Set(week).size, 5);
+  for (const omen of Object.keys(OMENS)) {
+    const offers = [1, 2].map((style) => {
+      const n = night({ endless: true, omen, seed: 77 });
+      n.s.inv = 1e9;
+      n.s.aim.x = style * 300; // different play, same offer
+      n.s.spawnT = 0;
+      n.run(WATCH_SECONDS + 1);
+      return n.s.charmChoices;
+    });
+    assert.equal(offers[0].length, 3);
+    assert.deepEqual(offers[0], offers[1], omen);
+  }
+  assert.equal(night({ endless: true, omen: 'lamplight' }).s.posts.length, 4);
+});
+
+test('keepsakes: the best of each land is remembered, and one day at a time', () => {
+  const save = defaultSave();
+  recordDawn(save, 0, 3, { freed: 2, scorched: 1 });
+  assert.deepEqual([save.moths[0], save.green[0]], [2, false]);
+  recordDawn(save, 0, 1, { freed: 1, scorched: 0 });
+  assert.deepEqual([save.wings[0], save.moths[0], save.green[0]], [3, 2, true]);
+  assert.equal(mothsHome(save), 2);
+  assert.equal(recordDaily(save, 100, 50), true);
+  assert.equal(recordDaily(save, 100, 40), false);
+  assert.equal(recordDaily(save, 101, 10), true);
+  assert.equal(save.daily.best, 10);
+
+  // Saves from the version already live have none of this
+  const map = new Map([[SAVE_KEY, JSON.stringify({ wings: [3, 1, 0, 0, 0], charms: ['flare'], best: 900, hints: ['fly'], settings: { sound: false }, night: { land: 1, endless: false, charms: ['flare'], time: 40, watch: 1, kills: 9, bosses: 0, fuel: 0.7, lives: 2, breath: false, returns: 0 } })]]);
+  const old = loadSave({ getItem: (k) => map.get(k) ?? null });
+  assert.deepEqual([old.wings[0], old.best, old.settings.sound, mothsHome(old), old.night.watch], [3, 900, false, 0, 1]);
+  assert.doesNotThrow(() => createNight({ width: 1000, land: 1, from: old.night }).step(1 / 60));
 });

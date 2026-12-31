@@ -398,3 +398,25 @@ body.lefty .round {
 #map:not([hidden]) ~ #turn {
   display: none;
 }
+
+#home {
+  color: var(--light);
+}
+
+#map footer .row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+#map footer button {
+  font-size: 15px;
+  padding: 6px 14px;
+}
+
+@media (max-width: 620px) {
+  #map footer,
+  #map footer .row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

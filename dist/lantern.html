@@ -414,6 +414,28 @@ body.lefty .round {
 #map:not([hidden]) ~ #turn {
   display: none;
 }
+
+#home {
+  color: var(--light);
+}
+
+#map footer .row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+#map footer button {
+  font-size: 15px;
+  padding: 6px 14px;
+}
+
+@media (max-width: 620px) {
+  #map footer,
+  #map footer .row {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
 </style>
 </head>
 <body>
@@ -426,6 +448,7 @@ body.lefty .round {
   <section id="title" data-screen="title" class="screen">
     <h1>Lantern</h1>
     <p>The ink is eating the paper world.<br />Swing your light through it, and last until dawn.</p>
+    <p id="home" hidden></p>
     <div class="row">
       <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
@@ -437,7 +460,7 @@ body.lefty .round {
   <section id="map" class="screen" hidden>
     <header><h2>The folding screen</h2><button id="back" type="button">Back</button></header>
     <div id="panels"></div>
-    <footer><p id="held"></p><button id="long" type="button"></button></footer>
+    <footer><p id="held"></p><div class="row"><button id="daily" type="button"></button><button id="long" type="button"></button></div></footer>
   </section>
 
   <section id="charm" class="screen" hidden>
@@ -450,7 +473,7 @@ body.lefty .round {
     <div class="slab"><h2 id="endtitle"></h2>
     <p id="endtext"></p></div>
     <div id="board" hidden></div>
-    <div class="row"><button id="again" type="button" class="main"></button><button id="tomap" type="button">The folding screen</button></div>
+    <div class="row"><button id="again" type="button" class="main"></button><button id="share" type="button" hidden>Copy result</button><button id="tomap" type="button">The folding screen</button></div>
   </section>
 
   <section id="rest" class="screen" hidden>
@@ -537,7 +560,31 @@ const CHARMS = {
   moonEyes: { name: 'Moon eyes', desc: 'You see further in the dark, and what comes near you slows.' },
 };
 
-return { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS };
+/** Where the scenery stands. Shared, so what is drawn and what can burn are the same things. `x` is 0 to 1. */
+function layScenery(land, width) {
+  const { decor } = LANDS[land];
+  return Array.from({ length: Math.round((width * WORLD_H) / 36000) }, (_, i) => ({
+    i, k: decor[i % decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
+    u: (i * 0.7549 + 0.12 + land * 0.17) % 1, y: WORLD_H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
+  }));
+}
+const BURNS = new Set(['grass', 'reed', 'tree', 'pine', 'house', 'spire']);
+
+const MOTHS_PER_NIGHT = 3;
+
+// The daily Long Night has one of these. The day picks it, so everyone gets the same.
+const OMENS = {
+  gale: { name: 'Gale', desc: 'The wind never rests for long.' },
+  drought: { name: 'Drought', desc: 'Everything catches fire, and fire runs.' },
+  lamplight: { name: 'Lamplight', desc: 'Four street lamps in every land.' },
+  swarm: { name: 'Swarm', desc: 'Far more of them, and far more embers.' },
+  hush: { name: 'Hush', desc: 'Their eyes are closed. You will not see them coming.' },
+};
+const omenOf = (day) => Object.keys(OMENS)[day % Object.keys(OMENS).length];
+/** Days since 1970 in UTC: one number that is the same everywhere. */
+const dayNumber = (ms = Date.now()) => Math.floor(ms / 86400000);
+
+return { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS, layScenery, BURNS, MOTHS_PER_NIGHT, OMENS, omenOf, dayNumber };
 })();
 
 const __bosses = (() => {
@@ -765,7 +812,7 @@ return { createBoss, bossBodies, stepBoss, TAU };
 })();
 
 const __sim = (() => {
-const { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS } = __data;
+const { WORLD_H, WATCH_SECONDS, FOES, FOE_HINTS, LANDS, CHARMS, BURNS, layScenery } = __data;
 const { createBoss, stepBoss, bossBodies } = __bosses;
 
 const TAU = Math.PI * 2;
@@ -777,6 +824,8 @@ const EMBER_LIGHT = 0.12;
 const DARK_PACE = 1.4; // ink runs in the dark and drags its feet in the light
 const LIT_PACE = 0.85;
 // The first watch of the first land introduces its three creatures by the clock
+const FIRE_SECONDS = 7;
+const FREE_SECONDS = 1.5; // light a lost moth needs before it can fly
 const OPENING = [[12, 'crow'], [25, 'mask']];
 
 function createRng(seed) {
@@ -800,12 +849,14 @@ function rollCharms(owned, rng, count = 3) {
  * One night. `land` is an index into LANDS; `endless` keeps going past the first boss.
  * `emit(type, detail)` reports what happened, for sound, hints and screens.
  */
-function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null, practice = false } = {}) {
+function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = false, emit = () => {}, from = null, practice = false, omen = '' } = {}) {
   const rng = createRng(seed);
+  const charmRng = createRng(seed ^ 0x5bd1e995); // apart from play, so a daily offers everyone the same charms
   let W = width; // follows the screen: see resize
   const H = WORLD_H;
   const s = {
-    W, H, land, endless, charms: [...charms], rng, emit,
+    W, H, land, endless, omen, charms: [...charms], rng, emit,
+    plants: [], scorched: 0, lost: null, freed: 0, flock: [],
     mode: 'play', // 'play' | 'charm' | 'won' | 'lost'
     time: 0, watch: 0, watchTime: 0, kills: 0, bosses: 0, spawnT: 1.2,
     fuel: 0.85, lives: 3, inv: 1.5, breath: false, wind: { x: 0, y: 0, t: 6, on: 0 },
@@ -824,7 +875,11 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
 
   const lightRadius = () => H * (0.16 + 0.32 * s.fuel);
   s.lightRadius = lightRadius;
-  s.lights = () => [{ x: s.lamp.x, y: s.lamp.y, r: lightRadius() }, ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) }))];
+  s.lights = () => [
+    { x: s.lamp.x, y: s.lamp.y, r: lightRadius() },
+    ...s.posts.filter((p) => p.lit > 0).map((p) => ({ x: p.x, y: p.y, r: 120 * Math.min(1, p.lit) })),
+    ...s.plants.filter((p) => p.fire > 0).map((p) => ({ x: p.x, y: p.y - 18, r: 132 * Math.min(1, p.fire, (FIRE_SECONDS - p.fire) * 2 + 0.3) })),
+  ];
 
   /** 0 in the dark, 1 in full light. The Ink Moth's own lantern takes light away. */
   s.litAt = (x, y) => {
@@ -842,19 +897,34 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   s.hint = hint;
 
   function placePosts() {
-    const n = LANDS[s.land].posts || 0;
+    const n = omen === 'lamplight' ? 4 : LANDS[s.land].posts || 0;
     s.posts = Array.from({ length: n }, (_, i) => ({ x: W * (n === 2 ? [0.25, 0.75][i] : [0.2, 0.8, 0.24, 0.76][i]), y: H * (n === 2 ? 0.5 : [0.28, 0.28, 0.76, 0.76][i]), lit: 0 }));
   }
+  function plantLand() {
+    s.plants = layScenery(s.land, W).map((o) => ({ i: o.i, x: o.u * W, y: o.y, burns: BURNS.has(o.k), heat: 0, fire: 0, ash: false }));
+  }
+  plantLand();
+
+  // One moth is lost in the dark each watch, as far from you as the land allows
+  function loseMoth() {
+    const spots = [[0.08, 0.16], [0.92, 0.16], [0.08, 0.86], [0.8, 0.84], [0.5, 0.1], [0.5, 0.92]].map(([u, v]) => ({ x: u * W, y: v * H }));
+    spots.sort((a, b) => Math.hypot(b.x - s.lamp.x, b.y - s.lamp.y) - Math.hypot(a.x - s.lamp.x, a.y - s.lamp.y));
+    s.lost = { ...spots[Math.floor(rng() * 3)], warm: 0 };
+  }
+
   if (from) {
     // Picks up at the start of the watch the page was closed in
-    for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath']) s[k] = from[k];
+    for (const k of ['time', 'watch', 'kills', 'bosses', 'fuel', 'breath', 'freed']) s[k] = from[k];
+    for (const i of from.ash) if (s.plants[i]) s.plants[i].ash = true;
+    s.scorched = from.ash.length;
     s.lives = Math.min(from.lives, maxLives());
     s.inv = 2;
   }
   placePosts();
+  if (!practice && !endless) loseMoth();
 
   /** What it takes to come back to this watch later. */
-  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath });
+  s.snapshot = () => ({ land: s.land, endless, charms: [...s.charms], time: s.time, watch: s.watch, kills: s.kills, bosses: s.bosses, fuel: Math.max(0.5, s.fuel), lives: s.lives, breath: s.breath, freed: s.freed, omen, ash: s.plants.filter((p) => p.ash).map((p) => p.i) });
 
   /** The screen changed shape: stretch the whole night to fit it. */
   s.resize = (w) => {
@@ -862,7 +932,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     W = w;
     s.W = w;
     const b = s.boss;
-    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
+    for (const o of [s.moth, s.lamp, s.aim, s.firefly, ...s.foes, ...s.embers, ...s.posts, ...s.plants, ...s.flock, ...(s.lost ? [s.lost] : []), ...(b ? [b, ...(b.masks || []), ...(b.shade ? [b.shade] : [])] : [])]) o.x *= k;
     if (b?.pts) for (const p of b.pts) p[0] *= k;
     if (b?.tx) b.tx *= k;
     fromX = s.lamp.x;
@@ -976,6 +1046,8 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.lives = Math.min(maxLives(), s.lives + 1);
     s.land = (s.land + 1) % LANDS.length;
     placePosts();
+    plantLand();
+    s.scorched = 0;
     emit('newland', { land: s.land });
     nextWatch();
   };
@@ -995,6 +1067,70 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     if ((p.step === 0 && p.flown > 420) || p.t > 14) practiced();
   }
 
+  // Paper burns. A lantern left beside something dry sets it alight, and fire looks for more.
+  function ignite(p) {
+    p.fire = FIRE_SECONDS;
+    p.heat = 0;
+    p.bite = 0;
+    p.spread = false;
+    s.scorched += 1;
+    emit('ignite', { x: p.x, y: p.y });
+  }
+  function stepFire(dt) {
+    const dry = omen === 'drought';
+    const { moth, lamp } = s;
+    for (const p of s.plants) {
+      if (!p.burns || p.ash) continue;
+      if (p.fire <= 0) {
+        const near = s.down && Math.hypot(p.x - lamp.x, p.y - 16 - lamp.y) < 58;
+        p.heat = clamp(p.heat + (near ? dt / (dry ? 0.9 : 1.8) : -dt), 0, 1);
+        if (near && p.heat > 0.25) hint('scorch', 'Paper burns. Leave the lantern there and it will catch.');
+        if (p.heat >= 1) ignite(p);
+        continue;
+      }
+      p.fire -= dt;
+      p.bite -= dt;
+      if (p.bite <= 0) {
+        p.bite = 0.6;
+        emit('crackle', {});
+        for (const f of [...s.foes]) if (!f.dead && Math.hypot(f.x - p.x, f.y - p.y + 18) < 74) s.hitFoe(f);
+      }
+      if (Math.hypot(moth.x - p.x, moth.y - p.y + 18) < 30) s.hurt('fire');
+      if (!p.spread && p.fire < FIRE_SECONDS - (dry ? 1.2 : 2.4)) {
+        p.spread = true;
+        const reach = (dry ? 175 : 115) + s.wind.on * 60;
+        for (const o of s.plants) if (o.burns && !o.ash && o.fire <= 0 && Math.hypot(o.x - p.x, o.y - p.y) < reach) ignite(o);
+      }
+      if (p.fire <= 0) {
+        p.ash = true;
+        emit('ash', { x: p.x, y: p.y, i: p.i });
+      }
+    }
+  }
+
+  function stepMoths(dt) {
+    const { lost, moth } = s;
+    if (lost) {
+      lost.warm = clamp(lost.warm + (s.litAt(lost.x, lost.y) > 0.5 ? dt : -dt * 0.5) / FREE_SECONDS, 0, 1);
+      if (lost.warm > 0.1) hint('lost', 'Someone is lost out there. Hold your light on them.');
+      if (lost.warm >= 1) {
+        s.freed += 1;
+        s.fuel = Math.min(1, s.fuel + 0.25);
+        s.flock.push({ x: lost.x, y: lost.y, a: 0 });
+        s.lost = null;
+        emit('freed', { x: lost.x, y: lost.y, freed: s.freed });
+      }
+    }
+    s.flock.forEach((f, i) => {
+      const a = s.time * 1.7 + i * 2.1;
+      const gx = moth.x + Math.cos(a) * (46 + i * 9);
+      const gy = moth.y + Math.sin(a) * (34 + i * 7) - 8;
+      f.a = Math.atan2(gy - f.y, gx - f.x);
+      f.x += (gx - f.x) * Math.min(1, dt * 4);
+      f.y += (gy - f.y) * Math.min(1, dt * 4);
+    });
+  }
+
   /** How much longer a lantern on the ground will fool them, from 1 to 0. */
   s.lure = () => (s.down ? clamp(1 - s.downTime / LURE_SECONDS, 0, 1) : 0);
   /** A good moment to pull: something worth hitting has gathered. */
@@ -1003,8 +1139,9 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
   function nextWatch() {
     s.watch += 1;
     s.watchTime = 0;
+    if (!s.endless) loseMoth();
     if (s.endless) {
-      s.charmChoices = rollCharms(s.charms, rng);
+      s.charmChoices = rollCharms(s.charms, charmRng);
       if (s.charmChoices.length) {
         s.mode = 'charm';
         emit('charm', { choices: s.charmChoices });
@@ -1057,9 +1194,9 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
       s.addFoe(OPENING[s.introduced][1]);
       s.introduced += 1;
     }
-    const cap = Math.min(12, 5 + depth * 0.8);
+    const cap = Math.min(12, 5 + depth * 0.8) + (omen === 'swarm' ? 4 : 0);
     if (s.spawnT > 0 || s.foes.length >= cap) return;
-    s.spawnT = Math.max(0.6, 1.9 - depth * 0.13);
+    s.spawnT = Math.max(0.6, 1.9 - depth * 0.13) * (omen === 'swarm' ? 0.6 : 1);
     const mix = land.mix[step];
     let pick = rng() * mix.reduce((n, m) => n + m[1], 0);
     let k = mix.find((m) => (pick -= m[1]) < 0)?.[0] || mix[0][0];
@@ -1075,7 +1212,7 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     f.cd -= dt;
     const lit = s.litAt(f.x, f.y);
     const nerve = f.k === 'mask' || f.k === 'snuffer' ? 1 : lit > 0.4 || (has('moonEyes') && Math.hypot(f.x - moth.x, f.y - moth.y) < 170) ? LIT_PACE : DARK_PACE;
-    const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.9 + s.land * 0.03);
+    const pace = nerve * def.speed * (s.endless ? Math.min(2, 0.92 + s.watch * 0.045) : 0.82 + s.land * 0.05);
     const lured = s.down && s.downTime < LURE_SECONDS && (f.k === 'crawler' || f.k === 'crow' || f.k === 'blotling');
     const target = lured || f.k === 'snuffer' ? lamp : moth;
     const ax = target.x - f.x;
@@ -1192,12 +1329,12 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
     s.time += s.mode === 'play' && !s.practice ? dt : 0;
     s.inv = Math.max(0, s.inv - dt);
 
-    if (LANDS[s.land].wind) {
+    if (LANDS[s.land].wind || omen === 'gale') {
       const w = s.wind;
       w.t -= dt;
       if (w.t <= 0) {
         w.on = w.on ? 0 : 1;
-        w.t = w.on ? 3 : 6 + rng() * 3;
+        w.t = w.on ? 3 : (omen === 'gale' ? 2 : 6) + rng() * 3;
         if (w.on) {
           const a = rng() * TAU;
           [w.x, w.y] = [Math.cos(a), Math.sin(a) * 0.6];
@@ -1278,6 +1415,9 @@ function createNight({ land = 0, charms = [], width = 1000, seed = 1, endless = 
 
     direct(dt);
     if (s.mode !== 'play') return;
+    stepFire(dt);
+    stepMoths(dt);
+    if (s.mode !== 'play') return;
     for (const f of [...s.foes]) if (!f.dead) stepFoe(f, dt);
     s.foes = s.foes.filter((f) => !f.dead);
     if (s.boss) stepBoss(s, dt);
@@ -1326,12 +1466,15 @@ return { TAU, clamp, turnTo, createRng, rollCharms, createNight };
 })();
 
 const __save = (() => {
-const { LANDS, CHARMS } = __data;
+const { LANDS, CHARMS, MOTHS_PER_NIGHT, OMENS } = __data;
 
 const SAVE_KEY = 'lantern:save';
 
 const defaultSave = () => ({
   wings: LANDS.map(() => 0), // most wings left at dawn, per land; 0 means not saved yet
+  moths: LANDS.map(() => 0), // most lost moths brought home from each land
+  green: LANDS.map(() => false), // saved at least once without burning any of it
+  daily: { day: 0, best: 0 },
   charms: [], best: 0, bestTime: 0, hints: [],
   night: null, // the watch a closed page was in, see readNight
   settings: { sound: true, buzz: true, calm: false, day: false, stick: true, lefty: false },
@@ -1344,10 +1487,11 @@ function readNight(n) {
   const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
   if (!whole(n.land, LANDS.length - 1) || !whole(n.watch, 999) || !whole(n.kills, 1e6) || !whole(n.bosses, 999)) return null;
   if (!whole(n.lives, 4) || n.lives < 1 || !(n.time >= 0 && n.time < 1e6) || !(n.fuel > 0 && n.fuel <= 1)) return null;
+  if (!whole(n.freed ?? 0, MOTHS_PER_NIGHT) || (n.ash !== undefined && !(Array.isArray(n.ash) && n.ash.every((i) => whole(i, 99))))) return null;
   if (!whole(n.returns, MAX_RETURNS - 1) || !Array.isArray(n.charms)) return null;
   return {
     land: n.land, endless: n.endless === true, watch: n.watch, kills: n.kills, bosses: n.bosses, lives: n.lives, time: n.time,
-    fuel: n.fuel, breath: n.breath === true, returns: n.returns, charms: [...new Set(n.charms)].filter((c) => Object.hasOwn(CHARMS, c)),
+    fuel: n.fuel, breath: n.breath === true, freed: n.freed ?? 0, ash: n.ash ?? [], omen: Object.hasOwn(OMENS, n.omen) ? n.omen : '', day: whole(n.day, 1e6) ? n.day : 0, returns: n.returns, charms: [...new Set(n.charms)].filter((c) => Object.hasOwn(CHARMS, c)),
   };
 }
 
@@ -1360,6 +1504,9 @@ function loadSave(storage) {
     d.wings = d.wings.map((_, i) => Math.min(4, num(p.wings?.[i])));
     // A land counts only if every one before it is saved
     for (let i = 1; i < d.wings.length; i++) if (!d.wings[i - 1]) d.wings[i] = 0;
+    d.moths = d.moths.map((_, i) => Math.min(MOTHS_PER_NIGHT, num(p.moths?.[i])));
+    d.green = d.green.map((_, i) => p.green?.[i] === true && d.wings[i] > 0);
+    d.daily = { day: num(p.daily?.day), best: num(p.daily?.best) };
     d.charms = Array.isArray(p.charms) ? [...new Set(p.charms)].filter((c) => Object.hasOwn(CHARMS, c)).slice(0, LANDS.length) : [];
     d.hints = Array.isArray(p.hints) ? p.hints.filter((h) => typeof h === 'string' && h.length < 20).slice(0, 30) : [];
     d.night = readNight(p.night);
@@ -1388,10 +1535,21 @@ const allSaved = (save) => save.wings.every((w) => w > 0);
 const charmsOwed = (save) => Math.max(0, Math.min(LANDS.length - 1, save.wings.filter(Boolean).length) - save.charms.length);
 
 /** Records a dawn. Returns whether this land is newly saved, which earns a charm. */
-function recordDawn(save, land, wings) {
+function recordDawn(save, land, wings, { freed = 0, scorched = 1 } = {}) {
+  save.moths[land] = Math.max(save.moths[land], freed);
+  if (!scorched) save.green[land] = true;
   const first = save.wings[land] === 0;
   save.wings[land] = Math.max(save.wings[land], Math.max(1, wings));
   return first;
+}
+
+const mothsHome = (save) => save.moths.reduce((a, b) => a + b, 0);
+
+/** Keeps the best score for one day only. */
+function recordDaily(save, day, score) {
+  const better = save.daily.day !== day || score > save.daily.best;
+  if (better) save.daily = { day, best: score };
+  return better;
 }
 
 function recordLongNight(save, score, time) {
@@ -1401,7 +1559,7 @@ function recordLongNight(save, score, time) {
   return better;
 }
 
-return { SAVE_KEY, defaultSave, MAX_RETURNS, loadSave, writeSave, isOpen, allSaved, charmsOwed, recordDawn, recordLongNight };
+return { SAVE_KEY, defaultSave, MAX_RETURNS, loadSave, writeSave, isOpen, allSaved, charmsOwed, recordDawn, mothsHome, recordDaily, recordLongNight };
 })();
 
 const __stick = (() => {
@@ -1468,7 +1626,7 @@ return { createStick };
 })();
 
 const __art = (() => {
-const { WORLD_H, LANDS } = __data;
+const { WORLD_H, LANDS, layScenery } = __data;
 
 // Two hands draw this world. Ink is wet and ragged; paper is cut clean.
 const TAU = Math.PI * 2;
@@ -1674,10 +1832,7 @@ function buildLand(land, W, scale) {
   const f = front.getContext('2d');
   const cuts = new Map();
   const soft = 0.4 * scale; // shadows need little detail
-  const items = Array.from({ length: Math.round((W * H) / 36000) }, (_, i) => ({
-    k: p.decor[i % p.decor.length], n: i % 12, size: 0.66 + (i % 12) * 0.027, seed: (i % 12) * 13 + 5 + land,
-    x: W * ((i * 0.7549 + 0.12 + land * 0.17) % 1), y: H * (0.1 + 0.9 * ((i * 0.5698 + 0.3) % 1)),
-  })).sort((a, b) => a.y - b.y);
+  const items = layScenery(land, W).map((o) => ({ ...o, x: o.u * W })).sort((a, b) => a.y - b.y);
   const paint = (x, o, dx, dy, flat) => {
     x.save();
     x.translate(dx, dy);
@@ -1686,9 +1841,23 @@ function buildLand(land, W, scale) {
     SCENERY[o.k](x, p, seeded(o.seed), flat, o.seed);
     x.restore();
   };
+  /** Paints everything still standing. Done again only when something has burned down. */
+  const stand = (ash) => {
+    f.clearRect(0, 0, W, H);
+    for (const o of items) {
+      if (ash.has(o.i)) {
+        rough = 0.13;
+        blob(f, o.x, o.y, 46 * o.size, 15 * o.size, '#1c1016b0', o.seed, 0.3);
+        blob(f, o.x + 4, o.y - 3, 24 * o.size, 8 * o.size, '#6b5a60a0', o.seed + 1, 0.3);
+        rough = 0;
+        continue;
+      }
+      paint(f, o, o.x - 2, o.y - 2, p.edge);
+      paint(f, o, o.x, o.y, '');
+    }
+  };
+  stand(new Set());
   for (const o of items) {
-    paint(f, o, o.x - 2, o.y - 2, p.edge);
-    paint(f, o, o.x, o.y, '');
     if (!cuts.has(o.n)) {
       const whole = canvasOf(SPRITE * soft, SPRITE * soft);
       const x = whole.getContext('2d', { willReadFrequently: true });
@@ -1701,7 +1870,7 @@ function buildLand(land, W, scale) {
     }
     o.cut = cuts.get(o.n);
   }
-  return { land, W, H, p, paper, front, items };
+  return { land, W, H, p, paper, front, items, stand, burnt: 0 };
 }
 
 const stampShadow = (g, o, x, y) => g.drawImage(o.cut.c, x + o.cut.dx, y + o.cut.dy, o.cut.w, o.cut.h);
@@ -1884,6 +2053,8 @@ const BOSS = {
   },
 };
 
+const FLOCK = ['#8fb6b0', '#d98a9a', '#b79be0', '#e0b46a'];
+
 function wings(x, t, wing, under, spot) {
   const u = 0.55 + 0.45 * sin(t * 17);
   for (const q of [1, -1]) {
@@ -2014,6 +2185,7 @@ function createPainter(canvas) {
     hole(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 170 : 88, 0.75);
     if (s.charms.includes('firefly')) hole(s.firefly.x, s.firefly.y, 66, 0.8);
     for (const e of s.embers) hole(e.x, e.y, 34, 0.6);
+    for (const f of s.flock) hole(f.x, f.y, 40, 0.6);
     for (const f of s.foes) if (f.k === 'angler' && s.litAt(f.x, f.y) < 0.4) hole(f.x, f.y, 34, f.dive > 0 ? 0.85 : 0.35);
     if (s.boss?.shade) {
       // The other lantern puts the night back
@@ -2030,6 +2202,7 @@ function createPainter(canvas) {
   }
 
   function eyes(s, x, y, a, z, col = '#ffe0a0') {
+    if (s.omen === 'hush') return;
     const v = (1 - s.litAt(x, y)) * (1 - dawn);
     if (v <= 0.02) return;
     g.globalAlpha = v;
@@ -2056,6 +2229,7 @@ function createPainter(canvas) {
     add(s.moth.x, s.moth.y, s.charms.includes('moonEyes') ? 175 : 92);
     if (s.charms.includes('firefly')) add(s.firefly.x, s.firefly.y, 70);
     for (const e of s.embers) add(e.x, e.y, 36);
+    for (const f of s.flock) add(f.x, f.y, 42);
     for (const f of s.foes) if (f.k === 'angler') add(f.x, f.y, 36);
     x0 = Math.max(0, Math.floor(x0));
     y0 = Math.max(0, Math.floor(y0));
@@ -2070,6 +2244,11 @@ function createPainter(canvas) {
     if (!scene || scene.land !== s.land || scene.W !== s.W) scene = buildLand(s.land, s.W, Math.min(1.6, scale));
     const { p } = scene;
     const { lamp, moth, boss } = s;
+    const ash = s.plants.filter((o) => o.ash);
+    if (ash.length !== scene.burnt) {
+      scene.burnt = ash.length;
+      scene.stand(new Set(ash.map((o) => o.i)));
+    }
     const reach = s.lightRadius() * 1.5 + dawn * Math.hypot(s.W, s.H);
     const lit = (x, y, pad = 0) => dawn > 0 || opts.day || s.lights().some((l, i) => Math.hypot(x - l.x, y - l.y) < (i ? l.r * 1.4 : reach) + pad) || Math.hypot(x - moth.x, y - moth.y) < 240;
     g.setTransform(scale, 0, 0, scale, 0, 0);
@@ -2097,7 +2276,7 @@ function createPainter(canvas) {
       fn();
       g.restore();
     };
-    for (const o of scene.items) if (lit(o.x, o.y, 60)) cast(o.x, o.y, 0.8, () => stampShadow(g, o, o.x, o.y));
+    for (const o of scene.items) if (!s.plants[o.i]?.ash && lit(o.x, o.y, 60)) cast(o.x, o.y, 0.8, () => stampShadow(g, o, o.x, o.y));
     drawPart(scene.front, box, s);
     for (const o of s.posts) post(o);
 
@@ -2130,11 +2309,24 @@ function createPainter(canvas) {
       g.fillStyle = q;
       g.fillRect(box.x - 20, box.y - 20, box.w + 40, box.h + 40);
       g.globalCompositeOperation = 'source-over';
+      // Firelight lifts the colours the lantern is too far away to reach
+      for (const l of s.lights().slice(1)) {
+        const w = g.createRadialGradient(l.x, l.y, 0, l.x, l.y, l.r);
+        w.addColorStop(0, 'rgba(255,176,84,.62)');
+        w.addColorStop(1, 'rgba(255,120,60,0)');
+        g.globalCompositeOperation = 'lighter';
+        g.fillStyle = w;
+        g.fillRect(l.x - l.r, l.y - l.r, l.r * 2, l.r * 2);
+        g.globalCompositeOperation = 'source-over';
+      }
       if (s.wind.on) gusts(s);
       paintDark(s, opts);
     }
 
     // Everything from here on glows, so the dark does not hide it
+    for (const o of s.plants) if (o.fire > 0) flames(o);
+      else if (o.heat > 0.05) smoulder(o);
+    if (s.lost && dawn === 0) lostMoth(s, s.lost);
     for (const f of s.foes) {
       if (f.k === 'angler' && f.dive <= 0 && s.litAt(f.x, f.y) < 0.4) ember(f.x + cos(f.a) * 34, f.y + sin(f.a) * 34, 6 + sin(t * 7 + f.id) * 1.5);
       else if (f.k !== 'angler' || f.dive > 0) eyes(s, f.x, f.y, f.a, f.z * 1.2, f.hot ? '#ff5b45' : undefined);
@@ -2188,6 +2380,14 @@ function createPainter(canvas) {
       g.stroke();
     }
     lantern(g, lamp, s.charms.includes('bigLantern'));
+    for (const [i, f] of s.flock.entries()) {
+      g.save();
+      g.translate(f.x, f.y);
+      g.rotate(f.a);
+      g.scale(0.5, 0.5);
+      wings(g, t + i * 0.7, WING, FLOCK[i % FLOCK.length], MARK);
+      g.restore();
+    }
     const blink = s.inv > 0 && s.time > 1.6 && s.mode === 'play' && (opts.calm ? sin(t * 8) > 0.6 : sin(t * 28) > 0.35);
     if (s.mode !== 'lost' && !blink) {
       g.save();
@@ -2203,6 +2403,49 @@ function createPainter(canvas) {
       g.fillRect(o.x, o.y, 4, 4);
     }
     g.globalAlpha = 1;
+  }
+
+  function flames(o) {
+    const size = Math.min(1, o.fire, (7 - o.fire) * 2 + 0.3);
+    for (const [w, h, col, k] of [[34, 86, '#e8532f', 0], [25, 64, '#ff9b3d', 1], [14, 40, '#fff0b0', 2]]) {
+      for (const q of [-1, 0, 1]) {
+        const x = o.x + q * w * 0.62;
+        const lean = sin(t * 9 + q * 2 + k + o.i) * 9;
+        const top = (h * (q ? 0.72 : 1) + sin(t * 13 + q + o.i) * 8) * size;
+        shape(g, curve([[x - w * 0.42 * size, o.y + 6], [x - w * 0.36 * size, o.y - top * 0.4], [x + lean, o.y + 4 - top], [x + w * 0.36 * size, o.y - top * 0.4], [x + w * 0.42 * size, o.y + 6]], 4), col);
+      }
+    }
+  }
+
+  function smoulder(o) {
+    g.globalAlpha = o.heat * 0.7;
+    for (let i = 0; i < 4; i++) {
+      const u = (t * 0.7 + i / 4) % 1;
+      blob(g, o.x + sin(u * 6 + i) * 9, o.y - 24 - u * 58, 5 + u * 9, 5 + u * 8, i % 2 ? '#ff9b3d' : '#c9a58c', i, 0.1);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // In the dark, a pale flutter every couple of seconds. In the light, a moth bound in ink.
+  function lostMoth(s, m) {
+    const near = s.litAt(m.x, m.y);
+    const flutter = Math.max(0, sin(t * 2.6)) ** 6;
+    g.save();
+    g.translate(m.x, m.y);
+    g.rotate(sin(t * 3) * 0.2 - 1.2);
+    g.scale(0.62, 0.62);
+    g.globalAlpha = Math.max(near, flutter * 0.75);
+    wings(g, near > 0.5 ? t * 0.6 : t, WING, '#8fb6b0', '#c79bff');
+    g.globalAlpha = near * (1 - m.warm);
+    for (const q of [-1, 1]) brush(g, [[-26, -30 * q], [4, 0], [22, 26 * q]], 8, INK, 5 + q);
+    g.restore();
+    g.globalAlpha = 1;
+    if (m.warm <= 0) return;
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(m.x, m.y, 36, -Math.PI / 2, -Math.PI / 2 + TAU * m.warm);
+    g.stroke();
   }
 
   function post(o) {
@@ -2286,12 +2529,33 @@ function drawWing(x, cx, cy, full) {
   x.globalAlpha = 1;
 }
 
-return { INK, buildLand, paintVista, createPainter, drawWing };
+/** What a land remembers of you, along the top of its panel. */
+function drawKeepsakes(x, w, moths, of, green) {
+  x.fillStyle = '#1c0f1fb8';
+  x.fillRect(0, 22, w, 60);
+  for (let i = 0; i < of; i++) {
+    x.save();
+    x.translate(w / 2 + (i - (of - 1) / 2) * 52 - (green ? 24 : 0), 52);
+    x.scale(1.5, 1.5);
+    drawWing(x, 0, 0, i < moths);
+    x.restore();
+  }
+  if (!green) return;
+  const cx = w / 2 + ((of - 1) / 2) * 52 + 30;
+  shape(x, curve([[cx - 13, 64], [cx - 12, 42], [cx + 8, 32], [cx + 12, 52], [cx - 13, 64]], 5), '#4fb089');
+  brush(x, [[cx - 17, 70], [cx - 3, 52], [cx + 7, 39]], 3, '#e6fff2', 1);
+}
+
+return { INK, buildLand, paintVista, createPainter, drawWing, drawKeepsakes };
 })();
 
 const __audio = (() => {
 // All sound is made here: plucked strings for the world, breath and hiss for the ink.
 const SCALE = [146.83, 174.61, 196, 220, 261.63, 293.66, 349.23, 392, 440, 523.25];
+
+// Set by rendering every sound offline and reading its level: hits peak near -14 dB, and nothing clips
+const LEVEL = 1.7;
+const HISS = 3.2; // a band of noise is far quieter than a tone at the same setting
 
 function createAudio() {
   let ctx = null;
@@ -2308,9 +2572,10 @@ function createAudio() {
     if (!ctx) {
       ctx = new Ctx();
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -10;
+      limiter.threshold.value = -9;
+      limiter.ratio.value = 12;
       out = ctx.createGain();
-      out.gain.value = on ? 0.6 : 0;
+      out.gain.value = on ? LEVEL : 0;
       out.connect(limiter);
       limiter.connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -2350,7 +2615,7 @@ function createAudio() {
     f.Q.value = 0.9;
     f.frequency.setValueAtTime(from, t);
     f.frequency.exponentialRampToValueAtTime(to, t + length);
-    g.gain.setValueAtTime(gain, t);
+    g.gain.setValueAtTime(gain * HISS, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     s.connect(f);
     f.connect(g);
@@ -2365,33 +2630,37 @@ function createAudio() {
   };
 
   const PLAY = {
-    burn: () => { hiss(2600, 500, 0.28, 0.3); pluck(SCALE[4 + Math.floor(Math.random() * 5)], 0.12); },
-    strike: () => { hiss(1500, 600, 0.12, 0.2); tone(180, 90, 0.12, 0.2); },
+    burn: () => { hiss(2600, 500, 0.28, 0.24); pluck(SCALE[4 + Math.floor(Math.random() * 5)], 0.12); },
+    strike: () => { hiss(1500, 600, 0.12, 0.2); tone(260, 130, 0.12, 0.22); },
     bosshit: () => { hiss(3200, 300, 0.4, 0.34); tone(130, 55, 0.35, 0.34, 'sawtooth'); },
-    hurt: () => { tone(220, 60, 0.45, 0.36, 'sawtooth'); hiss(700, 200, 0.35, 0.3); },
+    hurt: () => { tone(330, 110, 0.45, 0.3, 'sawtooth'); hiss(1100, 300, 0.35, 0.2); },
     ember: () => pluck(SCALE[6 + Math.floor(Math.random() * 4)], 0.1),
-    setdown: () => { tone(320, 150, 0.09, 0.26, 'sine'); tone(110, 80, 0.12, 0.2); },
-    pull: () => hiss(500, 2600, 0.24, 0.2),
+    setdown: () => { tone(420, 210, 0.12, 0.3, 'sine'); tone(210, 160, 0.14, 0.2); },
+    pull: () => { hiss(700, 3200, 0.26, 0.3); tone(240, 620, 0.2, 0.12, 'sine'); },
     flare: () => hiss(900, 4000, 0.4, 0.3),
     warn: () => { tone(330, 311, 0.22, 0.14, 'square'); tone(330, 311, 0.22, 0.14, 'square', 0.14); },
     stab: () => { hiss(4000, 700, 0.14, 0.34); tone(90, 50, 0.2, 0.3); },
-    charge: () => tone(60, 120, 0.7, 0.3, 'sawtooth'),
-    crash: () => { hiss(400, 90, 0.6, 0.45); tone(70, 30, 0.5, 0.4); },
+    charge: () => { tone(110, 240, 0.7, 0.24, 'sawtooth'); hiss(300, 900, 0.6, 0.14); },
+    crash: () => { hiss(900, 200, 0.6, 0.3); tone(190, 70, 0.5, 0.34, 'sawtooth'); },
     snap: () => { hiss(3000, 1200, 0.09, 0.3); tone(500, 160, 0.1, 0.2, 'square'); },
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
-    zap: () => tone(900, 1500, 0.09, 0.12, 'sine'),
+    zap: () => tone(900, 1500, 0.12, 0.2, 'sine'),
     breath: () => SCALE.slice(2, 8).forEach((f, i) => pluck(f, 0.14, i * 0.05)),
     watch: () => { pluck(SCALE[2], 0.16); pluck(SCALE[5], 0.16, 0.16); },
-    boss: () => { tone(73, 69, 1.8, 0.34, 'sawtooth'); tone(110, 104, 1.8, 0.2, 'sawtooth', 0.1); },
+    boss: () => { tone(110, 104, 1.8, 0.24, 'sawtooth'); tone(165, 155, 1.8, 0.16, 'sawtooth', 0.1); tone(220, 208, 1.6, 0.1, 'sawtooth', 0.2); },
     bossdown: () => { hiss(3000, 120, 1.1, 0.4); tone(110, 36, 1, 0.36, 'sawtooth'); },
     won: () => [0, 2, 4, 5, 7, 9].forEach((n, i) => pluck(SCALE[n], 0.2, 0.6 + i * 0.17)),
     lost: () => [5, 3, 1, 0].forEach((n, i) => pluck(SCALE[n], 0.16, i * 0.28)),
     choose: () => { pluck(SCALE[4], 0.16); pluck(SCALE[7], 0.14, 0.1); },
-    page: () => hiss(1800, 900, 0.12, 0.1),
+    page: () => hiss(1800, 900, 0.14, 0.22),
+    ignite: () => { hiss(500, 2400, 0.5, 0.26); tone(160, 320, 0.3, 0.12, 'triangle'); },
+    crackle: () => hiss(2600 + Math.random() * 1800, 1400, 0.05, 0.08),
+    ash: () => hiss(900, 300, 0.4, 0.1),
+    freed: () => [4, 6, 8, 9].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.1)),
   };
 
   // A sparse, wandering tune: slow when the night is quiet, quicker when a boss is near
@@ -2412,7 +2681,7 @@ function createAudio() {
     play: (name) => on && PLAY[name]?.(),
     setOn(v) {
       on = v;
-      if (out) out.gain.value = v ? 0.6 : 0;
+      if (out) out.gain.value = v ? LEVEL : 0;
     },
     setMood(m) {
       mood = m;
@@ -2431,12 +2700,12 @@ return { createAudio };
 })();
 
 const __main = (() => {
-const { WORLD_H, WATCH_SECONDS, LANDS, CHARMS } = __data;
+const { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, dayNumber } = __data;
 const { createNight, rollCharms, clamp } = __sim;
-const { createPainter, buildLand, paintVista, drawWing } = __art;
+const { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } = __art;
 const { createAudio } = __audio;
 const { createStick } = __stick;
-const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, MAX_RETURNS } = __save;
+const { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, recordDaily, MAX_RETURNS } = __save;
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -2522,6 +2791,8 @@ function report(type, d) {
   else if (type === 'breath') { fx.ring(d.x, d.y, 280, '#ffffff'); say('Second breath.', 3); }
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
+  else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
+  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
   else if (type === 'zap') fx.ring(d.x, d.y, 40, '#fff3c4');
   else if (type === 'watch') { fx.ring(night.moth.x, night.moth.y, 120, '#ffffff'); say('A watch has passed. A wing mends.', 4); remember = true; }
   else if (type === 'boss') say(d.text, 7, true);
@@ -2551,9 +2822,13 @@ function show(name) {
   if (name === 'title') {
     const n = save.night;
     $('return').hidden = !n;
-    if (n) $('return').textContent = n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
+    if (n) $('return').textContent = n.omen ? 'Back into tonight\'s omen' : n.endless ? 'Back into the Long Night' : `Back to ${LANDS[n.land].name}`;
     $('begin').classList.toggle('main', !n);
     $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
+    const home = mothsHome(save);
+    const all = LANDS.length * MOTHS_PER_NIGHT;
+    $('home').hidden = !home;
+    $('home').textContent = home === all ? 'Every lost moth is home.' : `${home} of ${all} lost moths are home.`;
   }
   screen = name;
   shownAt = performance.now();
@@ -2575,7 +2850,7 @@ const settled = () => performance.now() - shownAt > 350;
 let remember = false; // write the night down once the step that ended a watch is over
 let returns = 0;
 function writeNight() {
-  save.night = { ...night.snapshot(), returns };
+  save.night = { ...night.snapshot(), returns, day: night.day };
   keep();
 }
 function forgetNight() {
@@ -2592,14 +2867,15 @@ function thinLamp() {
   $('lamp').classList.toggle('thin', under(night.moth) || under(night.lamp) || night.foes.some(under) || night.embers.some(under));
 }
 
-function startNight(land, endless = false, from = null) {
+function startNight(land, endless = false, from = null, day = 0) {
   painter.fx.clear();
   pending = null;
   waiting.length = 0;
   $('hint').textContent = '';
   urgent = false;
   const lesson = !save.hints.includes('fly');
-  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson });
+  night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: day ? day * 7919 + 13 : Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson, omen: day ? omenOf(day) : '' });
+  night.day = day;
   returns = from ? from.returns + 1 : 0;
   remember = false;
   if (from && returns < MAX_RETURNS) writeNight();
@@ -2612,7 +2888,7 @@ function startNight(land, endless = false, from = null) {
     save.hints.push('fly');
     keep();
     coach(0);
-  } else say(endless ? 'The Long Night' : LANDS[land].name, 4);
+  } else say(day ? `${OMENS[night.omen].name}. ${OMENS[night.omen].desc}` : endless ? 'The Long Night' : LANDS[land].name, day ? 6 : 4);
 }
 
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -2625,11 +2901,13 @@ function finish(won, d) {
   let title = won ? 'Dawn' : 'The ink took you';
   let text = '';
   let again = won ? 'Onward' : 'Light it again';
-  let after = () => startNight(n.land, n.endless);
+  let after = () => (n.day ? startDaily(n.day) : startNight(n.land, n.endless));
+  $('share').hidden = true;
   $('board').hidden = true;
   if (won) {
-    const first = recordDawn(save, n.land, d.lives);
-    text = `${LANDS[n.land].name} is paper again. ${n.kills} burned, in ${clock(n.time)}.`;
+    const first = recordDawn(save, n.land, d.lives, n);
+    const moths = n.freed ? `${n.freed} of ${MOTHS_PER_NIGHT} lost moths came home` : 'No lost moths came home';
+    text = `${LANDS[n.land].name} is paper again. ${moths}, and ${n.scorched ? `${n.scorched} ${n.scorched === 1 ? 'thing' : 'things'} burned that should not have` : 'nothing of it burned'}.`;
     after = openMap;
     if (first && allSaved(save)) {
       title = 'Morning, everywhere';
@@ -2637,6 +2915,22 @@ function finish(won, d) {
     } else if (first) {
       again = 'Choose a charm'; // openMap asks for it, whichever button gets there
     }
+  } else if (n.day) {
+    const best = recordDaily(save, n.day, n.score());
+    title = OMENS[n.omen].name;
+    text = `${n.score().toLocaleString()} points in ${clock(n.time)}.${best ? ' Your best tonight.' : ` Your best tonight is ${save.daily.best.toLocaleString()}.`}`;
+    $('share').hidden = false;
+    $('share').textContent = 'Copy result';
+    $('share').onclick = async () => {
+      const link = location.hostname.endsWith('.github.io') ? `\n${location.origin}${location.pathname}` : '';
+      const day = new Date(n.day * 86400000).toISOString().slice(0, 10);
+      try {
+        await navigator.clipboard.writeText(`Lantern, ${day}: ${OMENS[n.omen].name}\n${n.score().toLocaleString('en-US')} points, ${clock(n.time)} in the dark${link}`);
+        $('share').textContent = 'Copied';
+      } catch (_) {
+        $('share').textContent = 'Copying is blocked here';
+      }
+    };
   } else if (n.endless) {
     const best = recordLongNight(save, n.score(), n.time);
     title = best ? 'Your longest night' : 'The Long Night ends';
@@ -2680,6 +2974,8 @@ function openCharm(choices, note, chosen) {
   show('charm');
 }
 
+const startDaily = (day) => startNight(day % LANDS.length, true, null, day);
+
 function openMap() {
   if (charmsOwed(save) > 0) {
     openCharm(rollCharms(save.charms, Math.random), 'It stays with you on every night of the journey.', (id) => {
@@ -2698,6 +2994,7 @@ function openMap() {
     b.disabled = !isOpen(save, i);
     const c = document.createElement('canvas');
     paintPanel(c, i, save.wings[i] > 0, isOpen(save, i));
+    if (save.wings[i]) b.setAttribute('aria-label', `${land.name}: ${save.wings[i]} wings left, ${save.moths[i]} of ${MOTHS_PER_NIGHT} moths home${save.green[i] ? ', nothing burned' : ''}`);
     const label = document.createElement('span');
     const state = document.createElement('b');
     state.textContent = save.wings[i] ? `${save.wings[i]} ${save.wings[i] === 1 ? 'wing' : 'wings'} left` : i === next ? 'Tonight' : '';
@@ -2706,10 +3003,15 @@ function openMap() {
     b.addEventListener('click', () => startNight(i));
     return b;
   }));
-  $('held').textContent = save.charms.length ? `You carry: ${save.charms.map((c) => CHARMS[c].name.toLowerCase()).join(', ')}.` : 'Save a land, and it comes back in colour.';
+  $('held').textContent = save.charms.length ? `You carry ${save.charms.map((c) => CHARMS[c].name.toLowerCase()).join(', ')}. Moths show who came home; a leaf, that nothing burned.` : 'Save a land, and it comes back in colour.';
   const saved = save.wings.filter(Boolean).length;
   $('long').disabled = saved < LONG_NIGHT_OPENS;
   $('long').textContent = saved < LONG_NIGHT_OPENS ? `The Long Night opens after ${LONG_NIGHT_OPENS} dawns` : save.best ? `The Long Night. Best ${save.best.toLocaleString()}` : 'The Long Night';
+  const day = dayNumber();
+  const omen = OMENS[omenOf(day)];
+  $('daily').hidden = saved < LONG_NIGHT_OPENS;
+  $('daily').textContent = `Tonight's omen: ${omen.name}${save.daily.day === day ? `. Best ${save.daily.best.toLocaleString()}` : ''}`;
+  $('daily').title = omen.desc;
   show('map');
   $('panels').children[next === -1 ? 0 : next].focus({ preventScroll: true });
 }
@@ -2722,7 +3024,10 @@ function paintPanel(c, land, isSaved, open) {
   g.scale(k, k);
   const w = c.width / k;
   paintVista(g, buildLand(land, w, k));
-  if (isSaved) return;
+  if (isSaved) {
+    drawKeepsakes(g, w, save.moths[land], MOTHS_PER_NIGHT, save.green[land]);
+    return;
+  }
   // Not saved yet: a small hole of light in the ink, and something looking out
   const [x, y, r] = [w / 2, WORLD_H * 0.4, open ? 120 : 0];
   g.beginPath();
@@ -2932,10 +3237,11 @@ $('begin').addEventListener('click', () => {
 $('return').addEventListener('click', () => {
   audio.wake();
   const n = save.night;
-  startNight(n.land, n.endless, n);
+  startNight(n.land, n.endless, n, n.omen ? n.day : 0);
 });
 $('options').addEventListener('click', () => openRest('title'));
 $('back').addEventListener('click', () => show('title'));
+$('daily').addEventListener('click', () => startDaily(dayNumber()));
 $('long').addEventListener('click', () => startNight(0, true));
 $('tomap').addEventListener('click', () => settled() && openMap());
 $('pause').addEventListener('click', rest);
@@ -2944,7 +3250,8 @@ $('resume').addEventListener('click', () => {
   show(restingFrom);
 });
 $('leave').addEventListener('click', () => {
-  if (night.endless) {
+  if (night.day) recordDaily(save, night.day, night.score());
+  else if (night.endless) {
     recordLongNight(save, night.score(), night.time);
     keep();
   }
@@ -2983,6 +3290,9 @@ function stepDemo(dt) {
     demo.foes.forEach((f, i) => { f.x = worldW * [0.3, 0.74, 0.6, 0.16][i]; f.y = WORLD_H * [0.62, 0.25, 0.75, 0.3][i]; });
   }
   demo.inv = 1;
+  demo.lost = null;
+  // Everyone you have brought home, flying with you
+  while (demo.flock.length < mothsHome(save)) demo.flock.push({ x: demo.moth.x, y: demo.moth.y, a: 0 });
   demo.fuel = 0.75;
   demo.watchTime = 0;
   demo.aim.x = worldW * (0.5 + 0.27 * Math.cos(demo.time * 0.6));

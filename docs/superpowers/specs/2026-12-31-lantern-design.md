@@ -21,3 +21,5 @@
 3. *Chosen:* a separate game in `lantern/`, same plain JavaScript and no dependencies, live beside Helios.
 
 **Builder's calls.** The world is 560 units tall and as wide as the screen allows, so phones and desktops play alike. The simulation has no drawing or browser code, so tests and scripted players can run whole nights.
+
+**Added in 1.1.** Fire makes the lure a real choice: paper burns, which helps you and costs the land. Lost moths are the reason to go where it is dark. A daily omen gives a reason to come back. None of them adds a control.

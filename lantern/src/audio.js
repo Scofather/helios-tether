@@ -1,6 +1,10 @@
 // All sound is made here: plucked strings for the world, breath and hiss for the ink.
 const SCALE = [146.83, 174.61, 196, 220, 261.63, 293.66, 349.23, 392, 440, 523.25];
 
+// Set by rendering every sound offline and reading its level: hits peak near -14 dB, and nothing clips
+const LEVEL = 1.7;
+const HISS = 3.2; // a band of noise is far quieter than a tone at the same setting
+
 export function createAudio() {
   let ctx = null;
   let out = null;
@@ -16,9 +20,10 @@ export function createAudio() {
     if (!ctx) {
       ctx = new Ctx();
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -10;
+      limiter.threshold.value = -9;
+      limiter.ratio.value = 12;
       out = ctx.createGain();
-      out.gain.value = on ? 0.6 : 0;
+      out.gain.value = on ? LEVEL : 0;
       out.connect(limiter);
       limiter.connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -58,7 +63,7 @@ export function createAudio() {
     f.Q.value = 0.9;
     f.frequency.setValueAtTime(from, t);
     f.frequency.exponentialRampToValueAtTime(to, t + length);
-    g.gain.setValueAtTime(gain, t);
+    g.gain.setValueAtTime(gain * HISS, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
     s.connect(f);
     f.connect(g);
@@ -73,33 +78,37 @@ export function createAudio() {
   };
 
   const PLAY = {
-    burn: () => { hiss(2600, 500, 0.28, 0.3); pluck(SCALE[4 + Math.floor(Math.random() * 5)], 0.12); },
-    strike: () => { hiss(1500, 600, 0.12, 0.2); tone(180, 90, 0.12, 0.2); },
+    burn: () => { hiss(2600, 500, 0.28, 0.24); pluck(SCALE[4 + Math.floor(Math.random() * 5)], 0.12); },
+    strike: () => { hiss(1500, 600, 0.12, 0.2); tone(260, 130, 0.12, 0.22); },
     bosshit: () => { hiss(3200, 300, 0.4, 0.34); tone(130, 55, 0.35, 0.34, 'sawtooth'); },
-    hurt: () => { tone(220, 60, 0.45, 0.36, 'sawtooth'); hiss(700, 200, 0.35, 0.3); },
+    hurt: () => { tone(330, 110, 0.45, 0.3, 'sawtooth'); hiss(1100, 300, 0.35, 0.2); },
     ember: () => pluck(SCALE[6 + Math.floor(Math.random() * 4)], 0.1),
-    setdown: () => { tone(320, 150, 0.09, 0.26, 'sine'); tone(110, 80, 0.12, 0.2); },
-    pull: () => hiss(500, 2600, 0.24, 0.2),
+    setdown: () => { tone(420, 210, 0.12, 0.3, 'sine'); tone(210, 160, 0.14, 0.2); },
+    pull: () => { hiss(700, 3200, 0.26, 0.3); tone(240, 620, 0.2, 0.12, 'sine'); },
     flare: () => hiss(900, 4000, 0.4, 0.3),
     warn: () => { tone(330, 311, 0.22, 0.14, 'square'); tone(330, 311, 0.22, 0.14, 'square', 0.14); },
     stab: () => { hiss(4000, 700, 0.14, 0.34); tone(90, 50, 0.2, 0.3); },
-    charge: () => tone(60, 120, 0.7, 0.3, 'sawtooth'),
-    crash: () => { hiss(400, 90, 0.6, 0.45); tone(70, 30, 0.5, 0.4); },
+    charge: () => { tone(110, 240, 0.7, 0.24, 'sawtooth'); hiss(300, 900, 0.6, 0.14); },
+    crash: () => { hiss(900, 200, 0.6, 0.3); tone(190, 70, 0.5, 0.34, 'sawtooth'); },
     snap: () => { hiss(3000, 1200, 0.09, 0.3); tone(500, 160, 0.1, 0.2, 'square'); },
     bored: () => tone(262, 196, 0.35, 0.12, 'sine'),
     latch: () => tone(520, 250, 0.4, 0.14, 'sine'),
     drink: () => tone(300, 120, 0.3, 0.14, 'sine'),
     post: () => { pluck(SCALE[5], 0.14); pluck(SCALE[8], 0.1, 0.09); },
     wind: () => hiss(300, 900, 2.4, 0.16),
-    zap: () => tone(900, 1500, 0.09, 0.12, 'sine'),
+    zap: () => tone(900, 1500, 0.12, 0.2, 'sine'),
     breath: () => SCALE.slice(2, 8).forEach((f, i) => pluck(f, 0.14, i * 0.05)),
     watch: () => { pluck(SCALE[2], 0.16); pluck(SCALE[5], 0.16, 0.16); },
-    boss: () => { tone(73, 69, 1.8, 0.34, 'sawtooth'); tone(110, 104, 1.8, 0.2, 'sawtooth', 0.1); },
+    boss: () => { tone(110, 104, 1.8, 0.24, 'sawtooth'); tone(165, 155, 1.8, 0.16, 'sawtooth', 0.1); tone(220, 208, 1.6, 0.1, 'sawtooth', 0.2); },
     bossdown: () => { hiss(3000, 120, 1.1, 0.4); tone(110, 36, 1, 0.36, 'sawtooth'); },
     won: () => [0, 2, 4, 5, 7, 9].forEach((n, i) => pluck(SCALE[n], 0.2, 0.6 + i * 0.17)),
     lost: () => [5, 3, 1, 0].forEach((n, i) => pluck(SCALE[n], 0.16, i * 0.28)),
     choose: () => { pluck(SCALE[4], 0.16); pluck(SCALE[7], 0.14, 0.1); },
-    page: () => hiss(1800, 900, 0.12, 0.1),
+    page: () => hiss(1800, 900, 0.14, 0.22),
+    ignite: () => { hiss(500, 2400, 0.5, 0.26); tone(160, 320, 0.3, 0.12, 'triangle'); },
+    crackle: () => hiss(2600 + Math.random() * 1800, 1400, 0.05, 0.08),
+    ash: () => hiss(900, 300, 0.4, 0.1),
+    freed: () => [4, 6, 8, 9].forEach((n, i) => pluck(SCALE[n], 0.15, i * 0.1)),
   };
 
   // A sparse, wandering tune: slow when the night is quiet, quicker when a boss is near
@@ -120,7 +129,7 @@ export function createAudio() {
     play: (name) => on && PLAY[name]?.(),
     setOn(v) {
       on = v;
-      if (out) out.gain.value = v ? 0.6 : 0;
+      if (out) out.gain.value = v ? LEVEL : 0;
     },
     setMood(m) {
       mood = m;

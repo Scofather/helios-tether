@@ -28,6 +28,7 @@
   <section id="title" data-screen="title" class="screen">
     <h1>Lantern</h1>
     <p>The ink is eating the paper world.<br />Swing your light through it, and last until dawn.</p>
+    <p id="home" hidden></p>
     <div class="row">
       <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
@@ -39,7 +40,7 @@
   <section id="map" class="screen" hidden>
     <header><h2>The folding screen</h2><button id="back" type="button">Back</button></header>
     <div id="panels"></div>
-    <footer><p id="held"></p><button id="long" type="button"></button></footer>
+    <footer><p id="held"></p><div class="row"><button id="daily" type="button"></button><button id="long" type="button"></button></div></footer>
   </section>
 
   <section id="charm" class="screen" hidden>
@@ -52,7 +53,7 @@
     <div class="slab"><h2 id="endtitle"></h2>
     <p id="endtext"></p></div>
     <div id="board" hidden></div>
-    <div class="row"><button id="again" type="button" class="main"></button><button id="tomap" type="button">The folding screen</button></div>
+    <div class="row"><button id="again" type="button" class="main"></button><button id="share" type="button" hidden>Copy result</button><button id="tomap" type="button">The folding screen</button></div>
   </section>
 
   <section id="rest" class="screen" hidden>

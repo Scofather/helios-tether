@@ -1,4 +1,11 @@
 # Changelog
+## Lantern 1.1
+- Fire: a lantern left beside grass, trees or houses sets them alight. Fire gives light, burns monsters and careless moths, spreads, and leaves ash you see at dawn.
+- Lost moths: one hides in the dark each watch. Hold light on it for a moment and it flies home with you, and onto the title screen.
+- Tonight's omen: a daily Long Night with one of five twists, its own best score and a result to copy.
+- The folding screen shows the moths you brought home from each land, and a leaf if you once saved it without burning anything.
+- Sound was far too quiet, and some of it too low for a phone speaker. Every sound was measured and raised.
+- The first night is a little gentler.
 ## Lantern 1.0 (new game, in `lantern/`)
 - A separate game built on the same idea of a weapon on a string: the lantern you tow is also all you can see by.
 - Five nights in five paper lands, seven ink monsters, five bosses, twelve charms and an endless Long Night.
