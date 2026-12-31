@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Helios Tether by Scofather — dual-body plasma tether arena roguelite. Canonical build: github.com/Scofather/helios-tether" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Helios Tether" />
+  <meta property="og:description" content="Whip, anchor and slam a tethered solar core through waves of enemies. Free in your browser." />
+  <meta property="og:url" content="https://scofather.github.io/helios-tether/" />
+  <meta property="og:image" content="https://scofather.github.io/helios-tether/docs/preview.webp" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%231a0f05'/><text x='32' y='44' font-size='34' text-anchor='middle'>☀</text></svg>" />
   <title>Helios Tether — Tactical Solar Arena Roguelite</title>
   <script type="application/json" id="mable-leaderboard">{"v":1,"better":"higher","unit":"points"}</script>
   <style>
@@ -38,6 +46,7 @@ body {
 #stage-wrap {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -296,12 +305,311 @@ body {
   margin: 14px 0;
 }
 
+.card-btn {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-meta {
+  margin-top: auto;
+}
+
+a.btn {
+  text-decoration: none;
+  display: inline-block;
+}
+
+.howto {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.howto summary {
+  color: var(--accent-cyan);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  width: max-content;
+}
+
+.howto summary:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.howto p {
+  margin: 5px 0 0;
+}
+
+.howto strong {
+  color: #cbd5e1;
+}
+
+#coach {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%);
+  z-index: 9;
+  width: max-content;
+  max-width: 88%;
+  background: rgba(2, 6, 23, 0.88);
+  border: 1.5px solid var(--accent-gold);
+  color: #fef9c3;
+  border-radius: 12px;
+  padding: 9px 18px;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* --- Touch controls & phone fit --- */
+html,
+body {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#stage {
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+}
+
+.panel {
+  touch-action: pan-y;
+}
+
+/* Fixed to the screen, not the stage: thumbs rest on the side bars instead of covering the arena */
+#touch-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+#touch-ui[hidden] {
+  display: none;
+}
+
+#joy-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 45%;
+  height: 75%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#joy-base {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: 24px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.3);
+}
+
+#joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.6);
+  transform: translate(-50%, -50%);
+}
+
+.touch-btn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.5);
+  color: rgba(248, 250, 252, 0.55);
+  font: 900 12px "Segoe UI", system-ui, sans-serif;
+}
+
+.touch-btn.ready {
+  border-color: var(--accent-gold);
+  color: #fef9c3;
+}
+
+.touch-btn:active {
+  background: rgba(250, 204, 21, 0.45);
+}
+
+/* An arc around the thumb: DASH, the most used, sits nearest the corner */
+#tb-dash {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: 24px;
+  width: 80px;
+  height: 80px;
+}
+
+#tb-anchor {
+  right: calc(max(16px, env(safe-area-inset-right)) + 92px);
+  bottom: 18px;
+}
+
+#tb-vent {
+  right: calc(max(16px, env(safe-area-inset-right)) + 34px);
+  bottom: 114px;
+}
+
+#tb-pause {
+  right: max(16px, env(safe-area-inset-right));
+  top: 60px;
+  width: 48px;
+  height: 48px;
+}
+
+#rotate-hint {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .keys-only {
+    display: none;
+  }
+
+  #coach {
+    top: 27%;
+    bottom: auto;
+    font-size: 14px;
+    padding: 6px 14px;
+  }
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #rotate-hint {
+    display: block;
+    position: fixed;
+    top: 12%;
+    width: 100%;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--accent-gold);
+  }
+}
+
+@media (max-height: 500px), (max-width: 700px) {
+  .overlay {
+    position: fixed;
+    padding: 6px;
+  }
+
+  .panel {
+    max-height: 100%;
+    padding: 10px 16px;
+  }
+
+  .title-header {
+    margin-bottom: 6px;
+  }
+
+  .game-title,
+  h2.game-title {
+    font-size: 22px !important;
+  }
+
+  .subtitle,
+  .howto {
+    font-size: 12px;
+  }
+
+  .controls-strip {
+    display: none;
+  }
+
+  .chassis-grid,
+  .upgrade-grid,
+  .workshop-grid,
+  .summary-grid {
+    margin: 8px 0;
+    gap: 8px;
+  }
+
+  .card-btn,
+  .summary-box {
+    padding: 8px 10px;
+  }
+
+  .card-title {
+    font-size: 14px;
+    margin-bottom: 3px;
+  }
+
+  .card-desc {
+    font-size: 12px;
+    line-height: 1.3;
+    margin-bottom: 4px;
+  }
+
+  .card-meta {
+    font-size: 11px;
+  }
+
+  .summary-box .label {
+    font-size: 10px;
+  }
+
+  .summary-box .val {
+    font-size: 17px;
+    margin-top: 0;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+
+  .action-row,
+  .btn-group {
+    gap: 8px;
+  }
+
+  #go-unlock-banner {
+    font-size: 12px !important;
+    margin: 6px 0 !important;
+  }
+}
+
 </style>
 </head>
 <body>
+  <div id="rotate-hint">↻ Turn your phone sideways to play</div>
   <div id="stage-wrap">
     <div id="stage">
       <canvas id="game-canvas" width="1280" height="720" aria-label="Helios Tether Arena"></canvas>
+
+      <!-- STAGED FIRST-RUN COACH (one read at a time) -->
+      <div id="coach" hidden role="status" aria-live="polite"></div>
+
+      <!-- TOUCH CONTROLS (shown on coarse pointers / after first touch, while playing) -->
+      <div id="touch-ui" hidden>
+        <div id="joy-zone" aria-label="Move joystick"><div id="joy-base"><div id="joy-knob"></div></div></div>
+        <div id="touch-btns" role="group" aria-label="Actions">
+          <button type="button" class="touch-btn" id="tb-vent">VENT</button>
+          <button type="button" class="touch-btn" id="tb-anchor">ANCHOR</button>
+          <button type="button" class="touch-btn" id="tb-dash">DASH</button>
+        </div>
+        <button type="button" class="touch-btn ready" id="tb-pause" aria-label="Pause">❚❚</button>
+      </div>
 
       <!-- LOADING SCREEN (dismissed once main.js boots) -->
       <div id="loading-screen" data-mable-loading class="overlay" style="z-index:20;">
@@ -323,6 +631,14 @@ body {
             </div>
           </div>
 
+          <details id="howto" class="howto">
+            <summary>HOW TO PLAY</summary>
+            <p><strong>You are two bodies:</strong> the ship you steer and the Helios Core on its plasma tether. Enemies crossing the tether take damage, so positioning <em>is</em> the weapon.</p>
+            <p><strong>Heat:</strong> firing builds it. 40–84% is Overclock (stronger tether, 1.5× flux). 100% locks your reactor, so Nova Vent before then.</p>
+            <p><strong>A run:</strong> survive escalating waves with a boss every third one, and draft a module at each level. When your hull hits 0, spend the Solar Cores you earned in the Workshop and go again.</p>
+            <p><strong>Phone:</strong> left thumb moves, right-thumb buttons Dash / Anchor / Vent, and the cannon aims and fires itself. <strong>Gamepad:</strong> sticks move and aim, LB dash, RB anchor, X vent.</p>
+          </details>
+
           <div id="chassis-cards" class="chassis-grid" role="radiogroup" aria-label="Select Ship Chassis"></div>
 
           <div class="controls-strip">
@@ -338,7 +654,7 @@ body {
               <button id="btn-open-workshop" type="button" class="btn">🔧 WORKSHOP</button>
               <button id="btn-mute-title" type="button" class="btn">🔊 AUDIO: ON</button>
             </div>
-            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE [ENTER]</button>
+            <button id="btn-launch" type="button" class="btn btn-primary">🚀 LAUNCH SORTIE<span class="keys-only"> [ENTER]</span></button>
           </div>
         </div>
       </div>
@@ -356,7 +672,7 @@ body {
           <div id="workshop-cards" class="workshop-grid"></div>
           <div class="action-row">
             <span class="subtitle">Earn Solar Cores from score &amp; waves cleared every run.</span>
-            <button id="btn-close-workshop" type="button" class="btn btn-primary">DONE [ESC]</button>
+            <button id="btn-close-workshop" type="button" class="btn btn-primary">DONE<span class="keys-only"> [ESC]</span></button>
           </div>
         </div>
       </div>
@@ -367,7 +683,7 @@ body {
           <div class="title-header">
             <div>
               <h2 id="levelup-heading" class="game-title" style="font-size:28px;">REACTOR LEVEL UP</h2>
-              <p class="subtitle">Select 1 tactical module — click or press [1], [2], or [3].</p>
+              <p class="subtitle">Select 1 tactical module — <span class="keys-only">press [1], [2] or [3], or </span>choose a card.</p>
             </div>
             <div class="badge">LEVEL <strong id="draft-level">2</strong></div>
           </div>
@@ -385,10 +701,11 @@ body {
             <button id="btn-toggle-shake" type="button" class="btn">Screen Shake: ON</button>
             <button id="btn-toggle-flash" type="button" class="btn">Bright Flashes: ON</button>
             <button id="btn-toggle-mute" type="button" class="btn">Audio: ON</button>
+            <button id="btn-toggle-music" type="button" class="btn">Music: ON</button>
           </div>
           <div class="action-row" style="margin-top:18px;">
-            <button id="btn-abort-run" type="button" class="btn">RETURN TO HANGAR</button>
-            <button id="btn-resume-run" type="button" class="btn btn-primary">RESUME [ESC]</button>
+            <button id="btn-abort-run" type="button" class="btn">END RUN &amp; BANK CORES</button>
+            <button id="btn-resume-run" type="button" class="btn btn-primary">RESUME<span class="keys-only"> [ESC]</span></button>
           </div>
         </div>
       </div>
@@ -407,9 +724,11 @@ body {
           <p id="go-unlock-banner" class="card-meta" style="font-size:14px;margin:8px 0 16px;"></p>
           <div class="action-row">
             <div class="btn-group">
-              <button id="btn-go-hangar" type="button" class="btn">HANGAR &amp; WORKSHOP</button>
+              <button id="btn-go-hangar" type="button" class="btn">HANGAR</button>
+              <button id="btn-go-same-seed" type="button" class="btn">↻ SAME SEED</button>
+              <button id="btn-go-share" type="button" class="btn">📋 COPY RESULT</button>
             </div>
-            <button id="btn-go-retry" type="button" class="btn btn-primary">🔥 DEPLOY AGAIN [ENTER]</button>
+            <button id="btn-go-retry" type="button" class="btn btn-primary">🔥 DEPLOY AGAIN<span class="keys-only"> [ENTER]</span></button>
           </div>
         </div>
       </div>
@@ -714,6 +1033,11 @@ function addReactorHeat(reactor, amount) {
   }
   return false;
 }
+
+/** Assisted fire eases off here: hot enough to stay Overclocked, never into Critical or lockout. */
+function canAssistFire(reactor, heatPerShot) {
+  return !reactor.overheated && reactor.heat + heatPerShot <= reactor.overclockMax;
+}
 function tryControlledVent(reactor) {
   if (reactor.overheated || reactor.heat < reactor.minVentHeat) {
     return { ok: false, ventedHeat: 0, blastDamage: 0, shieldGrant: 0 };
@@ -857,8 +1181,36 @@ const ENEMY_TYPES = {
     score: 1200,
     flux: 200,
     color: '#f97316',
+    beamTelegraph: 0.95,
+    beamDuration: 1.6,
+    beamSweep: 1.0,
+    beamCooldown: 6.5,
+    beamDamage: 22,
   },
 };
+
+const WARDEN_LUNGE_WINDUP = 0.5;
+const BEAM_LENGTH = 1500;
+const BEAM_HALF_WIDTH = 9;
+
+// Per-frame smoothing factors are tuned at 60 FPS; this makes them hold at any refresh rate.
+const perFrame = (factor, dt) => Math.pow(factor, dt * 60);
+
+/** The Leviathan's beam as a line segment. The Helios Core blocks it, so the Core doubles as cover. */
+function getBeamSegment(enemy, core) {
+  const dx = Math.cos(enemy.beamAngle);
+  const dy = Math.sin(enemy.beamAngle);
+  const along = (core.x - enemy.x) * dx + (core.y - enemy.y) * dy;
+  const side = Math.abs((core.x - enemy.x) * -dy + (core.y - enemy.y) * dx);
+  const blocked = along > 0 && side <= core.radius + 4;
+  const length = blocked ? along : BEAM_LENGTH;
+  return { x1: enemy.x, y1: enemy.y, x2: enemy.x + dx * length, y2: enemy.y + dy * length, blocked };
+}
+function beamHitsCircle(enemy, core, x, y, radius) {
+  if (enemy.beamTimer <= 0) return false;
+  const seg = getBeamSegment(enemy, core);
+  return distToSegment(x, y, seg.x1, seg.y1, seg.x2, seg.y2).dist <= radius + BEAM_HALF_WIDTH;
+}
 function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
   const def = ENEMY_TYPES[type] || ENEMY_TYPES.swarmer;
   let hpMult = waveScale;
@@ -897,6 +1249,13 @@ function createEnemy(type, x, y, waveScale = 1, eliteMod = null) {
     volleyCount: 0,
     shieldRot: 0,
     lungeTimer: 0,
+    lungeWindup: 0,
+    lungeAngle: 0,
+    beamCooldown: 1.2,
+    beamTelegraph: 0,
+    beamTimer: 0,
+    beamAngle: 0,
+    beamDir: 1,
     tetherHitCooldown: 0,
     auraHitCooldown: 0,
     slamHitCooldown: 0,
@@ -966,9 +1325,10 @@ function applyDamageToEnemy(enemy, rawDamage, sourceType, hitDirectionFromEnemy 
 function stepEnemyAI(enemy, context, dt) {
   const projectiles = [];
   const spawned = [];
+  const cues = []; // attack warnings, for sound
   let leechDrain = 0;
   if (enemy.hp <= 0 || dt <= 0) {
-    return { projectiles, leechDrain, spawned };
+    return { projectiles, leechDrain, spawned, cues };
   }
 
   const { ship, core, arenaWidth = 1280, arenaHeight = 720 } = context;
@@ -995,16 +1355,16 @@ function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.freezeTimer > 0) {
     enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
-    return { projectiles, leechDrain: 0, spawned };
+    return { projectiles, leechDrain: 0, spawned, cues };
   }
 
   if (enemy.stunTimer > 0) {
     enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
     enemy.x = clamp(enemy.x + enemy.vx * dt, enemy.radius, arenaWidth - enemy.radius);
     enemy.y = clamp(enemy.y + enemy.vy * dt, enemy.radius, arenaHeight - enemy.radius);
-    enemy.vx *= 0.88;
-    enemy.vy *= 0.88;
-    return { projectiles, leechDrain: 0, spawned };
+    enemy.vx *= perFrame(0.88, dt);
+    enemy.vy *= perFrame(0.88, dt);
+    return { projectiles, leechDrain: 0, spawned, cues };
   }
 
   const toShip = normalize(ship.x - enemy.x, ship.y - enemy.y);
@@ -1012,8 +1372,9 @@ function stepEnemyAI(enemy, context, dt) {
 
   if (enemy.type === 'swarmer' || enemy.type === 'shard' || enemy.type === 'splitter') {
     enemy.facing = targetAngle;
-    enemy.vx = enemy.vx * 0.82 + toShip.x * enemy.speed * 0.18;
-    enemy.vy = enemy.vy * 0.82 + toShip.y * enemy.speed * 0.18;
+    const keep = perFrame(0.82, dt);
+    enemy.vx = enemy.vx * keep + toShip.x * enemy.speed * (1 - keep);
+    enemy.vy = enemy.vy * keep + toShip.y * enemy.speed * (1 - keep);
     enemy.x += enemy.vx * dt;
     enemy.y += enemy.vy * dt;
   } else if (enemy.type === 'lancer') {
@@ -1028,8 +1389,8 @@ function stepEnemyAI(enemy, context, dt) {
   } else if (enemy.type === 'sniper') {
     const def = ENEMY_TYPES.sniper;
     if (enemy.telegraphing) {
-      enemy.vx *= 0.8;
-      enemy.vy *= 0.8;
+      enemy.vx *= perFrame(0.8, dt);
+      enemy.vy *= perFrame(0.8, dt);
       enemy.telegraphTimer -= dt;
       // Track player slightly during first half of telegraph, lock angle for last 0.45s so dash dodges cleanly
       if (enemy.telegraphTimer > 0.45) {
@@ -1075,6 +1436,7 @@ function stepEnemyAI(enemy, context, dt) {
         enemy.telegraphing = true;
         enemy.telegraphTimer = def.telegraphDuration;
         enemy.aimAngle = targetAngle;
+        cues.push('sniper_charge');
       }
     }
   } else if (enemy.type === 'leech') {
@@ -1110,7 +1472,17 @@ function stepEnemyAI(enemy, context, dt) {
     enemy.shieldRot += (enemy.phase === 2 ? 1.85 : 1.2) * dt;
     enemy.facing = targetAngle;
 
-    if (enemy.lungeTimer > 0) {
+    if (enemy.lungeWindup > 0) {
+      // Hold still and show the line of attack before charging down it
+      enemy.lungeWindup -= dt;
+      enemy.vx = 0;
+      enemy.vy = 0;
+      if (enemy.lungeWindup <= 0) {
+        enemy.lungeTimer = 0.38;
+        enemy.vx = Math.cos(enemy.lungeAngle) * 520;
+        enemy.vy = Math.sin(enemy.lungeAngle) * 520;
+      }
+    } else if (enemy.lungeTimer > 0) {
       enemy.lungeTimer -= dt;
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
@@ -1142,17 +1514,48 @@ function stepEnemyAI(enemy, context, dt) {
           ttl: 3.5,
         });
       }
-      // Every alternate volley in phase 2 includes a short lunge burst
-      if (enemy.phase === 2) {
-        enemy.lungeTimer = 0.38;
-        enemy.vx = toShip.x * 310;
-        enemy.vy = toShip.y * 310;
+      // Every second volley in phase 2 is followed by a telegraphed lunge
+      enemy.volleyCount += 1;
+      if (enemy.phase === 2 && enemy.volleyCount % 2 === 0) {
+        enemy.lungeWindup = WARDEN_LUNGE_WINDUP;
+        enemy.lungeAngle = targetAngle;
+        cues.push('lunge_windup');
       }
     }
   } else if (enemy.type === 'boss_leviathan') {
     if (enemy.hp < enemy.maxHp * 0.45) enemy.phase = 2;
     enemy.shieldRot -= (enemy.phase === 2 ? 1.4 : 0.9) * dt;
     enemy.facing = targetAngle;
+
+    // Overdrive: hold position and sweep a beam through where the player was standing.
+    // Dash through it, outrun it, or keep the Helios Core in between.
+    const def = ENEMY_TYPES.boss_leviathan;
+    if (enemy.beamTelegraph > 0 || enemy.beamTimer > 0) {
+      if (enemy.beamTelegraph > 0) {
+        enemy.beamTelegraph -= dt;
+        if (enemy.beamTelegraph <= 0) {
+          enemy.beamTelegraph = 0;
+          enemy.beamTimer = def.beamDuration;
+          cues.push('beam_fire');
+        }
+      } else {
+        enemy.beamTimer = Math.max(0, enemy.beamTimer - dt);
+        enemy.beamAngle += (enemy.beamDir * def.beamSweep * dt) / def.beamDuration;
+      }
+      enemy.facing = enemy.beamAngle;
+      return { projectiles, leechDrain, spawned, cues };
+    }
+    if (enemy.phase === 2) {
+      enemy.beamCooldown -= dt;
+      if (enemy.beamCooldown <= 0) {
+        enemy.beamCooldown = def.beamCooldown;
+        enemy.beamTelegraph = def.beamTelegraph;
+        enemy.beamDir = -enemy.beamDir;
+        enemy.beamAngle = targetAngle - (enemy.beamDir * def.beamSweep) / 2;
+        cues.push('beam_charge');
+        return { projectiles, leechDrain, spawned, cues };
+      }
+    }
 
     enemy.vx = (toShip.x * 0.7 + Math.cos(enemy.shieldRot) * 0.6) * enemy.speed;
     enemy.vy = (toShip.y * 0.7 + Math.sin(enemy.shieldRot) * 0.6) * enemy.speed;
@@ -1210,7 +1613,7 @@ function stepEnemyAI(enemy, context, dt) {
   enemy.x = clamp(enemy.x, enemy.radius, arenaWidth - enemy.radius);
   enemy.y = clamp(enemy.y, enemy.radius, arenaHeight - enemy.radius);
 
-  return { projectiles, leechDrain, spawned };
+  return { projectiles, leechDrain, spawned, cues };
 }
 
 // --- src/upgrades.js ---
@@ -1326,7 +1729,7 @@ const UPGRADES = {
     maxRanks: 2,
     isKeystone: false,
     icon: '⤴',
-    desc: 'Pulse bolts ricochet up to +1 time toward another enemy within 210px.',
+    desc: 'Pulse bolts bounce to +1 more enemy within 210px per rank.',
   },
   executioner_optics: {
     id: 'executioner_optics',
@@ -1487,6 +1890,16 @@ function generateRandomSeedLabel() {
   return `${p}-${code}`;
 }
 
+// Waves 1-6 are the authored difficulty curve. From wave 7 enemies also hit harder and move faster,
+// so a run always ends: without this, HP scaling alone lets a skilled pilot survive forever.
+function getThreatLevel(waveNumber) {
+  const over = Math.max(0, Math.floor(waveNumber) - 6);
+  return {
+    damageMult: 1 + over * 0.14,
+    speedMult: Math.min(1.5, 1 + over * 0.03),
+  };
+}
+
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
 function buildWavePlan(waveNumber, rng = Math.random) {
   const wave = Math.max(1, Math.floor(waveNumber));
@@ -1637,6 +2050,8 @@ function createDefaultSave() {
     runs: 0,
     tetherKills: 0,
     solarCores: 0,
+    dailySeed: '',
+    dailyBest: 0,
     unlockedChassis: ['vanguard', 'scythe'],
     workshop: {
       hull: 0,
@@ -1648,6 +2063,7 @@ function createDefaultSave() {
       reduceShake: false,
       reduceFlash: false,
       muted: false,
+      musicOff: false,
     },
   };
 }
@@ -1688,6 +2104,8 @@ function loadSave(storageLike = undefined) {
       runs: Number.isFinite(parsed.r) ? Math.max(0, Math.floor(parsed.r)) : 0,
       tetherKills: Number.isFinite(parsed.tk) ? Math.max(0, Math.floor(parsed.tk)) : 0,
       solarCores: Number.isFinite(parsed.sc) ? Math.max(0, Math.floor(parsed.sc)) : 0,
+      dailySeed: typeof parsed.d === 'string' && /^DAILY-\d{4}-\d\d-\d\d$/.test(parsed.d) ? parsed.d : '',
+      dailyBest: Number.isFinite(parsed.db) ? Math.max(0, Math.floor(parsed.db)) : 0,
       unlockedChassis: [...unlocked],
       workshop: {
         hull: Math.min(4, Math.max(0, Math.floor(w.h || 0))),
@@ -1699,6 +2117,7 @@ function loadSave(storageLike = undefined) {
         reduceShake: Boolean(s.rs),
         reduceFlash: Boolean(s.rf),
         muted: Boolean(s.m),
+        musicOff: Boolean(s.mo),
       },
     };
   } catch (_) {
@@ -1716,6 +2135,8 @@ function writeSave(saveData, storageLike = undefined) {
       r: Math.floor(saveData.runs || 0),
       tk: Math.floor(saveData.tetherKills || 0),
       sc: Math.floor(saveData.solarCores || 0),
+      d: saveData.dailySeed || '',
+      db: Math.floor(saveData.dailyBest || 0),
       u: Array.isArray(saveData.unlockedChassis) ? saveData.unlockedChassis : ['vanguard', 'scythe'],
       w: {
         h: saveData.workshop?.hull || 0,
@@ -1727,6 +2148,7 @@ function writeSave(saveData, storageLike = undefined) {
         rs: saveData.settings?.reduceShake ? 1 : 0,
         rf: saveData.settings?.reduceFlash ? 1 : 0,
         m: saveData.settings?.muted ? 1 : 0,
+        mo: saveData.settings?.musicOff ? 1 : 0,
       },
     };
     const serialized = JSON.stringify(compact);
@@ -1772,9 +2194,15 @@ function purchaseWorkshopUpgrade(saveData, key) {
   }
   return { ok: true, save: next };
 }
-function recordRunResult(saveData, { score, wave, tetherKills }) {
+
+/**
+ * Banks a finished run. `aborted` runs keep what they earned but get no consolation minimum, so
+ * starting and quitting in a loop pays nothing. `today` is the current daily seed: only runs on
+ * that seed count toward the daily best.
+ */
+function recordRunResult(saveData, { score, wave, tetherKills, seed = '', today = '', aborted = false }) {
   const next = structuredClone(saveData);
-  const earnedCores = Math.max(4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
+  const earnedCores = Math.max(aborted ? 0 : 4, Math.floor(score / 85) + Math.max(0, wave - 1) * 6);
   const unlockedNow = [];
 
   next.runs += 1;
@@ -1782,6 +2210,11 @@ function recordRunResult(saveData, { score, wave, tetherKills }) {
   next.bestWave = Math.max(next.bestWave, Math.floor(wave));
   next.tetherKills += Math.floor(tetherKills || 0);
   next.solarCores += earnedCores;
+
+  if (seed && seed === today) {
+    next.dailyBest = next.dailySeed === today ? Math.max(next.dailyBest, Math.floor(score)) : Math.floor(score);
+    next.dailySeed = today;
+  }
 
   if (wave >= 3 && !next.unlockedChassis.includes('bastion')) {
     next.unlockedChassis.push('bastion');
@@ -1805,6 +2238,8 @@ function createGame(options = {}) {
   let save = loadSave(storage);
   let roundEndSent = false;
   let draftRng = Math.random;
+  let lootRng = Math.random;
+  let lastHeatZone = 'cold';
   let lastTuningKey = '';
 
   const state = {
@@ -1958,6 +2393,17 @@ function createGame(options = {}) {
     state.reactor.minVentHeat = next.minVentHeat;
   }
 
+  // Every enemy joins the fight through here so splitter shards and boss pods scale like the rest
+  function addEnemies(list) {
+    const threat = getThreatLevel(state.wave);
+    for (const e of list) {
+      e.damageMult = threat.damageMult;
+      e.contactDamage = Math.round(e.contactDamage * threat.damageMult);
+      if (!e.isBoss) e.speed *= threat.speedMult;
+      state.enemies.push(e);
+    }
+  }
+
   function loadWave(waveNum) {
     state.wave = waveNum;
     state.waveElapsed = 0;
@@ -1974,6 +2420,8 @@ function createGame(options = {}) {
     state.chassisId = chosenId;
     state.seed = opts.seed || generateRandomSeedLabel();
     draftRng = createSeededRng(`${state.seed}:draft`);
+    lootRng = createSeededRng(`${state.seed}:loot`);
+    lastHeatZone = 'cold';
     roundEndSent = false;
 
     state.mode = 'playing';
@@ -2084,13 +2532,13 @@ function createGame(options = {}) {
       state.pickups.push({
         x: enemy.x,
         y: enemy.y,
-        vx: (Math.random() - 0.5) * 50,
-        vy: (Math.random() - 0.5) * 50,
+        vx: (lootRng() - 0.5) * 50,
+        vy: (lootRng() - 0.5) * 50,
         value: fluxValue,
       });
 
       if (res.spawned.length > 0) {
-        state.enemies.push(...res.spawned);
+        addEnemies(res.spawned);
       }
 
       // Volatile elite explodes outward into a 95px chain-blast damaging nearby enemies
@@ -2182,7 +2630,7 @@ function createGame(options = {}) {
     }
   }
 
-  function enterGameOver() {
+  function enterGameOver({ aborted = false } = {}) {
     if (state.mode === 'gameover') return;
     state.mode = 'gameover';
 
@@ -2190,7 +2638,11 @@ function createGame(options = {}) {
       score: state.score,
       wave: state.wave,
       tetherKills: state.tetherKills,
+      seed: state.seed,
+      today: getDailySeedString(),
+      aborted,
     });
+    const isNewBest = Math.floor(state.score) > save.bestScore;
     save = recorded.save;
     writeSave(save, storage);
 
@@ -2201,6 +2653,10 @@ function createGame(options = {}) {
       tetherKills: state.tetherKills,
       cleanSevers: state.cleanSevers,
       seed: state.seed,
+      chassisId: state.chassisId,
+      seconds: state.time,
+      aborted,
+      isNewBest,
       killedBy: state.killedBy,
       earnedCores: recorded.earnedCores,
       unlockedNow: recorded.unlockedNow,
@@ -2329,6 +2785,14 @@ function createGame(options = {}) {
     return true;
   }
 
+  /** Ends a run early but banks its score and Solar Cores. */
+  function abandonRun() {
+    if (state.mode !== 'paused' && state.mode !== 'playing') return false;
+    state.killedBy = 'Recalled to hangar';
+    enterGameOver({ aborted: true });
+    return true;
+  }
+
   function togglePause() {
     if (state.mode === 'playing') {
       state.mode = 'paused';
@@ -2363,13 +2827,14 @@ function createGame(options = {}) {
       state.shakeTime += unscaledDt * 32;
     }
 
+    const particleDrag = Math.pow(0.94, unscaledDt * 60);
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.ttl -= unscaledDt;
       p.x += p.vx * unscaledDt;
       p.y += p.vy * unscaledDt;
-      p.vx *= 0.94;
-      p.vy *= 0.94;
+      p.vx *= particleDrag;
+      p.vy *= particleDrag;
       if (p.ttl <= 0) state.particles.splice(i, 1);
     }
     for (let i = state.rings.length - 1; i >= 0; i--) {
@@ -2536,26 +3001,34 @@ function createGame(options = {}) {
     const isSlamActive = wasRecalling || core.mode === 'recalling';
 
     // 7. Firing Pulse Cannon + Reactor step
-    const wantsFire = Boolean(input.fire || ship.autoFire);
+    const assistFire =
+      Boolean(input.assistFire || ship.autoFire) &&
+      state.enemies.length > 0 &&
+      canAssistFire(state.reactor, state.stats.heatPerShot);
+    const wantsFire = Boolean(input.fire) || assistFire;
     if (wantsFire && ship.fireTimer <= 0 && !state.reactor.overheated) {
       const interval = state.stats.fireInterval / Math.max(0.5, mults.fireRateMult);
       ship.fireTimer = interval;
       firePulseCannon();
     }
     stepReactor(state.reactor, dt);
+    const heatZone = getHeatZone(state.reactor);
+    if (heatZone === 'critical' && lastHeatZone !== 'critical') emit('heat_critical', {});
+    lastHeatZone = heatZone;
 
     // 8. Wave Director spawns
     state.waveElapsed += dt;
-    const spawnRng = createSeededRng(`${state.seed}:spawn:${state.wave}:${Math.floor(state.waveElapsed * 100)}`);
     for (let i = state.pendingSpawns.length - 1; i >= 0; i--) {
       if (state.waveElapsed >= state.pendingSpawns[i].delay) {
         const sp = state.pendingSpawns[i];
         state.pendingSpawns.splice(i, 1);
+        // Seeded per spawn, not per moment, so every frame rate gets the same entry points
+        const spawnRng = createSeededRng(`${state.seed}:spawn:${state.wave}:${state.pendingSpawns.length}`);
         const pos = sp.type.startsWith('boss_')
-          ? { x: ARENA_WIDTH * 0.5, y: 92 }
+          ? { x: ARENA_WIDTH * 0.5, y: ship.y < ARENA_HEIGHT * 0.45 ? ARENA_HEIGHT - 150 : 180 } // clear of the HUD and the player
           : pickSafePerimeterSpawn(ship, ARENA_WIDTH, ARENA_HEIGHT, spawnRng);
         const enemy = createEnemy(sp.type, pos.x, pos.y, sp.scale || 1, sp.elite);
-        state.enemies.push(enemy);
+        addEnemies([enemy]);
         addRing(pos.x, pos.y, enemy.isBoss ? 110 : 38, enemy.color, 0.3);
       }
     }
@@ -2727,10 +3200,14 @@ function createGame(options = {}) {
         dt
       );
       if (aiOut.projectiles.length > 0) {
+        for (const p of aiOut.projectiles) p.damage = Math.round(p.damage * (e.damageMult || 1));
         state.enemyProjectiles.push(...aiOut.projectiles);
       }
-      if (aiOut.spawned && aiOut.spawned.length > 0) {
-        state.enemies.push(...aiOut.spawned);
+      addEnemies(aiOut.spawned);
+      for (const cue of aiOut.cues) emit(cue, {});
+      if (beamHitsCircle(e, core, ship.x, ship.y, ship.radius)) {
+        damagePlayer(Math.round(ENEMY_TYPES.boss_leviathan.beamDamage * (e.damageMult || 1)), 'Chrono Leviathan Beam');
+        if (state.mode === 'gameover') return;
       }
       if (aiOut.leechDrain > 0) {
         if (ship.shield > 0) {
@@ -2788,8 +3265,9 @@ function createGame(options = {}) {
           pk.vy = toCore.y * 210;
         }
       } else {
-        pk.vx = (pk.vx || 0) * 0.92;
-        pk.vy = (pk.vy || 0) * 0.92;
+        const drag = Math.pow(0.92, dt * 60);
+        pk.vx = (pk.vx || 0) * drag;
+        pk.vy = (pk.vy || 0) * drag;
       }
       pk.x = clamp(pk.x + (pk.vx || 0) * dt, 16, ARENA_WIDTH - 16);
       pk.y = clamp(pk.y + (pk.vy || 0) * dt, 16, ARENA_HEIGHT - 16);
@@ -2827,6 +3305,7 @@ function createGame(options = {}) {
         if (state.stats.waveHealBonus > 0) {
           ship.hp = Math.min(ship.maxHp, ship.hp + state.stats.waveHealBonus);
         }
+        emit('wave_clear', { wave: state.wave });
         loadWave(state.wave + 1);
       }
     }
@@ -2839,6 +3318,7 @@ function createGame(options = {}) {
     step,
     selectUpgrade,
     togglePause,
+    abandonRun,
     buyWorkshop,
     updateSettings,
     recomputeStats,
@@ -2855,6 +3335,8 @@ function createAudioEngine(initialMuted = false) {
   let musicDuckGain = null;
   let sfxGain = null;
   let muted = Boolean(initialMuted);
+  let musicOff = false;
+  let noiseBuffer = null;
   let musicVolume = 0.55;
   let sfxVolume = 0.78;
   let stepIndex = 0;
@@ -2904,7 +3386,7 @@ function createAudioEngine(initialMuted = false) {
     const now = ctx.currentTime;
     masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, now, 0.015);
     // Squared slider-to-gain curve (per audio-design skill)
-    musicGain.gain.setTargetAtTime(musicVolume * musicVolume * 0.42, now, 0.02);
+    musicGain.gain.setTargetAtTime(musicOff ? 0 : musicVolume * musicVolume * 0.42, now, 0.02);
     sfxGain.gain.setTargetAtTime(sfxVolume * sfxVolume * 0.7, now, 0.02);
   }
 
@@ -2955,15 +3437,15 @@ function createAudioEngine(initialMuted = false) {
     const audio = ensureContext();
     if (!audio || muted) return;
 
-    const sampleCount = Math.max(1, Math.floor(audio.sampleRate * duration));
-    const buffer = audio.createBuffer(1, sampleCount, audio.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (!noiseBuffer) {
+      // One second of noise, made once; each hit plays a random slice of it
+      noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
 
     const src = audio.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = noiseBuffer;
 
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
@@ -2978,9 +3460,11 @@ function createAudioEngine(initialMuted = false) {
     src.connect(filter);
     filter.connect(env);
     env.connect(sfxGain);
-    src.start(now);
+    src.start(now, Math.random() * Math.max(0, 1 - duration - 0.02));
     src.stop(now + duration + 0.02);
   }
+
+  const later = (delay) => (ctx ? ctx.currentTime + delay : 0);
 
   function handleGameEvent(type, detail = {}) {
     if (muted) return;
@@ -3004,6 +3488,35 @@ function createAudioEngine(initialMuted = false) {
         duckMusic(-8, 0.45);
         playTone({ freq: 240, endFreq: 85, type: 'sawtooth', duration: 0.36, gain: 0.26, pitchJitter: 0.02 });
         playNoise({ duration: 0.25, gain: 0.2, filterFreq: 750 });
+        break;
+      case 'heat_critical':
+        for (const delay of [0, 0.12]) {
+          playTone({ freq: 740, endFreq: 740, type: 'square', duration: 0.07, gain: 0.11, pitchJitter: 0, when: later(delay) });
+        }
+        break;
+      case 'sniper_charge':
+        playTone({ freq: 520, endFreq: 1500, type: 'sine', duration: 0.9, gain: 0.07, pitchJitter: 0.03 });
+        break;
+      case 'lunge_windup':
+        playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'beam_charge':
+        duckMusic(-8, 0.6);
+        playTone({ freq: 110, endFreq: 880, type: 'sawtooth', duration: 0.92, gain: 0.16, pitchJitter: 0 });
+        break;
+      case 'beam_fire':
+        playTone({ freq: 160, endFreq: 95, type: 'sawtooth', duration: 1.5, gain: 0.22, pitchJitter: 0 });
+        playNoise({ duration: 0.9, gain: 0.14, filterFreq: 1800 });
+        break;
+      case 'wave_start':
+        if (detail.isBossWave) {
+          duckMusic(-8, 0.6);
+          for (const delay of [0, 0.28]) {
+            playTone({ freq: 196, endFreq: 147, type: 'sawtooth', duration: 0.24, gain: 0.22, pitchJitter: 0, when: later(delay) });
+          }
+        } else {
+          playTone({ freq: 330, endFreq: 440, type: 'triangle', duration: 0.16, gain: 0.13, pitchJitter: 0 });
+        }
         break;
       case 'weapon_jammed':
         playTone({ freq: 130, endFreq: 110, type: 'square', duration: 0.06, gain: 0.1, pitchJitter: 0.02 });
@@ -3092,15 +3605,21 @@ function createAudioEngine(initialMuted = false) {
   }
 
   // Adaptive 124 BPM synth pulse (layer 1: sub-bass groove; layer 2: overclock shimmer arp; layer 3: boss accent)
-  const BASS_NOTES = [110, 110, 130.81, 110, 146.83, 130.81, 98, 98];
-  const ARP_NOTES = [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25];
+  // Four two-bar phrases (Am, F, C, G) so a ten-minute run doesn't sit on one bar
+  const PHRASES = [
+    { bass: [110, 110, 130.81, 110, 146.83, 130.81, 98, 98], arp: [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25] },
+    { bass: [87.31, 87.31, 110, 87.31, 130.81, 110, 87.31, 98], arp: [440, 523.25, 698.46, 523.25, 698.46, 880, 698.46, 523.25] },
+    { bass: [130.81, 130.81, 98, 130.81, 164.81, 130.81, 98, 98], arp: [392, 523.25, 659.25, 523.25, 659.25, 783.99, 659.25, 523.25] },
+    { bass: [98, 98, 123.47, 98, 146.83, 123.47, 98, 98], arp: [392, 493.88, 587.33, 493.88, 587.33, 783.99, 587.33, 493.88] },
+  ];
   const STEP_SEC = 60 / 124 / 2; // 8th notes at 124 BPM
 
   function scheduleMusic() {
-    if (!ctx || muted || !musicState.playing) return;
+    if (!ctx || muted || musicOff || !musicState.playing) return;
     while (nextNoteTime < ctx.currentTime + 0.16) {
       const idx = stepIndex % 8;
-      const bassFreq = musicState.isBoss ? BASS_NOTES[idx] * 0.89 : BASS_NOTES[idx];
+      const phrase = PHRASES[Math.floor(stepIndex / 16) % PHRASES.length];
+      const bassFreq = musicState.isBoss ? PHRASES[0].bass[idx] * 0.89 : phrase.bass[idx];
       playTone({
         freq: bassFreq,
         endFreq: bassFreq * 0.98,
@@ -3114,8 +3633,8 @@ function createAudioEngine(initialMuted = false) {
 
       if (musicState.zone === 'overclock' || musicState.zone === 'critical') {
         playTone({
-          freq: ARP_NOTES[idx],
-          endFreq: ARP_NOTES[idx],
+          freq: phrase.arp[idx],
+          endFreq: phrase.arp[idx],
           type: 'sine',
           duration: STEP_SEC * 0.48,
           gain: musicState.zone === 'critical' ? 0.11 : 0.08,
@@ -3158,6 +3677,11 @@ function createAudioEngine(initialMuted = false) {
     return muted;
   }
 
+  function setMusicOff(off) {
+    musicOff = Boolean(off);
+    applyVolumes();
+  }
+
   function unlock() {
     ensureContext();
   }
@@ -3167,6 +3691,7 @@ function createAudioEngine(initialMuted = false) {
     handleGameEvent,
     syncMusicState,
     setMuted,
+    setMusicOff,
     isMuted: () => muted,
   };
 }
@@ -3181,6 +3706,16 @@ const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
 }));
 function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  let pixelScale = 1;
+
+  // The game always draws in 1280x720 units; a sharper backing canvas only changes how crisp that looks
+  function setPixelScale(scale) {
+    const next = Math.max(1, Math.min(2, scale || 1));
+    if (Math.abs(next - pixelScale) < 0.01) return;
+    pixelScale = next;
+    canvas.width = Math.round(ARENA_WIDTH * next);
+    canvas.height = Math.round(ARENA_HEIGHT * next);
+  }
 
   function drawGravityGrid(state, settings) {
     const core = state.core;
@@ -3237,7 +3772,7 @@ function createRenderer(canvas) {
 
   function drawTetherAndCore(state, mults, settings) {
     const { ship, core } = state;
-    const beamWidth = mults.tetherRadius + state.stats.tetherExtraWidth;
+    const beamWidth = (mults.tetherRadius + state.stats.tetherExtraWidth) * (1 + state.reactor.heat / 160); // thickness grows with heat
 
     let outerColor = 'rgba(56, 189, 248, 0.35)';
     let midColor = '#38bdf8';
@@ -3468,6 +4003,46 @@ function createRenderer(canvas) {
         ctx.setLineDash([]);
       }
 
+      // Warden lunge: the lane it is about to charge down
+      if (e.type === 'boss_warden' && e.lungeWindup > 0) {
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.3)';
+        ctx.lineWidth = e.radius * 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.lungeAngle) * 200, e.y + Math.sin(e.lungeAngle) * 200);
+        ctx.stroke();
+      }
+
+      // Leviathan beam: dashed while charging, solid while it burns
+      if (e.type === 'boss_leviathan' && (e.beamTelegraph > 0 || e.beamTimer > 0)) {
+        const seg = getBeamSegment(e, state.core);
+        const line = (width, color) => {
+          ctx.lineWidth = width;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+        };
+        if (e.beamTimer > 0) {
+          line(34, 'rgba(249, 115, 22, 0.28)');
+          line(18, '#fb923c');
+          line(6, '#fff7ed');
+        } else {
+          // Shade the whole wedge the beam will cross, so there is time to pick a side
+          const sweep = e.beamDir * ENEMY_TYPES.boss_leviathan.beamSweep;
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.1)';
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.arc(e.x, e.y, 1500, e.beamAngle, e.beamAngle + sweep, sweep < 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.setLineDash([14, 10]);
+          line(3, '#fdba74');
+          ctx.setLineDash([]);
+        }
+      }
+
       // Leech drain tether to Core
       if (e.type === 'leech' && e.latched) {
         ctx.strokeStyle = '#a3e635';
@@ -3686,157 +4261,130 @@ function createRenderer(canvas) {
     }
   }
 
-  function drawCanvasHud(state, mults, pointer, muted) {
+  function drawHudPanel(x, y, w, h, stroke, lineWidth = 1.2) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawHudBar(x, y, w, h, ratio, color) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w * Math.max(0, Math.min(1, ratio)), h);
+  }
+
+  function drawHudText(text, x, y, size, color, align = 'left') {
+    ctx.font = `700 ${size}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+  }
+
+  // `touch` draws the same readouts larger and with fewer words, since a phone shows the arena at about half size
+  function drawCanvasHud(state, mults, pointer, muted, touch) {
     if (state.mode === 'title') return;
 
     ctx.save();
-    // Safe-area inset HUD (20px margin, >= 18px primary readouts, color + icon + label)
     const pad = 20;
+    const { ship, reactor } = state;
+    const quiet = 'rgba(148, 163, 184, 0.25)';
+    const panelH = touch ? 78 : 64;
 
     // --- TOP LEFT: HULL & SHIELD ---
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(pad, 14, 260, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    const hpRatio = Math.max(0, state.ship.hp / Math.max(1, state.ship.maxHp));
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.fillRect(pad + 12, 24, 236, 18);
-    ctx.fillStyle = hpRatio < 0.3 ? '#f43f5e' : '#22c55e';
-    ctx.fillRect(pad + 12, 24, 236 * hpRatio, 18);
-
-    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'left';
-    ctx.fillText(`✚ HULL  ${Math.ceil(state.ship.hp)} / ${state.ship.maxHp}`, pad + 18, 37);
-
-    const shRatio = Math.max(0, state.ship.shield / Math.max(1, state.ship.maxShield));
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.fillRect(pad + 12, 49, 236, 16);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(pad + 12, 49, 236 * shRatio, 16);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`🛡 AEGIS  ${Math.floor(state.ship.shield)} / ${state.ship.maxShield}`, pad + 18, 61);
+    drawHudPanel(pad, 14, 260, panelH, quiet);
+    const hpRatio = ship.hp / Math.max(1, ship.maxHp);
+    const shRatio = ship.shield / Math.max(1, ship.maxShield);
+    const hpColor = hpRatio < 0.3 ? '#e11d48' : '#15803d';
+    const hpText = `${Math.ceil(ship.hp)} / ${ship.maxHp}`;
+    const shText = `${Math.floor(ship.shield)} / ${ship.maxShield}`;
+    if (touch) {
+      drawHudBar(pad + 10, 22, 240, 34, hpRatio, hpColor);
+      drawHudText(`✚ ${hpText}`, pad + 18, 48, 26, '#f8fafc');
+      drawHudBar(pad + 10, 60, 240, 25, shRatio, '#0369a1');
+      drawHudText(`🛡 ${shText}`, pad + 18, 80, 21, '#e0f2fe');
+    } else {
+      drawHudBar(pad + 12, 24, 236, 18, hpRatio, hpColor);
+      drawHudText(`✚ HULL  ${hpText}`, pad + 18, 38, 13, '#f8fafc');
+      drawHudBar(pad + 12, 49, 236, 16, shRatio, '#0369a1');
+      drawHudText(`🛡 AEGIS  ${shText}`, pad + 18, 61, 12, '#e0f2fe');
+    }
 
     // --- TOP CENTER: THERMAL REACTOR GAUGE ---
-    const rx = ARENA_WIDTH * 0.5 - 210;
     const rw = 420;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.strokeStyle =
-      mults.zone === 'overclock'
-        ? 'rgba(250, 204, 21, 0.7)'
-        : mults.zone === 'critical' || mults.zone === 'overheated'
-        ? 'rgba(244, 63, 94, 0.8)'
-        : 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(rx, 14, rw, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
+    const rx = ARENA_WIDTH * 0.5 - rw / 2;
+    const hot = mults.zone === 'critical' || mults.zone === 'overheated';
+    drawHudPanel(
+      rx, 14, rw, panelH,
+      mults.zone === 'overclock' ? 'rgba(250, 204, 21, 0.7)' : hot ? 'rgba(244, 63, 94, 0.8)' : quiet,
+      1.6
+    );
     const barX = rx + 16;
     const barW = rw - 32;
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(barX, 42, barW, 18);
+    const barY = touch ? 54 : 42;
+    const barH = touch ? 26 : 18;
+    const heatColor = { overheated: '#94a3b8', critical: '#f43f5e', overclock: '#facc15', cold: '#38bdf8' }[mults.zone];
+    drawHudBar(barX, barY, barW, barH, reactor.heat / 100, heatColor);
 
-    // Highlight Overclock sweet-spot band on gauge background
-    const ocStart = barX + (state.reactor.overclockMin / 100) * barW;
-    const ocWidth = ((state.reactor.overclockMax + 1 - state.reactor.overclockMin) / 100) * barW;
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-    ctx.fillRect(ocStart, 40, ocWidth, 22);
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
-    ctx.strokeRect(ocStart, 40, ocWidth, 22);
+    // Outline the Overclock band on top of the fill so the target stays visible at any heat
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(
+      barX + (reactor.overclockMin / 100) * barW,
+      barY - 2,
+      ((reactor.overclockMax + 1 - reactor.overclockMin) / 100) * barW,
+      barH + 4
+    );
 
-    // Heat fill
-    const heatColor =
-      mults.zone === 'overheated'
-        ? '#94a3b8'
-        : mults.zone === 'critical'
-        ? '#f43f5e'
-        : mults.zone === 'overclock'
-        ? '#facc15'
-        : '#38bdf8';
-    ctx.fillStyle = heatColor;
-    ctx.fillRect(barX, 42, barW * (state.reactor.heat / 100), 18);
-
+    const ventReady = !reactor.overheated && reactor.heat >= reactor.minVentHeat;
+    const key = touch ? '' : ' [R]';
     const zoneLabel =
       mults.zone === 'overheated'
-        ? `🔥 LOCKOUT (${state.reactor.lockoutTimer.toFixed(1)}s)`
+        ? `🔥 LOCKOUT ${reactor.lockoutTimer.toFixed(1)}s`
         : mults.zone === 'critical'
-        ? '⚠ CRITICAL — PRESS [R / V] TO NOVA VENT!'
+        ? `⚠ CRITICAL — VENT NOW${key}`
         : mults.zone === 'overclock'
-        ? state.reactor.heat >= state.reactor.minVentHeat
-          ? '⚡ OVERCLOCK (1.5x FLUX) — [R / V] NOVA VENT READY'
-          : '⚡ OVERCLOCK ZONE (1.5x FLUX & +65% TETHER)'
-        : '❄ REACTOR COLD';
-
-    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = heatColor === '#38bdf8' ? '#e2e8f0' : heatColor;
-    ctx.textAlign = 'left';
-    ctx.fillText(zoneLabel, barX, 33);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(`${Math.round(state.reactor.heat)}%`, barX + barW, 33);
+        ? touch
+          ? ventReady ? '⚡ VENT READY' : '⚡ OVERCLOCK'
+          : ventReady ? '⚡ OVERCLOCK 1.5× FLUX — VENT READY [R]' : '⚡ OVERCLOCK — 1.5× FLUX, +65% TETHER'
+        : touch ? '❄ COLD' : '❄ REACTOR COLD';
+    const labelY = touch ? 44 : 33;
+    drawHudText(zoneLabel, barX, labelY, touch ? 24 : 13, mults.zone === 'cold' ? '#e2e8f0' : heatColor);
+    drawHudText(`${Math.round(reactor.heat)}%`, barX + barW, labelY, touch ? 24 : 13, '#f8fafc', 'right');
 
     // --- TOP RIGHT: SCORE, WAVE & FLUX LEVEL ---
     const tx = ARENA_WIDTH - pad - 270;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(tx, 14, 270, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#facc15';
-    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${state.score.toLocaleString()} PTS`, tx + 14, 36);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`WAVE ${state.wave}  •  LVL ${state.level}`, tx + 256, 35);
-
-    const fluxRatio = Math.min(1, state.flux / Math.max(1, state.nextLevelFlux));
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(tx + 14, 49, 242, 14);
-    ctx.fillStyle = '#a855f7';
-    ctx.fillRect(tx + 14, 49, 242 * fluxRatio, 14);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f3e8ff';
-    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`FLUX ${state.flux} / ${state.nextLevelFlux}`, tx + 135, 60);
+    drawHudPanel(tx, 14, 270, panelH, quiet);
+    const fluxRatio = state.flux / Math.max(1, state.nextLevelFlux);
+    if (touch) {
+      drawHudText(state.score.toLocaleString(), tx + 12, 46, 26, '#facc15');
+      drawHudText(`W${state.wave}`, tx + 258, 46, 26, '#cbd5e1', 'right');
+      drawHudBar(tx + 12, 58, 246, 25, fluxRatio, '#7e22ce');
+      drawHudText(`LEVEL ${state.level}`, tx + 135, 78, 20, '#f3e8ff', 'center');
+    } else {
+      drawHudText(`${state.score.toLocaleString()} PTS`, tx + 14, 36, 18, '#facc15');
+      drawHudText(`WAVE ${state.wave}  •  LVL ${state.level}`, tx + 256, 35, 14, '#cbd5e1', 'right');
+      drawHudBar(tx + 14, 49, 242, 14, fluxRatio, '#7e22ce');
+      drawHudText(`FLUX ${state.flux} / ${state.nextLevelFlux}`, tx + 135, 60, 11, '#f3e8ff', 'center');
+    }
 
     // --- BOSS HEALTH BAR ---
     const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);
     if (activeBoss) {
-      const bx = ARENA_WIDTH * 0.5 - 240;
       const bw = 480;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = activeBoss.color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(bx, 86, bw, 32, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(bx + 10, 102, bw - 20, 10);
-      ctx.fillStyle = activeBoss.color;
-      ctx.fillRect(bx + 10, 102, (bw - 20) * (activeBoss.hp / activeBoss.maxHp), 10);
-
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        `☠ ${activeBoss.name.toUpperCase()} ${activeBoss.phase === 2 ? '[OVERDRIVE]' : ''} — ${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`,
-        ARENA_WIDTH * 0.5,
-        98
+      const bx = ARENA_WIDTH * 0.5 - bw / 2;
+      const by = 14 + panelH + 8;
+      const bh = touch ? 44 : 34;
+      drawHudPanel(bx, by, bw, bh, activeBoss.color, 1.6);
+      drawHudBar(bx + 10, by + bh - 15, bw - 20, 10, activeBoss.hp / activeBoss.maxHp, activeBoss.color);
+      const phase = activeBoss.phase === 2 ? ' — OVERDRIVE' : '';
+      drawHudText(
+        `☠ ${activeBoss.name.toUpperCase()}${phase}`,
+        ARENA_WIDTH * 0.5, by + (touch ? 24 : 14), touch ? 21 : 12, '#f8fafc', 'center'
       );
     }
 
@@ -3845,20 +4393,19 @@ function createRenderer(canvas) {
       const alpha = Math.min(1, state.waveBannerTimer * 1.2);
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
-      ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+      ctx.font = touch ? '800 44px "Segoe UI", system-ui, sans-serif' : '800 28px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = state.isBossWave ? '#f43f5e' : '#38bdf8';
       ctx.fillText(
         state.isBossWave ? `⚠ SECTOR BOSS — WAVE ${state.wave}` : `WAVE ${state.wave}`,
         ARENA_WIDTH * 0.5,
-        152
+        touch ? 190 : 166
       );
       ctx.globalAlpha = 1;
     }
 
-    // --- BOTTOM ABILITY BAR ---
+    // --- BOTTOM ABILITY BAR --- (on touch the on-screen buttons show this state themselves)
     const dashReady = state.ship.dashCooldownTimer <= 0;
-    const ventReady = !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat;
-    const pills = [
+    const pills = touch ? [] : [
       {
         label: dashReady ? '💨 DASH [SHIFT / RMB]' : `💨 DASH ${state.ship.dashCooldownTimer.toFixed(1)}s`,
         ready: dashReady,
@@ -3930,10 +4477,12 @@ function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function render(game, pointer, muted) {
+  function render(game, pointer, muted, touch = false) {
     const { state } = game;
     const settings = game.getSave().settings;
     const mults = getReactorMultipliers(state.reactor);
+
+    ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
     // Background gradient
     const bg = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
@@ -3958,10 +4507,128 @@ function createRenderer(canvas) {
 
     ctx.restore();
 
-    drawCanvasHud(state, mults, pointer, muted);
+    drawCanvasHud(state, mults, pointer, muted, touch);
+
+    // Screen-edge heat warning: readable with sound muted, no number needed.
+    if (mults.zone === 'overclock' || mults.zone === 'critical' || mults.zone === 'overheated') {
+      const crit = mults.zone !== 'overclock';
+      const pulse = crit && !settings?.reduceFlash ? 0.55 + 0.45 * Math.sin(state.time * 9) : 0.8;
+      ctx.save();
+      ctx.strokeStyle = crit ? `rgba(244,63,94,${0.75 * pulse})` : 'rgba(250,204,21,0.55)';
+      ctx.lineWidth = 4 + (state.reactor.heat / 100) * 14;
+      ctx.strokeRect(0, 0, ARENA_WIDTH, ARENA_HEIGHT);
+      ctx.restore();
+    }
   }
 
-  return { render };
+  return { render, setPixelScale };
+}
+
+// --- src/gamepad.js ---
+// Standard-mapping gamepad -> game input. Pure, so it can be tested without a controller.
+const PAD_BUTTONS = {
+  confirm: 0, // A / Cross
+  back: 1, // B / Circle
+  vent: 2, // X / Square
+  ventAlt: 3, // Y / Triangle
+  dash: 4, // LB
+  anchor: 5, // RB
+  dashAlt: 6, // LT
+  fire: 7, // RT
+  pause: 9, // Start
+  up: 12,
+  down: 13,
+  left: 14,
+  right: 15,
+};
+
+function deadzone(x = 0, y = 0, inner = 0.2) {
+  const len = Math.hypot(x, y);
+  if (len < inner) return { x: 0, y: 0 };
+  const scaled = Math.min(1, (len - inner) / (1 - inner));
+  return { x: (x / len) * scaled, y: (y / len) * scaled };
+}
+
+/**
+ * @param pad A Gamepad (or anything with `axes` and `buttons`)
+ * @param held The `held` value returned last frame, so presses fire once per push
+ */
+function readGamepad(pad, held = {}) {
+  const down = (name) => Boolean(pad.buttons[PAD_BUTTONS[name]]?.pressed);
+  const move = deadzone(pad.axes[0], pad.axes[1]);
+  const aim = deadzone(pad.axes[2], pad.axes[3], 0.3);
+  const stickNav = (a) => (a > 0.6 ? 1 : a < -0.6 ? -1 : 0);
+
+  const next = {
+    confirm: down('confirm'),
+    back: down('back'),
+    dash: down('dash') || down('dashAlt') || down('confirm'),
+    anchor: down('anchor'),
+    vent: down('vent') || down('ventAlt'),
+    pause: down('pause'),
+    navNext: down('right') || down('down') || stickNav(move.x) > 0 || stickNav(move.y) > 0,
+    navPrev: down('left') || down('up') || stickNav(move.x) < 0 || stickNav(move.y) < 0,
+  };
+  const pressed = {};
+  for (const key of Object.keys(next)) pressed[key] = next[key] && !held[key];
+
+  const aiming = aim.x !== 0 || aim.y !== 0;
+  return {
+    moveX: move.x,
+    moveY: move.y,
+    aimX: aim.x,
+    aimY: aim.y,
+    aiming,
+    // Twin-stick convention: pushing the aim stick also fires
+    fire: down('fire') || aiming,
+    pressed,
+    held: next,
+    active: aiming || move.x !== 0 || move.y !== 0 || Object.values(next).some(Boolean) || down('fire'),
+  };
+}
+
+// --- src/session.js ---
+// Small pure helpers for the page around the game: seeds in links, shared results, tips, frame timing.
+const MAX_SIM_STEP = 1 / 60;
+
+/** Splits a slow frame into short steps so a phone at 20 FPS runs at full speed without tunnelling. */
+function splitFrame(dt) {
+  const steps = Math.max(1, Math.ceil(dt / MAX_SIM_STEP - 0.01));
+  return { steps, dt: dt / steps };
+}
+
+/** Reads a challenge seed from a link such as `?seed=SOLAR-1234`; anything else is ignored. */
+function parseSeedParam(search) {
+  const raw = (new URLSearchParams(search || '').get('seed') || '').trim().toUpperCase();
+  return /^[A-Z0-9-]{1,24}$/.test(raw) ? raw : '';
+}
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+function buildShareText(summary, chassisName, pageUrl = '') {
+  const lines = [
+    `☀ HELIOS TETHER — ${summary.seed}`,
+    `${summary.score.toLocaleString('en-US')} pts • Wave ${summary.wave} • ${formatDuration(summary.seconds)} • ${chassisName}`,
+  ];
+  if (pageUrl) lines.push(`Beat it: ${pageUrl}?seed=${encodeURIComponent(summary.seed)}`);
+  return lines.join('\n');
+}
+
+const TIPS = [
+  ['Lancer', 'Lancer shields only stop bolts from the front. Drag the tether across them, or anchor and slam from behind.'],
+  ['Sniper', 'A Sniper locks its aim just before firing. Dash sideways when the line turns white.'],
+  ['Leech', 'Leeches ride the Core. Anchor and Recall, or Nova Vent, to shake them off.'],
+  ['Beam', 'Your Core blocks the Leviathan beam. Keep it between you and the boss, or dash through.'],
+  ['Leviathan', 'Dashing drags the tether through spears and vaporizes them.'],
+  ['Warden', 'In overdrive the Warden shows a line before it lunges. Step off the line, then slam it.'],
+  ['Shard', 'Finish Splitters with the tether, a slam or a vent and they leave no shards.'],
+  ['Splitter', 'Finish Splitters with the tether, a slam or a vent and they leave no shards.'],
+  ['Swarmer', 'Swarmers chase in a line. Dash past them and let the tether sweep the pack.'],
+];
+function getDeathTip(killedBy = '') {
+  const match = TIPS.find(([key]) => killedBy.includes(key));
+  return match ? match[1] : 'Vent at 65% heat or more: it hits everything close and refills your shield.';
 }
 
 // --- src/main.js ---
@@ -3999,9 +4666,16 @@ const canvas = document.getElementById('game-canvas');
 const renderer = createRenderer(canvas);
 
 let selectedChassis = 'vanguard';
-let useDailySeed = false;
+// 'random' | 'daily' | 'challenge' (a seed that came in the link)
+const challengeSeed = parseSeedParam(window.location.search);
+let seedMode = challengeSeed ? 'challenge' : 'random';
 let workshopOpen = false;
 let lastOverlayKey = '';
+let overlayOpenedAt = 0;
+
+// A player mashing Space or DASH when a panel appears must not pick a module or skip the summary
+const OVERLAY_GUARD_MS = 400;
+const overlayReady = () => performance.now() - overlayOpenedAt >= OVERLAY_GUARD_MS;
 
 const audio = createAudioEngine(false);
 
@@ -4016,8 +4690,19 @@ const game = createGame({
   getTuning: () => window.MABLE_PARAMS || null,
 });
 
-// Sync persisted mute preference
+// Sync persisted audio preferences
 audio.setMuted(Boolean(game.getSave().settings?.muted));
+audio.setMusicOff(Boolean(game.getSave().settings?.musicOff));
+
+// First visit: start from the system's reduced-motion preference; the pause menu can change it later
+try {
+  const firstVisit = window.localStorage.getItem(SAVE_KEY) === null;
+  if (firstVisit && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    game.updateSettings({ reduceShake: true, reduceFlash: true });
+  }
+} catch (_) {
+  // Storage blocked: keep the defaults
+}
 
 // --- INPUT STATE ---
 const keys = new Set();
@@ -4049,7 +4734,7 @@ function updatePointerCoords(clientX, clientY, markActive = true) {
 window.addEventListener('pointerdown', (e) => {
   window.focus();
   audio.unlock();
-  if (e.target === canvas && game.state.mode === 'playing') {
+  if (e.target === canvas && e.pointerType !== 'touch' && game.state.mode === 'playing') {
     updatePointerCoords(e.clientX, e.clientY, true);
     if (e.button === 0) {
       pointer.down = true;
@@ -4062,6 +4747,8 @@ window.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch') return;
+  touch.active = false; // a real mouse takes over from touch controls on hybrid laptops
   if (game.state.mode === 'playing') {
     updatePointerCoords(e.clientX, e.clientY);
   }
@@ -4073,9 +4760,184 @@ window.addEventListener('pointerup', (e) => {
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// --- TOUCH CONTROLS: left-thumb joystick, right-thumb verbs, auto-aim/auto-fire ---
+const touch = { active: false, joyId: null, moveX: 0, moveY: 0 };
+const touchUi = document.getElementById('touch-ui');
+const joyZone = document.getElementById('joy-zone');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+
+function enableTouch() {
+  touch.active = true;
+}
+window.addEventListener('touchstart', enableTouch, { passive: true });
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) enableTouch();
+
+function moveJoystick(e) {
+  const base = joyBase.getBoundingClientRect();
+  let dx = (e.clientX - base.left) / (base.width / 2) - 1;
+  let dy = (e.clientY - base.top) / (base.height / 2) - 1;
+  const len = Math.hypot(dx, dy);
+  if (len > 1) {
+    dx /= len;
+    dy /= len;
+  }
+  const live = len >= 0.15;
+  touch.moveX = live ? dx : 0;
+  touch.moveY = live ? dy : 0;
+  joyKnob.style.transform = `translate(calc(-50% + ${dx * 32}px), calc(-50% + ${dy * 32}px))`;
+}
+
+function releaseJoystick() {
+  touch.joyId = null;
+  touch.moveX = 0;
+  touch.moveY = 0;
+  joyKnob.style.transform = 'translate(-50%, -50%)';
+  joyBase.style.left = '';
+  joyBase.style.top = '';
+  joyBase.style.bottom = '';
+}
+
+joyZone.addEventListener('pointerdown', (e) => {
+  if (touch.joyId !== null) return;
+  enableTouch();
+  audio.unlock();
+  touch.joyId = e.pointerId;
+  joyZone.setPointerCapture(e.pointerId);
+  // The stick centres under the thumb wherever it lands
+  const zone = joyZone.getBoundingClientRect();
+  joyBase.style.left = `${e.clientX - zone.left - joyBase.offsetWidth / 2}px`;
+  joyBase.style.top = `${e.clientY - zone.top - joyBase.offsetHeight / 2}px`;
+  joyBase.style.bottom = 'auto';
+  moveJoystick(e);
+  e.preventDefault();
+});
+joyZone.addEventListener('pointermove', (e) => {
+  if (e.pointerId === touch.joyId) moveJoystick(e);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  joyZone.addEventListener(type, (e) => {
+    if (e.pointerId === touch.joyId) releaseJoystick();
+  });
+}
+
+const touchButtons = {
+  dash: document.getElementById('tb-dash'),
+  anchor: document.getElementById('tb-anchor'),
+  vent: document.getElementById('tb-vent'),
+  pause: document.getElementById('tb-pause'),
+};
+const touchActions = {
+  dash: () => { oneShot.dashPressed = true; },
+  anchor: () => { oneShot.anchorPressed = true; },
+  vent: () => { oneShot.ventPressed = true; },
+  pause: () => togglePause(),
+};
+for (const [name, button] of Object.entries(touchButtons)) {
+  button.addEventListener('pointerdown', (e) => {
+    enableTouch();
+    audio.unlock();
+    touchActions[name]();
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
+
+// The buttons carry the cooldown/ready state that the desktop HUD shows in its bottom bar
+function syncTouchUi() {
+  const { state } = game;
+  const visible = touch.active && state.mode === 'playing';
+  if (touchUi.hidden === visible) {
+    touchUi.hidden = !visible;
+    if (!visible) releaseJoystick(); // otherwise the ship drifts after a level-up steals the thumb
+  }
+  if (!visible) return;
+  const ready = {
+    dash: state.ship.dashCooldownTimer <= 0,
+    anchor: state.core.mode !== 'recalling',
+    vent: !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat,
+  };
+  for (const [name, isReady] of Object.entries(ready)) touchButtons[name].classList.toggle('ready', isReady);
+  const label = state.core.mode === 'orbit' ? 'ANCHOR' : 'RECALL';
+  if (touchButtons.anchor.textContent !== label) touchButtons.anchor.textContent = label;
+}
+
+// --- STAGED FIRST-RUN COACH: one read at a time, advances when used ---
+const COACH_KEY = 'helios-coach-done';
+const coachEl = document.getElementById('coach');
+const COACH = [
+  {
+    keys: '① MOVE with WASD. Your cannon aims itself until you move the mouse.',
+    touch: '① MOVE: drag your left thumb. The cannon aims and fires itself.',
+  },
+  {
+    keys: '② THE TETHER IS THE WEAPON. Drag the plasma line across enemies.',
+    touch: '② THE TETHER IS THE WEAPON. Drag the line across enemies.',
+  },
+  {
+    keys: '③ SHIFT dashes and whips the Core. E plants it as a tripwire; E again slams it back.',
+    touch: '③ DASH whips the Core. ANCHOR plants it; tap again to slam it back.',
+  },
+  {
+    keys: '④ HEAT: firing builds it. 40–84% is Overclock. Near 100%, press R to vent or you lock up.',
+    touch: '④ HEAT: yellow is Overclock. When VENT lights up, use it to blast and shield.',
+  },
+];
+let coachStep = 0;
+let coachMoved = 0;
+let coachStepTime = 0;
+try {
+  if (window.localStorage.getItem(COACH_KEY) === '1') coachStep = COACH.length;
+} catch (_) {
+  // Storage blocked: teach every visit
+}
+
+function updateCoach(dt, input) {
+  const show = coachStep < COACH.length && game.state.mode === 'playing';
+  if (coachEl.hidden === show) coachEl.hidden = !show;
+  if (!show) return;
+
+  coachStepTime += dt;
+  coachMoved += Math.hypot(input.moveX, input.moveY) * dt;
+  const done = [
+    coachMoved > 1.2,
+    coachStepTime > 7,
+    input.dashPressed || input.anchorPressed,
+    coachStepTime > 6 && game.state.reactor.heat >= 40,
+  ][coachStep];
+  if (done) {
+    coachStep += 1;
+    coachStepTime = 0;
+    if (coachStep === COACH.length) {
+      try {
+        window.localStorage.setItem(COACH_KEY, '1');
+      } catch (_) {
+        // Storage blocked: teach again next visit
+      }
+      return;
+    }
+  }
+  const text = COACH[coachStep][touch.active ? 'touch' : 'keys'];
+  if (coachEl.textContent !== text) coachEl.textContent = text;
+}
+
+function togglePause() {
+  game.togglePause();
+  syncOverlays(true);
+}
+
+// Looking away must not cost a run
+function pauseIfPlaying() {
+  if (game.state.mode === 'playing') togglePause();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseIfPlaying();
+});
+
 window.addEventListener('blur', () => {
   keys.clear();
   pointer.down = false;
+  pauseIfPlaying();
 });
 
 window.addEventListener('keydown', (e) => {
@@ -4098,11 +4960,12 @@ window.addEventListener('keydown', (e) => {
   // Modal & state keyboard navigation
   const mode = game.state.mode;
   const activeEl = document.activeElement;
-  const isFocusedOverlayButton =
-    activeEl &&
-    activeEl.tagName === 'BUTTON' &&
-    !activeEl.disabled &&
-    activeEl.closest('.overlay:not([hidden])');
+  const isFocusedOverlayButton = isOverlayControl(activeEl);
+
+  if (mode !== 'playing' && /^Arrow/.test(e.code)) {
+    moveOverlayFocus(e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : -1);
+    return;
+  }
 
   if (workshopOpen && mode === 'title') {
     if (e.code === 'Escape') {
@@ -4135,19 +4998,12 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (mode === 'levelup') {
-    const choices = game.state.upgradeChoices;
+    const picked = game.state.upgradeChoices[['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)];
     if ((e.code === 'Enter' || e.code === 'Space') && isFocusedOverlayButton) {
       e.preventDefault();
       activeEl.click();
-    } else if (e.code === 'Digit1' && choices[0]) {
-      game.selectUpgrade(choices[0].id);
-      syncOverlays(true);
-    } else if (e.code === 'Digit2' && choices[1]) {
-      game.selectUpgrade(choices[1].id);
-      syncOverlays(true);
-    } else if (e.code === 'Digit3' && choices[2]) {
-      game.selectUpgrade(choices[2].id);
-      syncOverlays(true);
+    } else if (picked) {
+      pickUpgrade(picked.id);
     }
     return;
   }
@@ -4171,8 +5027,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'Escape' || e.code === 'KeyP') {
-    game.togglePause();
-    syncOverlays(true);
+    togglePause();
     return;
   }
 
@@ -4207,12 +5062,39 @@ function selectChassisCard(id) {
   renderTitlePanel();
 }
 
+function isOverlayControl(el) {
+  return Boolean(el && el.matches('button:not(:disabled), summary') && el.closest('.overlay:not([hidden])'));
+}
+
+function moveOverlayFocus(direction) {
+  const controls = [...document.querySelectorAll('.overlay:not([hidden]) :is(button:not(:disabled), summary)')];
+  if (controls.length === 0) return;
+  const at = controls.indexOf(document.activeElement);
+  const next = at === -1 ? 0 : (at + direction + controls.length) % controls.length;
+  controls[next].focus();
+}
+
+function pickUpgrade(id) {
+  if (!overlayReady()) return;
+  game.selectUpgrade(id);
+  syncOverlays(true);
+}
+
+function getSelectedSeed() {
+  if (seedMode === 'daily') return getDailySeedString();
+  return seedMode === 'challenge' ? challengeSeed : '';
+}
+
 function launchNewRun() {
+  startRunWithSeed(getSelectedSeed());
+}
+
+function startRunWithSeed(seed) {
+  if (game.state.mode === 'gameover' && !overlayReady()) return;
   workshopOpen = false;
   pointer.active = false;
   pointer.down = false;
-  const opts = useDailySeed ? { seed: getDailySeedString() } : {};
-  game.startRun(selectedChassis, opts);
+  game.startRun(selectedChassis, seed ? { seed } : {});
   syncOverlays(true);
 }
 
@@ -4223,12 +5105,19 @@ function renderTitlePanel() {
   document.getElementById('hud-solar-cores').textContent = String(save.solarCores);
 
   const seedBtn = document.getElementById('btn-seed-mode');
-  seedBtn.textContent = useDailySeed ? `📅 ${getDailySeedString()}` : '🎲 SEED: RANDOM';
+  const daily = getDailySeedString();
+  const dailyBest = save.dailySeed === daily ? ` • BEST ${save.dailyBest.toLocaleString()}` : '';
+  seedBtn.textContent = {
+    random: '🎲 SEED: RANDOM',
+    daily: `📅 ${daily}${dailyBest}`,
+    challenge: `⚔ CHALLENGE: ${challengeSeed}`,
+  }[seedMode];
 
   const muteBtn = document.getElementById('btn-mute-title');
   muteBtn.textContent = audio.isMuted() ? '🔇 AUDIO: MUTED' : '🔊 AUDIO: ON';
 
   const container = document.getElementById('chassis-cards');
+  const hadFocus = container.contains(document.activeElement);
   container.innerHTML = '';
 
   Object.values(CHASSIS).forEach((ch, idx) => {
@@ -4237,6 +5126,8 @@ function renderTitlePanel() {
     btn.type = 'button';
     btn.className = `card-btn${selectedChassis === ch.id ? ' selected' : ''}`;
     btn.disabled = !unlocked;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(selectedChassis === ch.id));
     btn.innerHTML = `
       <div class="card-title">
         <span style="color:${ch.color}">[${idx + 1}] ${ch.name}</span>
@@ -4253,6 +5144,7 @@ function renderTitlePanel() {
     `;
     btn.addEventListener('click', () => selectChassisCard(ch.id));
     container.appendChild(btn);
+    if (hadFocus && selectedChassis === ch.id) btn.focus({ preventScroll: true });
   });
 }
 
@@ -4260,6 +5152,7 @@ function renderWorkshopPanel() {
   const save = game.getSave();
   document.getElementById('ws-cores-count').textContent = String(save.solarCores);
   const container = document.getElementById('workshop-cards');
+  const focusedKey = container.contains(document.activeElement) ? document.activeElement.dataset.key : '';
   container.innerHTML = '';
 
   for (const item of Object.values(WORKSHOP_ITEMS)) {
@@ -4275,6 +5168,7 @@ function renderWorkshopPanel() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'card-btn';
+    btn.dataset.key = item.key;
     btn.disabled = maxed || save.solarCores < cost;
     btn.innerHTML = `
       <div class="card-title">
@@ -4291,6 +5185,10 @@ function renderWorkshopPanel() {
       }
     });
     container.appendChild(btn);
+    if (focusedKey === item.key && !btn.disabled) btn.focus({ preventScroll: true });
+  }
+  if (focusedKey && !isOverlayControl(document.activeElement)) {
+    document.getElementById('btn-close-workshop').focus({ preventScroll: true });
   }
 }
 
@@ -4307,17 +5205,13 @@ function renderLevelUpPanel() {
     btn.innerHTML = `
       <div class="card-title">
         <span>${up.icon} [${idx + 1}] ${up.name}</span>
-        <span>Rank ${currentRank + 1}/${up.maxRanks}</span>
       </div>
       <p class="card-desc">${up.desc}</p>
-      <div class="card-meta">${up.tree.toUpperCase()} TREE${up.isKeystone ? ' • KEYSTONE' : ''}</div>
+      <div class="card-meta">${up.tree.toUpperCase()} • ${up.isKeystone ? 'KEYSTONE' : `RANK ${currentRank + 1}/${up.maxRanks}`}</div>
     `;
-    btn.addEventListener('click', () => {
-      game.selectUpgrade(up.id);
-      syncOverlays(true);
-    });
+    btn.addEventListener('click', () => pickUpgrade(up.id));
     container.appendChild(btn);
-    if (idx === 0) setTimeout(() => btn.focus(), 0);
+    if (idx === 0) btn.focus({ preventScroll: true });
   });
 }
 
@@ -4338,21 +5232,26 @@ function renderPausePanel() {
   document.getElementById('btn-toggle-shake').textContent = `Screen Shake: ${save.settings.reduceShake ? 'OFF' : 'ON'}`;
   document.getElementById('btn-toggle-flash').textContent = `Bright Flashes: ${save.settings.reduceFlash ? 'REDUCED' : 'ON'}`;
   document.getElementById('btn-toggle-mute').textContent = `Audio: ${audio.isMuted() ? 'MUTED' : 'ON'}`;
+  document.getElementById('btn-toggle-music').textContent = `Music: ${save.settings.musicOff ? 'OFF' : 'ON'}`;
 }
 
 function renderGameOverPanel() {
   const sum = game.state.lastRunSummary;
   if (!sum) return;
 
-  document.getElementById('go-cause').textContent = `Destroyed on Wave ${sum.wave} by ${sum.killedBy}`;
+  document.getElementById('gameover-heading').textContent = sum.aborted ? 'SORTIE ENDED' : 'SIGNAL LOST';
+  document.getElementById('go-cause').textContent = sum.aborted
+    ? `Recalled on Wave ${sum.wave}. Your score and Solar Cores are banked.`
+    : `Destroyed on Wave ${sum.wave} by ${sum.killedBy}`;
+  document.getElementById('btn-go-share').textContent = '📋 COPY RESULT';
   document.getElementById('go-seed').textContent = sum.seed;
 
   const statsEl = document.getElementById('go-stats');
   statsEl.innerHTML = `
     <div class="summary-box"><div class="label">Final Score</div><div class="val" style="color:#facc15">${sum.score.toLocaleString()}</div></div>
-    <div class="summary-box"><div class="label">Personal Best</div><div class="val">${sum.bestScore.toLocaleString()}</div></div>
+    <div class="summary-box"><div class="label">${sum.isNewBest ? '★ New Personal Best' : 'Personal Best'}</div><div class="val">${sum.bestScore.toLocaleString()}</div></div>
     <div class="summary-box"><div class="label">Solar Cores Earned</div><div class="val" style="color:#fb923c">+${sum.earnedCores} ☀</div></div>
-    <div class="summary-box"><div class="label">Wave Reached</div><div class="val">${sum.wave}</div></div>
+    <div class="summary-box"><div class="label">Wave • Time</div><div class="val">${sum.wave} • ${formatDuration(sum.seconds)}</div></div>
     <div class="summary-box"><div class="label">Hostiles Destroyed</div><div class="val">${sum.kills}</div></div>
     <div class="summary-box"><div class="label">Tether &amp; Clean Severs</div><div class="val" style="color:#38bdf8">${sum.tetherKills} (${sum.cleanSevers} clean)</div></div>
   `;
@@ -4361,13 +5260,14 @@ function renderGameOverPanel() {
   banner.textContent =
     sum.unlockedNow.length > 0
       ? `★ NEW UNLOCK: ${sum.unlockedNow.join(', ')} is now available in the Hangar!`
-      : 'Tip: Anchor your Core [E] behind Aegis Lancers to sever past their frontal shields.';
+      : `Tip: ${getDeathTip(sum.killedBy)}`;
 }
 
 function syncOverlays(force = false) {
   const mode = game.state.mode;
   const key = `${mode}:${workshopOpen}`;
   if (!force && key === lastOverlayKey) return;
+  if (key !== lastOverlayKey) overlayOpenedAt = performance.now();
   lastOverlayKey = key;
 
   if (mode !== 'title') {
@@ -4381,25 +5281,26 @@ function syncOverlays(force = false) {
 
   if (!elTitle.hidden) {
     renderTitlePanel();
-    document.getElementById('btn-launch').focus();
+    document.getElementById('btn-launch').focus({ preventScroll: true });
   } else if (!elWorkshop.hidden) {
     renderWorkshopPanel();
-    document.getElementById('btn-close-workshop').focus();
+    document.getElementById('btn-close-workshop').focus({ preventScroll: true });
   } else if (!elLevelup.hidden) {
     renderLevelUpPanel();
   } else if (!elPause.hidden) {
     renderPausePanel();
-    document.getElementById('btn-resume-run').focus();
+    document.getElementById('btn-resume-run').focus({ preventScroll: true });
   } else if (!elGameover.hidden) {
     renderGameOverPanel();
-    document.getElementById('btn-go-retry').focus();
+    document.getElementById('btn-go-retry').focus({ preventScroll: true });
   }
 }
 
 // Wire button listeners
 document.getElementById('btn-launch').addEventListener('click', launchNewRun);
 document.getElementById('btn-seed-mode').addEventListener('click', () => {
-  useDailySeed = !useDailySeed;
+  const modes = challengeSeed ? ['random', 'daily', 'challenge'] : ['random', 'daily'];
+  seedMode = modes[(modes.indexOf(seedMode) + 1) % modes.length];
   renderTitlePanel();
 });
 document.getElementById('btn-open-workshop').addEventListener('click', () => {
@@ -4411,6 +5312,17 @@ document.getElementById('btn-close-workshop').addEventListener('click', () => {
   workshopOpen = false;
   syncOverlays(true);
 });
+// The feedback link exists only on the public GitHub Pages site: inside an embedded host such as
+// Mable an external link would strand the player on another page.
+if (location.hostname.endsWith('.github.io')) {
+  const link = document.createElement('a');
+  link.className = 'btn';
+  link.href = 'https://github.com/Scofather/helios-tether/issues/new?template=tester-suggestion.md';
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = '💬 PLAYTEST FEEDBACK';
+  document.getElementById('btn-mute-title').after(link);
+}
 document.getElementById('btn-mute-title').addEventListener('click', () => {
   const nextMuted = !audio.isMuted();
   audio.setMuted(nextMuted);
@@ -4434,16 +5346,32 @@ document.getElementById('btn-toggle-mute').addEventListener('click', () => {
   game.updateSettings({ muted: nextMuted });
   renderPausePanel();
 });
-document.getElementById('btn-resume-run').addEventListener('click', () => {
-  game.togglePause();
-  syncOverlays(true);
+document.getElementById('btn-toggle-music').addEventListener('click', () => {
+  const musicOff = !game.getSave().settings.musicOff;
+  audio.setMusicOff(musicOff);
+  game.updateSettings({ musicOff });
+  renderPausePanel();
 });
-document.getElementById('btn-abort-run').addEventListener('click', () => {
-  game.state.mode = 'title';
-  syncOverlays(true);
-});
+document.getElementById('btn-resume-run').addEventListener('click', togglePause);
+document.getElementById('btn-abort-run').addEventListener('click', () => game.abandonRun());
 
 document.getElementById('btn-go-retry').addEventListener('click', launchNewRun);
+document.getElementById('btn-go-same-seed').addEventListener('click', () => {
+  startRunWithSeed(game.state.lastRunSummary?.seed || '');
+});
+document.getElementById('btn-go-share').addEventListener('click', async (e) => {
+  const sum = game.state.lastRunSummary;
+  if (!sum) return;
+  // Only the public site gets a link back: other hosts wrap the game in a page of their own
+  const pageUrl = location.hostname.endsWith('.github.io') ? location.origin + location.pathname : '';
+  const button = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText(buildShareText(sum, getChassis(sum.chassisId).name, pageUrl));
+    button.textContent = '✓ COPIED';
+  } catch (_) {
+    button.textContent = 'COPY BLOCKED BY BROWSER';
+  }
+});
 document.getElementById('btn-go-hangar').addEventListener('click', () => {
   game.state.mode = 'title';
   syncOverlays(true);
@@ -4457,15 +5385,61 @@ if (loadingEl) {
   loadingEl.hidden = true;
 }
 
+// New players see the briefing; it folds away once they have flown, and on phones where space is tight
+document.getElementById('howto').open = game.getSave().runs === 0 && window.innerHeight > 500;
+
 syncOverlays(true);
 
-// --- MAIN 60 FPS FRAME LOOP ---
+// --- GAMEPAD ---
+let padHeld = {};
+function pollGamepad() {
+  let pad = null;
+  try {
+    pad = [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected);
+  } catch (_) {
+    // Embedding page may forbid gamepad access
+  }
+  if (!pad) {
+    padHeld = {};
+    return null;
+  }
+  const read = readGamepad(pad, padHeld);
+  padHeld = read.held;
+  if (read.active) touch.active = false;
+
+  const { pressed } = read;
+  if (game.state.mode === 'playing') {
+    if (pressed.pause) togglePause();
+    if (pressed.dash) oneShot.dashPressed = true;
+    if (pressed.anchor) oneShot.anchorPressed = true;
+    if (pressed.vent) oneShot.ventPressed = true;
+    return read;
+  }
+  if (pressed.navNext) moveOverlayFocus(1);
+  else if (pressed.navPrev) moveOverlayFocus(-1);
+  else if (pressed.confirm && isOverlayControl(document.activeElement)) document.activeElement.click();
+  else if (pressed.back && workshopOpen) document.getElementById('btn-close-workshop').click();
+  else if ((pressed.back || pressed.pause) && game.state.mode === 'paused') togglePause();
+  return null;
+}
+
+// Draw at the display's own resolution up to 1.5x; touch devices keep the cheap 1280x720 canvas
+function syncPixelScale() {
+  const cssWidth = canvas.getBoundingClientRect().width;
+  const wanted = (cssWidth * (window.devicePixelRatio || 1)) / ARENA_WIDTH;
+  renderer.setPixelScale(touch.active ? 1 : Math.min(1.5, wanted));
+}
+window.addEventListener('resize', syncPixelScale);
+syncPixelScale();
+
+// --- FRAME LOOP ---
 let lastTime = performance.now();
 
 function frame(now) {
-  const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+  const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
+  const pad = pollGamepad();
   const left = keys.has('ArrowLeft') || keys.has('KeyA');
   const right = keys.has('ArrowRight') || keys.has('KeyD');
   const up = keys.has('ArrowUp') || keys.has('KeyW');
@@ -4476,25 +5450,31 @@ function frame(now) {
     pointer.active = false;
   }
 
+  const padAiming = Boolean(pad?.aiming);
   const input = {
-    moveX: (right ? 1 : 0) - (left ? 1 : 0),
-    moveY: (down ? 1 : 0) - (up ? 1 : 0),
-    fire: pointer.down || keys.has('Space'),
-    pointerActive: pointer.active,
-    aimX: pointer.x,
-    aimY: pointer.y,
+    moveX: (right ? 1 : 0) - (left ? 1 : 0) + touch.moveX + (pad?.moveX || 0),
+    moveY: (down ? 1 : 0) - (up ? 1 : 0) + touch.moveY + (pad?.moveY || 0),
+    fire: pointer.down || keys.has('Space') || Boolean(pad?.fire),
+    assistFire: touch.active,
+    pointerActive: padAiming || (pointer.active && !touch.active && !pad?.active),
+    aimX: padAiming ? game.state.ship.x + pad.aimX * 200 : pointer.x,
+    aimY: padAiming ? game.state.ship.y + pad.aimY * 200 : pointer.y,
     dashPressed: oneShot.dashPressed,
     anchorPressed: oneShot.anchorPressed,
     ventPressed: oneShot.ventPressed,
     toggleAutoFire: oneShot.toggleAutoFire,
   };
+  const heldInput = { ...input, dashPressed: false, anchorPressed: false, ventPressed: false, toggleAutoFire: false };
 
   oneShot.dashPressed = false;
   oneShot.anchorPressed = false;
   oneShot.ventPressed = false;
   oneShot.toggleAutoFire = false;
 
-  game.step(dt, input);
+  updateCoach(dt, input);
+  const sim = splitFrame(dt);
+  for (let i = 0; i < sim.steps; i++) game.step(sim.dt, i === 0 ? input : heldInput);
+  syncTouchUi();
   syncOverlays(false);
 
   audio.syncMusicState({
@@ -4503,7 +5483,7 @@ function frame(now) {
     isBoss: game.state.isBossWave && game.state.enemies.some((e) => e.isBoss),
   });
 
-  renderer.render(game, pointer, audio.isMuted());
+  renderer.render(game, pointer, audio.isMuted(), touch.active);
   requestAnimationFrame(frame);
 }
 

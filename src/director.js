@@ -34,6 +34,16 @@ export function generateRandomSeedLabel() {
   return `${p}-${code}`;
 }
 
+// Waves 1-6 are the authored difficulty curve. From wave 7 enemies also hit harder and move faster,
+// so a run always ends: without this, HP scaling alone lets a skilled pilot survive forever.
+export function getThreatLevel(waveNumber) {
+  const over = Math.max(0, Math.floor(waveNumber) - 6);
+  return {
+    damageMult: 1 + over * 0.14,
+    speedMult: Math.min(1.5, 1 + over * 0.03),
+  };
+}
+
 const ELITE_MODS = ['haste', 'armored', 'volatile'];
 
 export function buildWavePlan(waveNumber, rng = Math.random) {

@@ -112,7 +112,7 @@ export const UPGRADES = {
     maxRanks: 2,
     isKeystone: false,
     icon: '⤴',
-    desc: 'Pulse bolts ricochet up to +1 time toward another enemy within 210px.',
+    desc: 'Pulse bolts bounce to +1 more enemy within 210px per rank.',
   },
   executioner_optics: {
     id: 'executioner_optics',

@@ -86,6 +86,11 @@ export function addReactorHeat(reactor, amount) {
   return false;
 }
 
+/** Assisted fire eases off here: hot enough to stay Overclocked, never into Critical or lockout. */
+export function canAssistFire(reactor, heatPerShot) {
+  return !reactor.overheated && reactor.heat + heatPerShot <= reactor.overclockMax;
+}
+
 export function tryControlledVent(reactor) {
   if (reactor.overheated || reactor.heat < reactor.minVentHeat) {
     return { ok: false, ventedHeat: 0, blastDamage: 0, shieldGrant: 0 };

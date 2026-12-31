@@ -1,11 +1,12 @@
 {
   "name": "helios-tether",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Tactical dual-body arena action-roguelite built around spring-tethered solar core physics and thermal overclock management.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "build": "node scripts/build.js"
+    "build": "node scripts/build.js",
+    "simulate": "node scripts/simulate.js"
   },
   "license": "MIT"
 }

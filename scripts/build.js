@@ -13,8 +13,13 @@ const MODULE_ORDER = [
   'src/game.js',
   'src/audio.js',
   'src/renderer.js',
+  'src/gamepad.js',
+  'src/session.js',
   'src/main.js',
 ];
+
+// Normalise line endings so every OS builds a byte-identical dist/index.html.
+const readText = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
 function stripModuleSyntax(source) {
   // Remove multi-line or single-line ES imports from local './...' files
@@ -30,15 +35,15 @@ export function buildSingleFileGame(rootDir = process.cwd()) {
   const distDir = path.resolve(rootDir, 'dist');
   const outPath = path.join(distDir, 'index.html');
 
-  let html = fs.readFileSync(htmlPath, 'utf8');
-  const css = fs.readFileSync(cssPath, 'utf8');
+  let html = readText(htmlPath);
+  const css = readText(cssPath);
 
   const bundledJs = [
     '(function () {',
     '"use strict";',
     ...MODULE_ORDER.map((rel) => {
       const full = path.resolve(rootDir, rel);
-      const code = fs.readFileSync(full, 'utf8');
+      const code = readText(full);
       return `// --- ${rel} ---\n${stripModuleSyntax(code)}`;
     }),
     '})();',

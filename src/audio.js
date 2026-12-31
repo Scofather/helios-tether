@@ -6,6 +6,8 @@ export function createAudioEngine(initialMuted = false) {
   let musicDuckGain = null;
   let sfxGain = null;
   let muted = Boolean(initialMuted);
+  let musicOff = false;
+  let noiseBuffer = null;
   let musicVolume = 0.55;
   let sfxVolume = 0.78;
   let stepIndex = 0;
@@ -55,7 +57,7 @@ export function createAudioEngine(initialMuted = false) {
     const now = ctx.currentTime;
     masterGain.gain.setTargetAtTime(muted ? 0 : 0.85, now, 0.015);
     // Squared slider-to-gain curve (per audio-design skill)
-    musicGain.gain.setTargetAtTime(musicVolume * musicVolume * 0.42, now, 0.02);
+    musicGain.gain.setTargetAtTime(musicOff ? 0 : musicVolume * musicVolume * 0.42, now, 0.02);
     sfxGain.gain.setTargetAtTime(sfxVolume * sfxVolume * 0.7, now, 0.02);
   }
 
@@ -106,15 +108,15 @@ export function createAudioEngine(initialMuted = false) {
     const audio = ensureContext();
     if (!audio || muted) return;
 
-    const sampleCount = Math.max(1, Math.floor(audio.sampleRate * duration));
-    const buffer = audio.createBuffer(1, sampleCount, audio.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = Math.random() * 2 - 1;
+    if (!noiseBuffer) {
+      // One second of noise, made once; each hit plays a random slice of it
+      noiseBuffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
 
     const src = audio.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = noiseBuffer;
 
     const filter = audio.createBiquadFilter();
     filter.type = 'bandpass';
@@ -129,9 +131,11 @@ export function createAudioEngine(initialMuted = false) {
     src.connect(filter);
     filter.connect(env);
     env.connect(sfxGain);
-    src.start(now);
+    src.start(now, Math.random() * Math.max(0, 1 - duration - 0.02));
     src.stop(now + duration + 0.02);
   }
+
+  const later = (delay) => (ctx ? ctx.currentTime + delay : 0);
 
   function handleGameEvent(type, detail = {}) {
     if (muted) return;
@@ -155,6 +159,35 @@ export function createAudioEngine(initialMuted = false) {
         duckMusic(-8, 0.45);
         playTone({ freq: 240, endFreq: 85, type: 'sawtooth', duration: 0.36, gain: 0.26, pitchJitter: 0.02 });
         playNoise({ duration: 0.25, gain: 0.2, filterFreq: 750 });
+        break;
+      case 'heat_critical':
+        for (const delay of [0, 0.12]) {
+          playTone({ freq: 740, endFreq: 740, type: 'square', duration: 0.07, gain: 0.11, pitchJitter: 0, when: later(delay) });
+        }
+        break;
+      case 'sniper_charge':
+        playTone({ freq: 520, endFreq: 1500, type: 'sine', duration: 0.9, gain: 0.07, pitchJitter: 0.03 });
+        break;
+      case 'lunge_windup':
+        playTone({ freq: 90, endFreq: 260, type: 'sawtooth', duration: 0.48, gain: 0.2, pitchJitter: 0 });
+        break;
+      case 'beam_charge':
+        duckMusic(-8, 0.6);
+        playTone({ freq: 110, endFreq: 880, type: 'sawtooth', duration: 0.92, gain: 0.16, pitchJitter: 0 });
+        break;
+      case 'beam_fire':
+        playTone({ freq: 160, endFreq: 95, type: 'sawtooth', duration: 1.5, gain: 0.22, pitchJitter: 0 });
+        playNoise({ duration: 0.9, gain: 0.14, filterFreq: 1800 });
+        break;
+      case 'wave_start':
+        if (detail.isBossWave) {
+          duckMusic(-8, 0.6);
+          for (const delay of [0, 0.28]) {
+            playTone({ freq: 196, endFreq: 147, type: 'sawtooth', duration: 0.24, gain: 0.22, pitchJitter: 0, when: later(delay) });
+          }
+        } else {
+          playTone({ freq: 330, endFreq: 440, type: 'triangle', duration: 0.16, gain: 0.13, pitchJitter: 0 });
+        }
         break;
       case 'weapon_jammed':
         playTone({ freq: 130, endFreq: 110, type: 'square', duration: 0.06, gain: 0.1, pitchJitter: 0.02 });
@@ -243,15 +276,21 @@ export function createAudioEngine(initialMuted = false) {
   }
 
   // Adaptive 124 BPM synth pulse (layer 1: sub-bass groove; layer 2: overclock shimmer arp; layer 3: boss accent)
-  const BASS_NOTES = [110, 110, 130.81, 110, 146.83, 130.81, 98, 98];
-  const ARP_NOTES = [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25];
+  // Four two-bar phrases (Am, F, C, G) so a ten-minute run doesn't sit on one bar
+  const PHRASES = [
+    { bass: [110, 110, 130.81, 110, 146.83, 130.81, 98, 98], arp: [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25] },
+    { bass: [87.31, 87.31, 110, 87.31, 130.81, 110, 87.31, 98], arp: [440, 523.25, 698.46, 523.25, 698.46, 880, 698.46, 523.25] },
+    { bass: [130.81, 130.81, 98, 130.81, 164.81, 130.81, 98, 98], arp: [392, 523.25, 659.25, 523.25, 659.25, 783.99, 659.25, 523.25] },
+    { bass: [98, 98, 123.47, 98, 146.83, 123.47, 98, 98], arp: [392, 493.88, 587.33, 493.88, 587.33, 783.99, 587.33, 493.88] },
+  ];
   const STEP_SEC = 60 / 124 / 2; // 8th notes at 124 BPM
 
   function scheduleMusic() {
-    if (!ctx || muted || !musicState.playing) return;
+    if (!ctx || muted || musicOff || !musicState.playing) return;
     while (nextNoteTime < ctx.currentTime + 0.16) {
       const idx = stepIndex % 8;
-      const bassFreq = musicState.isBoss ? BASS_NOTES[idx] * 0.89 : BASS_NOTES[idx];
+      const phrase = PHRASES[Math.floor(stepIndex / 16) % PHRASES.length];
+      const bassFreq = musicState.isBoss ? PHRASES[0].bass[idx] * 0.89 : phrase.bass[idx];
       playTone({
         freq: bassFreq,
         endFreq: bassFreq * 0.98,
@@ -265,8 +304,8 @@ export function createAudioEngine(initialMuted = false) {
 
       if (musicState.zone === 'overclock' || musicState.zone === 'critical') {
         playTone({
-          freq: ARP_NOTES[idx],
-          endFreq: ARP_NOTES[idx],
+          freq: phrase.arp[idx],
+          endFreq: phrase.arp[idx],
           type: 'sine',
           duration: STEP_SEC * 0.48,
           gain: musicState.zone === 'critical' ? 0.11 : 0.08,
@@ -309,6 +348,11 @@ export function createAudioEngine(initialMuted = false) {
     return muted;
   }
 
+  function setMusicOff(off) {
+    musicOff = Boolean(off);
+    applyVolumes();
+  }
+
   function unlock() {
     ensureContext();
   }
@@ -318,6 +362,7 @@ export function createAudioEngine(initialMuted = false) {
     handleGameEvent,
     syncMusicState,
     setMuted,
+    setMusicOff,
     isMuted: () => muted,
   };
 }

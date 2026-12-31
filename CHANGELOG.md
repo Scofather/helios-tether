@@ -1,4 +1,29 @@
 # Changelog
+## Unreleased
+### Balance
+- From Wave 7 enemies hit harder and move faster each wave. Before this, simulated skilled runs never ended; now they last roughly 6–9 minutes. Waves 1–6 keep their numbers.
+- Eclipse Warden shows its lunge lane for 0.5s first, then charges faster, on every second overdrive volley.
+- Chrono Leviathan gains the sweeping beam from the design doc. The Helios Core blocks it.
+- Auto-fire (touch and `F`) eases off at the top of Overclock. On touch it used to lock the reactor every few seconds.
+- Bosses no longer spawn under the HUD or on top of the player.
+- `npm run simulate` plays full runs with scripted pilots.
+### Added
+- Gamepad support and arrow-key menus.
+- Daily best, challenge links (`?seed=`), same-seed retry and a copyable result.
+- Sounds for sniper charge, boss attacks, critical heat and new waves; four-phrase music; music on/off.
+- Tips on the summary screen that match what killed you.
+### Fixed
+- Runs pause when the tab or window loses focus.
+- Mashing Space or DASH no longer picks a module or skips the summary by accident.
+- Ending a run from the pause menu banks its score and Solar Cores instead of discarding them.
+- Touch: menus fit a phone screen, HUD text is about twice as large, buttons show cooldowns, and the ship no longer drifts after a level-up.
+- Touching a hybrid laptop's screen once no longer disables the mouse for the session.
+- Speed is the same on 30, 60 and 144 Hz displays.
+- Sharper canvas on large and high-density desktop displays; the first visit follows the system reduced-motion setting.
+### Build
+- Rebuilt `dist/index.html`, which was missing the touch controls, coach and heat warning.
+- Feedback link shows only on GitHub Pages, so embedded builds have no external links.
+- Tests run in CI, including a check that `dist/` is up to date.
 ## Tester update (Lab report 253)
 - Touch controls: left-thumb joystick, auto-aim/auto-fire, DASH/ANCHOR/VENT/pause buttons; no-zoom/no-scroll phone fit (dvh, touch-action).
 - Staged first-run coach (move → tether → second body → heat), title how-to + run-loop summary.

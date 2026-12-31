@@ -1,7 +1,7 @@
 import { ARENA_WIDTH, ARENA_HEIGHT } from './game.js';
 import { getReactorMultipliers } from './reactor.js';
 import { getChassis } from './chassis.js';
-import { ENEMY_TYPES } from './enemies.js';
+import { ENEMY_TYPES, getBeamSegment } from './enemies.js';
 
 const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
   x: ((i * 173 + 47) % ARENA_WIDTH),
@@ -13,6 +13,16 @@ const STARFIELD = Array.from({ length: 78 }, (_, i) => ({
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d');
+  let pixelScale = 1;
+
+  // The game always draws in 1280x720 units; a sharper backing canvas only changes how crisp that looks
+  function setPixelScale(scale) {
+    const next = Math.max(1, Math.min(2, scale || 1));
+    if (Math.abs(next - pixelScale) < 0.01) return;
+    pixelScale = next;
+    canvas.width = Math.round(ARENA_WIDTH * next);
+    canvas.height = Math.round(ARENA_HEIGHT * next);
+  }
 
   function drawGravityGrid(state, settings) {
     const core = state.core;
@@ -300,6 +310,46 @@ export function createRenderer(canvas) {
         ctx.setLineDash([]);
       }
 
+      // Warden lunge: the lane it is about to charge down
+      if (e.type === 'boss_warden' && e.lungeWindup > 0) {
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.3)';
+        ctx.lineWidth = e.radius * 2;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.lungeAngle) * 200, e.y + Math.sin(e.lungeAngle) * 200);
+        ctx.stroke();
+      }
+
+      // Leviathan beam: dashed while charging, solid while it burns
+      if (e.type === 'boss_leviathan' && (e.beamTelegraph > 0 || e.beamTimer > 0)) {
+        const seg = getBeamSegment(e, state.core);
+        const line = (width, color) => {
+          ctx.lineWidth = width;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+        };
+        if (e.beamTimer > 0) {
+          line(34, 'rgba(249, 115, 22, 0.28)');
+          line(18, '#fb923c');
+          line(6, '#fff7ed');
+        } else {
+          // Shade the whole wedge the beam will cross, so there is time to pick a side
+          const sweep = e.beamDir * ENEMY_TYPES.boss_leviathan.beamSweep;
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.1)';
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.arc(e.x, e.y, 1500, e.beamAngle, e.beamAngle + sweep, sweep < 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.setLineDash([14, 10]);
+          line(3, '#fdba74');
+          ctx.setLineDash([]);
+        }
+      }
+
       // Leech drain tether to Core
       if (e.type === 'leech' && e.latched) {
         ctx.strokeStyle = '#a3e635';
@@ -518,157 +568,130 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawCanvasHud(state, mults, pointer, muted) {
+  function drawHudPanel(x, y, w, h, stroke, lineWidth = 1.2) {
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function drawHudBar(x, y, w, h, ratio, color) {
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w * Math.max(0, Math.min(1, ratio)), h);
+  }
+
+  function drawHudText(text, x, y, size, color, align = 'left') {
+    ctx.font = `700 ${size}px "Segoe UI", system-ui, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(text, x, y);
+  }
+
+  // `touch` draws the same readouts larger and with fewer words, since a phone shows the arena at about half size
+  function drawCanvasHud(state, mults, pointer, muted, touch) {
     if (state.mode === 'title') return;
 
     ctx.save();
-    // Safe-area inset HUD (20px margin, >= 18px primary readouts, color + icon + label)
     const pad = 20;
+    const { ship, reactor } = state;
+    const quiet = 'rgba(148, 163, 184, 0.25)';
+    const panelH = touch ? 78 : 64;
 
     // --- TOP LEFT: HULL & SHIELD ---
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(pad, 14, 260, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    const hpRatio = Math.max(0, state.ship.hp / Math.max(1, state.ship.maxHp));
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.fillRect(pad + 12, 24, 236, 18);
-    ctx.fillStyle = hpRatio < 0.3 ? '#f43f5e' : '#22c55e';
-    ctx.fillRect(pad + 12, 24, 236 * hpRatio, 18);
-
-    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'left';
-    ctx.fillText(`✚ HULL  ${Math.ceil(state.ship.hp)} / ${state.ship.maxHp}`, pad + 18, 37);
-
-    const shRatio = Math.max(0, state.ship.shield / Math.max(1, state.ship.maxShield));
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-    ctx.fillRect(pad + 12, 49, 236, 16);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(pad + 12, 49, 236 * shRatio, 16);
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`🛡 AEGIS  ${Math.floor(state.ship.shield)} / ${state.ship.maxShield}`, pad + 18, 61);
+    drawHudPanel(pad, 14, 260, panelH, quiet);
+    const hpRatio = ship.hp / Math.max(1, ship.maxHp);
+    const shRatio = ship.shield / Math.max(1, ship.maxShield);
+    const hpColor = hpRatio < 0.3 ? '#e11d48' : '#15803d';
+    const hpText = `${Math.ceil(ship.hp)} / ${ship.maxHp}`;
+    const shText = `${Math.floor(ship.shield)} / ${ship.maxShield}`;
+    if (touch) {
+      drawHudBar(pad + 10, 22, 240, 34, hpRatio, hpColor);
+      drawHudText(`✚ ${hpText}`, pad + 18, 48, 26, '#f8fafc');
+      drawHudBar(pad + 10, 60, 240, 25, shRatio, '#0369a1');
+      drawHudText(`🛡 ${shText}`, pad + 18, 80, 21, '#e0f2fe');
+    } else {
+      drawHudBar(pad + 12, 24, 236, 18, hpRatio, hpColor);
+      drawHudText(`✚ HULL  ${hpText}`, pad + 18, 38, 13, '#f8fafc');
+      drawHudBar(pad + 12, 49, 236, 16, shRatio, '#0369a1');
+      drawHudText(`🛡 AEGIS  ${shText}`, pad + 18, 61, 12, '#e0f2fe');
+    }
 
     // --- TOP CENTER: THERMAL REACTOR GAUGE ---
-    const rx = ARENA_WIDTH * 0.5 - 210;
     const rw = 420;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-    ctx.strokeStyle =
-      mults.zone === 'overclock'
-        ? 'rgba(250, 204, 21, 0.7)'
-        : mults.zone === 'critical' || mults.zone === 'overheated'
-        ? 'rgba(244, 63, 94, 0.8)'
-        : 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(rx, 14, rw, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
+    const rx = ARENA_WIDTH * 0.5 - rw / 2;
+    const hot = mults.zone === 'critical' || mults.zone === 'overheated';
+    drawHudPanel(
+      rx, 14, rw, panelH,
+      mults.zone === 'overclock' ? 'rgba(250, 204, 21, 0.7)' : hot ? 'rgba(244, 63, 94, 0.8)' : quiet,
+      1.6
+    );
     const barX = rx + 16;
     const barW = rw - 32;
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(barX, 42, barW, 18);
+    const barY = touch ? 54 : 42;
+    const barH = touch ? 26 : 18;
+    const heatColor = { overheated: '#94a3b8', critical: '#f43f5e', overclock: '#facc15', cold: '#38bdf8' }[mults.zone];
+    drawHudBar(barX, barY, barW, barH, reactor.heat / 100, heatColor);
 
-    // Highlight Overclock sweet-spot band on gauge background
-    const ocStart = barX + (state.reactor.overclockMin / 100) * barW;
-    const ocWidth = ((state.reactor.overclockMax + 1 - state.reactor.overclockMin) / 100) * barW;
-    ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-    ctx.fillRect(ocStart, 40, ocWidth, 22);
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)';
-    ctx.strokeRect(ocStart, 40, ocWidth, 22);
+    // Outline the Overclock band on top of the fill so the target stays visible at any heat
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(
+      barX + (reactor.overclockMin / 100) * barW,
+      barY - 2,
+      ((reactor.overclockMax + 1 - reactor.overclockMin) / 100) * barW,
+      barH + 4
+    );
 
-    // Heat fill
-    const heatColor =
-      mults.zone === 'overheated'
-        ? '#94a3b8'
-        : mults.zone === 'critical'
-        ? '#f43f5e'
-        : mults.zone === 'overclock'
-        ? '#facc15'
-        : '#38bdf8';
-    ctx.fillStyle = heatColor;
-    ctx.fillRect(barX, 42, barW * (state.reactor.heat / 100), 18);
-
+    const ventReady = !reactor.overheated && reactor.heat >= reactor.minVentHeat;
+    const key = touch ? '' : ' [R]';
     const zoneLabel =
       mults.zone === 'overheated'
-        ? `🔥 LOCKOUT (${state.reactor.lockoutTimer.toFixed(1)}s)`
+        ? `🔥 LOCKOUT ${reactor.lockoutTimer.toFixed(1)}s`
         : mults.zone === 'critical'
-        ? '⚠ CRITICAL — PRESS [R / V] TO NOVA VENT!'
+        ? `⚠ CRITICAL — VENT NOW${key}`
         : mults.zone === 'overclock'
-        ? state.reactor.heat >= state.reactor.minVentHeat
-          ? '⚡ OVERCLOCK (1.5x FLUX) — [R / V] NOVA VENT READY'
-          : '⚡ OVERCLOCK ZONE (1.5x FLUX & +65% TETHER)'
-        : '❄ REACTOR COLD';
-
-    ctx.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = heatColor === '#38bdf8' ? '#e2e8f0' : heatColor;
-    ctx.textAlign = 'left';
-    ctx.fillText(zoneLabel, barX, 33);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(`${Math.round(state.reactor.heat)}%`, barX + barW, 33);
+        ? touch
+          ? ventReady ? '⚡ VENT READY' : '⚡ OVERCLOCK'
+          : ventReady ? '⚡ OVERCLOCK 1.5× FLUX — VENT READY [R]' : '⚡ OVERCLOCK — 1.5× FLUX, +65% TETHER'
+        : touch ? '❄ COLD' : '❄ REACTOR COLD';
+    const labelY = touch ? 44 : 33;
+    drawHudText(zoneLabel, barX, labelY, touch ? 24 : 13, mults.zone === 'cold' ? '#e2e8f0' : heatColor);
+    drawHudText(`${Math.round(reactor.heat)}%`, barX + barW, labelY, touch ? 24 : 13, '#f8fafc', 'right');
 
     // --- TOP RIGHT: SCORE, WAVE & FLUX LEVEL ---
     const tx = ARENA_WIDTH - pad - 270;
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(tx, 14, 270, 64, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#facc15';
-    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${state.score.toLocaleString()} PTS`, tx + 14, 36);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`WAVE ${state.wave}  •  LVL ${state.level}`, tx + 256, 35);
-
-    const fluxRatio = Math.min(1, state.flux / Math.max(1, state.nextLevelFlux));
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(tx + 14, 49, 242, 14);
-    ctx.fillStyle = '#a855f7';
-    ctx.fillRect(tx + 14, 49, 242 * fluxRatio, 14);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f3e8ff';
-    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`FLUX ${state.flux} / ${state.nextLevelFlux}`, tx + 135, 60);
+    drawHudPanel(tx, 14, 270, panelH, quiet);
+    const fluxRatio = state.flux / Math.max(1, state.nextLevelFlux);
+    if (touch) {
+      drawHudText(state.score.toLocaleString(), tx + 12, 46, 26, '#facc15');
+      drawHudText(`W${state.wave}`, tx + 258, 46, 26, '#cbd5e1', 'right');
+      drawHudBar(tx + 12, 58, 246, 25, fluxRatio, '#7e22ce');
+      drawHudText(`LEVEL ${state.level}`, tx + 135, 78, 20, '#f3e8ff', 'center');
+    } else {
+      drawHudText(`${state.score.toLocaleString()} PTS`, tx + 14, 36, 18, '#facc15');
+      drawHudText(`WAVE ${state.wave}  •  LVL ${state.level}`, tx + 256, 35, 14, '#cbd5e1', 'right');
+      drawHudBar(tx + 14, 49, 242, 14, fluxRatio, '#7e22ce');
+      drawHudText(`FLUX ${state.flux} / ${state.nextLevelFlux}`, tx + 135, 60, 11, '#f3e8ff', 'center');
+    }
 
     // --- BOSS HEALTH BAR ---
     const activeBoss = state.enemies.find((e) => e.isBoss && e.hp > 0);
     if (activeBoss) {
-      const bx = ARENA_WIDTH * 0.5 - 240;
       const bw = 480;
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = activeBoss.color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(bx, 86, bw, 32, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(bx + 10, 102, bw - 20, 10);
-      ctx.fillStyle = activeBoss.color;
-      ctx.fillRect(bx + 10, 102, (bw - 20) * (activeBoss.hp / activeBoss.maxHp), 10);
-
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = '#f8fafc';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        `☠ ${activeBoss.name.toUpperCase()} ${activeBoss.phase === 2 ? '[OVERDRIVE]' : ''} — ${Math.ceil(activeBoss.hp)} / ${activeBoss.maxHp}`,
-        ARENA_WIDTH * 0.5,
-        98
+      const bx = ARENA_WIDTH * 0.5 - bw / 2;
+      const by = 14 + panelH + 8;
+      const bh = touch ? 44 : 34;
+      drawHudPanel(bx, by, bw, bh, activeBoss.color, 1.6);
+      drawHudBar(bx + 10, by + bh - 15, bw - 20, 10, activeBoss.hp / activeBoss.maxHp, activeBoss.color);
+      const phase = activeBoss.phase === 2 ? ' — OVERDRIVE' : '';
+      drawHudText(
+        `☠ ${activeBoss.name.toUpperCase()}${phase}`,
+        ARENA_WIDTH * 0.5, by + (touch ? 24 : 14), touch ? 21 : 12, '#f8fafc', 'center'
       );
     }
 
@@ -677,20 +700,19 @@ export function createRenderer(canvas) {
       const alpha = Math.min(1, state.waveBannerTimer * 1.2);
       ctx.globalAlpha = alpha;
       ctx.textAlign = 'center';
-      ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+      ctx.font = touch ? '800 44px "Segoe UI", system-ui, sans-serif' : '800 28px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = state.isBossWave ? '#f43f5e' : '#38bdf8';
       ctx.fillText(
         state.isBossWave ? `⚠ SECTOR BOSS — WAVE ${state.wave}` : `WAVE ${state.wave}`,
         ARENA_WIDTH * 0.5,
-        152
+        touch ? 190 : 166
       );
       ctx.globalAlpha = 1;
     }
 
-    // --- BOTTOM ABILITY BAR ---
+    // --- BOTTOM ABILITY BAR --- (on touch the on-screen buttons show this state themselves)
     const dashReady = state.ship.dashCooldownTimer <= 0;
-    const ventReady = !state.reactor.overheated && state.reactor.heat >= state.reactor.minVentHeat;
-    const pills = [
+    const pills = touch ? [] : [
       {
         label: dashReady ? '💨 DASH [SHIFT / RMB]' : `💨 DASH ${state.ship.dashCooldownTimer.toFixed(1)}s`,
         ready: dashReady,
@@ -762,10 +784,12 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function render(game, pointer, muted) {
+  function render(game, pointer, muted, touch = false) {
     const { state } = game;
     const settings = game.getSave().settings;
     const mults = getReactorMultipliers(state.reactor);
+
+    ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
 
     // Background gradient
     const bg = ctx.createLinearGradient(0, 0, 0, ARENA_HEIGHT);
@@ -790,7 +814,7 @@ export function createRenderer(canvas) {
 
     ctx.restore();
 
-    drawCanvasHud(state, mults, pointer, muted);
+    drawCanvasHud(state, mults, pointer, muted, touch);
 
     // Screen-edge heat warning: readable with sound muted, no number needed.
     if (mults.zone === 'overclock' || mults.zone === 'critical' || mults.zone === 'overheated') {
@@ -804,5 +828,5 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { render };
+  return { render, setPixelScale };
 }

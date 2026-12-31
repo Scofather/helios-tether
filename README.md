@@ -1,5 +1,9 @@
 # Helios Tether
 
+**[Play in your browser](https://scofather.github.io/helios-tether/)**
+
+![Helios Tether gameplay](docs/preview.webp)
+
 **Helios Tether** is a zero-dependency tactical dual-body arena action-roguelite built with HTML5 Canvas 2D and procedural Web Audio synthesis (`1280×720` landscape desktop web, Mable Desktop & GitHub Pages ready).
 
 Instead of passive kiting, combat revolves around **spatial geometry, spring-tether momentum, and thermal overclock management**: you pilot an agile strike craft tethered by a plasma filament to an orbital **Helios Core**.
@@ -23,13 +27,16 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 | `WASD` / `Arrow Keys` | 8-directional thrust movement |
 | `Mouse` *(or Auto-Aim)* | Aim Pulse Cannon |
 | `Left-Click` / `Space` | Fire Pulse Cannon |
-| `F` | Toggle Auto-Fire |
+| `F` | Toggle Auto-Fire (eases off before the reactor goes critical; fire by hand to push past 84%) |
 | `Shift` / `Right-Click` | Phase Dash & Tether Whip (vaporizes projectiles along tether) |
 | `E` / `Q` / `Middle-Click` | Anchor Core / Recall Core Slam |
 | `R` / `V` | Controlled Nova Vent (`≥65%` Heat, or `≥55%` with *Cryo-Vent*) |
 | `1` / `2` / `3` | Select Hangar Chassis or Level-Up Tactical Module |
 | `Esc` / `P` | Pause & Accessibility Options (Reduce Shake, Reduce Flash, Audio) |
 | `M` | Toggle Mute |
+| `Arrow Keys` + `Enter` | Navigate menus |
+
+**Gamepad:** left stick moves, right stick aims and fires (or `RT`), `LB`/`LT`/`A` dash, `RB` anchor/recall, `X`/`Y` vent, `Start` pauses.
 
 ---
 
@@ -52,7 +59,7 @@ Instead of passive kiting, combat revolves around **spatial geometry, spring-tet
 - **Sniper Prism** — Paints a `1.1s` crimson laser sightline before firing a high-velocity rail bolt.
 - **Leech Weaver** — Hunts and latches onto your Helios Core, siphoning Shield/Heat until shaken off by a **Recall Slam** or **Nova Vent**.
 - **Volatile Splitter** — Fragments into 3 fast Micro-Shards if killed by cannon fire, but **Clean Severs** (`0` shards + `+50%` score & Flux) when destroyed by your Tether, Core Slam, or Nova Vent.
-- **Sector Bosses** — **Eclipse Warden** (Wave 3 rotating dual-shield juggernaut) and **Chrono Leviathan** (Wave 6 spear-fan, spiral-orb, and drone-pod titan), followed by Wave 7+ **Elite Escalation** (*Haste*, *Armored*, *Volatile*).
+- **Sector Bosses** — **Eclipse Warden** (Wave 3 rotating dual-shield juggernaut) and **Chrono Leviathan** (Wave 6 spear-fan, spiral-orb, and drone-pod titan), followed by Wave 7+ **Elite Escalation** (*Haste*, *Armored*, *Volatile*). In overdrive the Warden marks a lane before it lunges, and the Leviathan sweeps a beam that your **Helios Core blocks**. From Wave 7 every enemy also hits harder and moves faster each wave, so no run lasts forever.
 
 ---
 
@@ -73,21 +80,27 @@ Built with deterministic, DOM-decoupled ES2023 simulation modules tested via Nod
 │   ├── storage.js      # Compact (<512B) resilient localStorage save & Solar Workshop
 │   ├── game.js         # Deterministic simulation state machine
 │   ├── audio.js        # Procedural Web Audio bus mixer, limiter & adaptive 124 BPM synth
+│   ├── gamepad.js      # Standard-mapping controller input
+│   ├── session.js      # Challenge links, shared results, tips & frame splitting
 │   ├── renderer.js     # 1280x720 gravity-warped grid, vector/glow visuals & canvas HUD
 │   └── main.js         # Input controller, keyboard-navigable screen stack & Mable hooks
 ├── scripts/
-│   └── build.js        # Bundles everything into self-contained dist/index.html
-└── tests/              # 37 unit, integration, build, and regression tests (node:test)
+│   ├── build.js        # Bundles everything into self-contained dist/index.html
+│   └── simulate.js     # Scripted pilots play whole runs to check balance
+└── tests/              # Unit, integration, balance, build, and regression tests (node:test)
 ```
 
 ### Commands
 
 ```bash
-# Run the full 37-test suite
+# Run the full test suite
 npm test
 
 # Build self-contained single-file dist/index.html
 npm run build
+
+# Balance check: how far each scripted pilot gets (runs per pilot, chassis)
+npm run simulate -- 24 vanguard
 ```
 
 To play locally, serve the root directory with any static HTTP server (or open `dist/index.html` directly in any modern desktop browser).
@@ -98,10 +111,12 @@ To play locally, serve the root directory with any static HTTP server (or open `
 
 **Canonical build:** *Helios Tether by Scofather* — https://github.com/Scofather/helios-tether (other "Helios"/"Tether" games are unrelated).
 
-- **Objective / failure:** survive escalating waves; bosses at Waves 3 and 6, Elite escalation Wave 7+. Hull reaching 0 ends the run → summary screen → one-tap **DEPLOY AGAIN**. Target run length 5–10 minutes.
+- **Objective / failure:** survive escalating waves; bosses at Waves 3 and 6, Elite escalation Wave 7+. Hull reaching 0 ends the run → summary screen → one-tap **DEPLOY AGAIN**, or **SAME SEED** to retry the same waves. Ending a run from the pause menu keeps its score and cores. Target run length 5–10 minutes.
 - **Between waves/runs:** level-up drafts 1 of 3 tactical modules; Solar Cores earned each run buy permanent Workshop calibrations.
-- **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. No verb needs simultaneous precise input.
+- **Phone controls (landscape, no zoom/scroll):** left-thumb virtual joystick moves; cannon auto-aims and auto-fires on touch; right-thumb **DASH / ANCHOR / VENT** buttons; **❚❚** pauses. The stick centres wherever your thumb lands, the buttons light up when ready, and the cannon stops short of overheating. No verb needs simultaneous precise input.
 - **First run:** a staged coach introduces one read at a time — move → tether positioning → second-body verbs → thermal overclock — then retires permanently.
 - **Heat without numbers:** tether colour *and* thickness scale with heat, plus a screen-edge warning (gold in Overclock, pulsing red when critical) readable with sound muted.
-- **Performance:** fixed 1280×720 canvas scaled by CSS (no device-pixel-ratio blowup), particle cap 220, `100dvh` + `touch-action:none` for resize/orientation safety, Web Audio unlocks on first gesture (tap/click/key).
+- **Interruptions:** switching tab or app pauses the run.
+- **Daily and challenge seeds:** the title screen's seed button switches to the daily seed and shows your best for the day. `?seed=SOLAR-1234` in the link starts a challenge on that seed; **COPY RESULT** shares yours.
+- **Performance:** 1280×720 canvas on touch devices, up to 1.5× on sharp desktop displays, particle cap 220, `100dvh` + `touch-action:none` for resize/orientation safety, Web Audio unlocks on first gesture (tap/click/key).
 - **Feedback:** use the **PLAYTEST FEEDBACK** button on the title screen or the tester-suggestion issue template; triage log in `docs/tester-suggestions.md`. Cold-test protocol (3–5 new players, first 60s, no README) is in that doc — results not yet recorded, so phone clarity is improved but **not yet proven on a real device**.
