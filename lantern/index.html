@@ -32,15 +32,22 @@
     <div class="row">
       <button id="return" type="button" class="main" hidden></button>
       <button id="begin" type="button" class="main">Begin</button>
+      <button id="tovillage" type="button" hidden>The village</button>
       <button id="options" type="button">Settings</button>
       <button id="fullscreen" type="button" hidden>Full screen</button>
     </div>
   </section>
 
   <section id="map" class="screen" hidden>
-    <header><h2>The folding screen</h2><button id="back" type="button">Back</button></header>
+    <header><h2>The folding screen</h2><div class="row"><button id="mapvillage" type="button" hidden>The village</button><button id="back" type="button">Back</button></div></header>
     <div id="panels"></div>
     <footer><p id="held"></p><div class="row"><button id="daily" type="button"></button><button id="long" type="button"></button></div></footer>
+  </section>
+
+  <section id="village" class="screen" hidden>
+    <header><h2>The village</h2><button id="unvillage" type="button">Back</button></header>
+    <div id="folk"></div>
+    <p id="tale" role="status" aria-live="polite"></p>
   </section>
 
   <section id="charm" class="screen" hidden>

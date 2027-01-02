@@ -1,4 +1,9 @@
 # Changelog
+## Lantern: the village
+- Every lost moth has a name, a home and something to remember. Five houses, one for each land, grow as their three moths come home.
+- A freed moth is home at once, even if you are caught afterwards. Moths already rescued have moved in.
+- Bringing home all three from a land earns its lantern. The five look different and play the same.
+
 ## Helios Transit 1.0 (new, in `transit/`)
 - Plan a mission between any two planets, with up to four gravity assists, and fly it.
 - Finds launch dates, compares routes, and shows the fuel need of every departure date on a map you can drag.

@@ -70,7 +70,7 @@ function writeServiceWorker(dir, prefix, offline) {
 export const buildServiceWorker = (rootDir = process.cwd()) => writeServiceWorker(rootDir, 'helios-tether', OFFLINE_FILES);
 
 // --- Lantern lives in its own folder and is built the same way ---
-const LANTERN_MODULES = ['data', 'bosses', 'sim', 'save', 'stick', 'art', 'audio', 'main'].map((m) => `src/${m}.js`);
+const LANTERN_MODULES = ['data', 'folk', 'bosses', 'sim', 'save', 'stick', 'art', 'village', 'audio', 'main'].map((m) => `src/${m}.js`);
 const LANTERN_OFFLINE = ['index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', ...LANTERN_MODULES];
 
 /** Folds a folder's page, styles and modules into one file. */

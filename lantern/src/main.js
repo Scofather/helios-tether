@@ -1,9 +1,11 @@
 import { WORLD_H, WATCH_SECONDS, LANDS, CHARMS, OMENS, MOTHS_PER_NIGHT, omenOf, dayNumber } from './data.js';
 import { createNight, rollCharms, clamp } from './sim.js';
 import { createPainter, buildLand, paintVista, drawWing, drawKeepsakes } from './art.js';
+import { FOLK } from './folk.js';
+import { createVillage, villageSpots, ELBOW_ROOM } from './village.js';
 import { createAudio } from './audio.js';
 import { createStick } from './stick.js';
-import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, recordDaily, MAX_RETURNS } from './save.js';
+import { loadSave, writeSave, isOpen, allSaved, recordDawn, recordLongNight, charmsOwed, mothsHome, bringHome, recordDaily, MAX_RETURNS } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const memory = { getItem: () => null, setItem() {} };
@@ -42,6 +44,7 @@ function resize() {
   view.style.height = `${WORLD_H * unit}px`;
   painter.resize(worldW, Math.min(1.6, unit * Math.min(2, window.devicePixelRatio || 1)));
   if (night && night.W !== worldW) night.resize(worldW);
+  if (screen === 'village') placeFolk();
 }
 
 // ---- telling the player things ----
@@ -90,7 +93,7 @@ function report(type, d) {
   else if (type === 'crash') { fx.shake(1); buzz(40); }
   else if (type === 'stab') fx.shake(0.5);
   else if (type === 'ignite') { fx.shake(0.4); buzz(20); }
-  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); say(d.freed < MOTHS_PER_NIGHT ? `One flies home with you: ${d.freed} of ${MOTHS_PER_NIGHT}.` : 'All three of the lost are with you.', 5); buzz([15, 40, 15]); }
+  else if (type === 'freed') { fx.ring(d.x, d.y, 160, '#ffffff'); welcome(d); buzz([15, 40, 15]); }
   else if (type === 'post' && d.all) { fx.ring(d.x, d.y, 180, '#ffd98c'); buzz([15, 40, 15]); }
   else if (type === 'window' && d.all) { fx.ring(d.x, d.y, 200, '#ffe48f'); buzz([15, 40, 15]); }
   else if (type === 'scorching') { say('Not beside a house! If it burns, it costs you a wing.', 3, true); buzz(30); }
@@ -120,8 +123,63 @@ function coach(step) {
   else say(LESSONS[byTouch() ? (save.settings.stick ? 'touch' : 'drag') : 'keys'][step], 60, true);
 }
 
+// Home the moment they are free: nothing that happens to you afterwards can take it back
+function welcome({ who }) {
+  const { name } = FOLK[LANDS[night.land].id].moths[who];
+  const first = bringHome(save, night.land, who);
+  if (first) {
+    night.rescued.push(name);
+    keep();
+  }
+  say(first ? `${name} is free, and flies home to the village.` : `${name} had wandered off again.`, 5);
+}
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
+
+// ---- the village ----
+const village = createVillage();
+let villageFrom = 'title';
+function openVillage() {
+  if (screen === 'title' || screen === 'map') villageFrom = screen;
+  audio.play('page');
+  const home = mothsHome(save);
+  $('tale').textContent = home === LANDS.length * MOTHS_PER_NIGHT ? 'Everyone is home. They are whispering about something.' : home ? 'Tap a moth to hear what they remember.' : 'Nobody is home yet. Find the moths lost in the dark, and they will build here.';
+  show('village');
+  placeFolk();
+}
+function tell(name, text) {
+  const b = document.createElement('b');
+  b.textContent = `${name}. `;
+  $('tale').replaceChildren(b, text);
+}
+function placeFolk() {
+  const r = view.getBoundingClientRect();
+  // As large as they can be without touching each other
+  $('folk').style.setProperty('--size', `${Math.min(64, ELBOW_ROOM * unit)}px`);
+  $('folk').replaceChildren(...villageSpots(save, worldW).map((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.left = `${r.left + o.x * unit}px`;
+    b.style.top = `${r.top + o.y * unit}px`;
+    b.setAttribute('aria-label', o.kind === 'moth' ? `Talk to ${o.moth.name}` : o.lantern.name);
+    b.addEventListener('click', () => {
+      if (o.kind === 'moth') {
+        audio.play('post');
+        save.met[o.land] |= 1 << o.who;
+        tell(o.moth.name, o.moth.tale);
+      } else {
+        const take = save.lantern !== o.lantern.id;
+        audio.play(take ? 'freed' : 'setdown');
+        save.lantern = take ? o.lantern.id : '';
+        tell(o.lantern.name, take ? `${o.lantern.tale} You carry it now. Tap again to go back to your own.` : 'Back on its pole. You carry your own lantern again.');
+      }
+      keep();
+    });
+    return b;
+  }));
+}
+
 // ---- screens ----
-const SCREENS = ['title', 'map', 'charm', 'end', 'rest'];
+const SCREENS = ['title', 'village', 'map', 'charm', 'end', 'rest'];
 let shownAt = 0;
 function show(name) {
   if (name === 'title') {
@@ -131,6 +189,7 @@ function show(name) {
     $('begin').classList.toggle('main', !n);
     $('begin').textContent = n || save.wings[0] ? 'The folding screen' : 'Begin';
     const home = mothsHome(save);
+    $('tovillage').hidden = !home && !save.wings[0];
     const all = LANDS.length * MOTHS_PER_NIGHT;
     $('home').hidden = !home;
     $('home').textContent = home === all ? 'Every lost moth is home.' : `${home} of ${all} lost moths are home.`;
@@ -181,6 +240,7 @@ function startNight(land, endless = false, from = null, day = 0) {
   const lesson = !save.hints.includes('fly');
   night = createNight({ land, endless, charms: from ? from.charms : endless ? [] : save.charms, width: worldW, seed: day ? day * 7919 + 13 : Math.floor(Math.random() * 2 ** 31), emit: report, from, practice: lesson, omen: day ? omenOf(day) : '' });
   night.day = day;
+  night.rescued = []; // new to the village tonight
   returns = from ? from.returns + 1 : 0;
   remember = false;
   if (from && returns < MAX_RETURNS) writeNight();
@@ -243,6 +303,7 @@ function finish(won, d) {
   } else {
     text = n.boss ? 'You were close. It was already bleeding.' : `You lasted ${clock(n.time)} and burned ${n.kills}.`;
     if (n.boss && n.boss.hp === n.boss.max) text = LANDS[n.land].bossHint;
+    if (n.rescued.length) text += ` ${listed(n.rescued)} made it home.`;
   }
   keep();
   mableRound('end', n.score());
@@ -317,6 +378,7 @@ function openMap() {
   $('daily').hidden = saved < LONG_NIGHT_OPENS;
   $('daily').textContent = `Tonight's omen: ${omen.name}${save.daily.day === day ? `. Best ${save.daily.best.toLocaleString()}` : ''}`;
   $('daily').title = omen.desc;
+  $('mapvillage').hidden = !mothsHome(save) && !save.wings[0];
   show('map');
   $('panels').children[next === -1 ? 0 : next].focus({ preventScroll: true });
 }
@@ -500,6 +562,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Escape') {
     if (screen === 'rest') $('resume').click();
     else if (screen === 'map') show('title');
+    else if (screen === 'village') $('unvillage').click();
   } else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
     const all = [...document.querySelectorAll('.screen:not([hidden]) button:not(:disabled):not([hidden])')];
     const at = all.indexOf(document.activeElement);
@@ -545,6 +608,9 @@ $('return').addEventListener('click', () => {
   startNight(n.land, n.endless, n, n.omen ? n.day : 0);
 });
 $('options').addEventListener('click', () => openRest('title'));
+$('tovillage').addEventListener('click', openVillage);
+$('mapvillage').addEventListener('click', openVillage);
+$('unvillage').addEventListener('click', () => (villageFrom === 'map' ? openMap() : show('title')));
 $('back').addEventListener('click', () => show('title'));
 $('daily').addEventListener('click', () => startDaily(dayNumber()));
 $('long').addEventListener('click', () => startNight(0, true));
@@ -695,10 +761,11 @@ function frame(now) {
       open();
     }
   }
-  const drawn = s || (screen === 'map' ? null : demo);
+  if (screen === 'village') village.draw(view.getContext('2d'), save, { W: worldW, scale: view.width / worldW, dt, calm: save.settings.calm });
+  const drawn = s || (screen === 'map' || screen === 'village' ? null : demo);
   if (drawn) {
     if (!(screen === 'rest' && s)) painter.step(dt, drawn);
-    painter.draw(drawn, save.settings);
+    painter.draw(drawn, { ...save.settings, lantern: save.lantern });
     if (s && live && !pending) drawHud(s);
   }
   audio.setMood({ playing: live && !pending, danger: s?.boss ? 1 : 0 });
@@ -710,7 +777,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && document.q
 }
 if (matchMedia('(prefers-reduced-motion: reduce)').matches && !save.hints.length) save.settings.calm = true;
 
-window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap }; // for automated checks
+window.__LANTERN__ = { get night() { return night; }, get screen() { return screen; }, save, startNight, openMap, openVillage }; // for automated checks
 applyHand();
 resize();
 stepDemo(1 / 60);
